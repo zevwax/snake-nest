@@ -34,15 +34,21 @@ def test_run_and_rewards args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   assert.equal! 8, game.instance_variable_get(:@run_deck).length
+  assert.equal! 0, game.instance_variable_get(:@hand).length
+  90.times { game.update_battle_animation }
   assert.equal! 3, game.instance_variable_get(:@hand).length
   assert.equal! 3, game.instance_variable_get(:@energy)
   game.instance_variable_set(:@hand, ['alpha'])
   game.instance_variable_set(:@selected, 0)
   game.play_card 0
   assert.equal! 1, game.instance_variable_get(:@energy)
+  assert.equal! nil, game.instance_variable_get(:@player)[0]
+  30.times { game.update_battle_animation }
   assert.equal! 'alpha', game.instance_variable_get(:@player)[0][:id]
   game.instance_variable_set(:@enemy_hp, 1)
   game.end_turn
+  assert.equal! :battle, game.instance_variable_get(:@screen)
+  32.times { game.update_battle_animation }
   assert.equal! :reward, game.instance_variable_get(:@screen)
 end
 
@@ -104,4 +110,32 @@ def test_card_hover_eases_and_returns args, assert
   args.inputs.mouse.y = 600
   game.card 190, 105, 'alpha', true, false, 100, 180
   assert.true! tilt[2] < before
+end
+
+def test_menu_animation_uses_existing_frame_names args, assert
+  game = new_game
+  assert.equal! 'sprites/nest/menu_00.png', game.menu_background(5)
+  assert.equal! 'sprites/nest/menu_01.png', game.menu_background(20)
+  assert.equal! 'sprites/nest/menu_00.png', game.menu_background(24)
+end
+
+def test_offline_animations_resolve_each_strike_in_order args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  90.times { game.update_battle_animation }
+  game.instance_variable_set(:@player, [game.make_unit('double'), game.make_unit('snake'), nil, nil])
+  game.instance_variable_set(:@enemy_hp, 20)
+  game.end_turn
+  15.times { game.update_battle_animation }
+  assert.equal! 20, game.instance_variable_get(:@enemy_hp)
+  game.update_battle_animation
+  assert.equal! 19, game.instance_variable_get(:@enemy_hp)
+  31.times { game.update_battle_animation }
+  assert.equal! 19, game.instance_variable_get(:@enemy_hp)
+  game.update_battle_animation
+  assert.equal! 18, game.instance_variable_get(:@enemy_hp)
+  32.times { game.update_battle_animation }
+  assert.equal! 17, game.instance_variable_get(:@enemy_hp)
 end
