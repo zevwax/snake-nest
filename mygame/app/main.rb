@@ -29,6 +29,7 @@ module Main
     when :play then play_menu
     when :deck then deck_screen
     when :battle then battle_screen
+    when :encounter_result then encounter_result_screen
     when :reward then reward_screen
     when :result then result_screen
     when :online then online_screen
@@ -178,7 +179,7 @@ module Main
         @net_leaving = false
         @screen = :play
       end
-    elsif @net_token && !@net_request && Kernel.tick_count >= (@net_next_poll || 0)
+    elsif @net_token && !@net_request && (!@net_view || @net_view['status'] != 'finished') && Kernel.tick_count >= (@net_next_poll || 0)
       online_send('poll')
     end
   end
@@ -228,7 +229,7 @@ module Main
     if operation == 'leave' && data['status'] == 'finished'
       @net_token = nil
       @net_leaving = false
-      @screen = :play
+      @screen = :online_battle
     end
   end
 
@@ -250,12 +251,15 @@ module Main
   def online_battle_screen
     view = @net_view
     return unless view
+    if view['status'] == 'finished'
+      online_result_screen(view)
+      return
+    end
     me = view['me']
     enemy = view['enemy']
     return unless me && enemy
-    finished = view['status'] == 'finished'
     my_turn = view['turn'] == view['player']
-    title = finished ? (view['winner'] == view['player'] ? 'VICTORY' : 'DEFEAT') : (my_turn ? 'YOUR TURN' : 'OPPONENT TURN')
+    title = my_turn ? 'YOUR TURN' : 'OPPONENT TURN'
     frame('ONLINE DUEL  /  ' + title, "ROUND #{view['round']}  |  ENERGY #{me['energy']}/3  |  OPPONENT HAND #{enemy['hand_count']}")
     label(192, 625, "OPPONENT  #{enemy['hp']} HP", 19, [255, 0, 0])
     label(910, 625, "YOU  #{me['hp']} HP", 19, [0, 255, 255])
@@ -269,7 +273,7 @@ module Main
       border(x, 258, 120, 145, [0, 100, 100])
       u = me['board'][i]
       card(x, 258, u['id'], false, false, 120, 145, u['hp']) if u
-      if hit?(x, 258, 120, 145) && !finished && my_turn && @net_selected && !@net_request
+      if hit?(x, 258, 120, 145) && my_turn && @net_selected && !@net_request
         online_send('play', i, @net_selected)
       end
     end
@@ -277,22 +281,39 @@ module Main
     me['hand'].each_with_index do |id, i|
       x = 190 + i * 112
       card(x, 43, id, false, @net_selected == i, 102, 165)
-      if hit?(x, 43, 102, 165) && my_turn && !finished && !@net_leaving
+      if hit?(x, 43, 102, 165) && my_turn && !@net_leaving
         @net_selected = (@net_selected == i ? nil : i)
       end
     end
-    if button(1000, 140, 105, 52, 'END TURN', my_turn && !finished && !@net_request && !@net_leaving)
+    if button(1000, 140, 105, 52, 'END TURN', my_turn && !@net_request && !@net_leaving)
       online_send('end')
     end
-    if button(1000, 75, 105, 45, finished ? 'BACK' : 'RETREAT', !@net_leaving)
-      if finished
-        @net_token = nil
-        @screen = :play
-      else
-        @net_leaving = true
-      end
-    end
+    @net_leaving = true if button(1000, 75, 105, 45, 'RETREAT', !@net_leaving)
     label(190, 25, 'ALPHA: +1 adjacent ATK  |  DOUBLE: strikes twice  |  RETREAT forfeits', 13, [0, 140, 140])
+  end
+
+  def online_result_screen(view)
+    won = view['winner'] == view['player']
+    frame('ONLINE DUEL', 'MATCH COMPLETE')
+    outcome_heading(won)
+    label(640, 390, 'The duel is over.', 18, [0, 170, 170], 1)
+    if button(520, 280, 240, 50, 'BACK')
+      @net_token = nil
+      @net_view = nil
+      @screen = :play
+    end
+  end
+
+  def outcome_heading(won)
+    label(640, 500, won ? 'YOU WIN' : 'DEFEAT', 52,
+          won ? [0, 255, 255] : [255, 0, 0], 1)
+  end
+
+  def encounter_result_screen
+    frame("ENCOUNTER #{@encounter} / 3", 'ENCOUNTER COMPLETE')
+    outcome_heading(true)
+    label(640, 390, 'The nest offers a reward.', 18, [0, 170, 170], 1)
+    @screen = :reward if button(520, 280, 240, 50, 'CLAIM REWARD')
   end
 
   def deck_screen
@@ -537,11 +558,11 @@ module Main
   def won_battle
     @reward_id = ['snake', 'double', 'alpha', 'poison', 'siren'].sample
     @reward_foil = rand(20) == 0 && @foils.length < 100
-    @screen = :reward
+    @screen = :encounter_result
   end
 
   def lost_battle
-    @result_title = 'THE NEST CLAIMS YOU'
+    @result_title = 'DEFEAT'
     @result_text = 'The run is over. Temporary cards are lost.'
     @screen = :result
   end
@@ -631,7 +652,7 @@ module Main
         save_collection
       end
       if @encounter >= 3
-        @result_title = 'YOU ESCAPED THE NEST'
+        @result_title = 'YOU WIN'
         @result_text = 'Three encounters survived. Temporary cards are lost.'
         @screen = :result
       else
@@ -643,7 +664,7 @@ module Main
 
   def result_screen
     frame('THE RUN IS OVER', 'EVERY END IS A BEGINNING')
-    label(640, 490, @result_title, 30, [0, 255, 255], 1)
+    outcome_heading(@result_title == 'YOU WIN')
     label(640, 430, @result_text, 18, [0, 170, 170], 1)
     @screen = :menu if button(520, 280, 240, 50, 'MAIN MENU')
   end

@@ -49,7 +49,7 @@ def test_run_and_rewards args, assert
   game.end_turn
   assert.equal! :battle, game.instance_variable_get(:@screen)
   32.times { game.update_battle_animation }
-  assert.equal! :reward, game.instance_variable_get(:@screen)
+  assert.equal! :encounter_result, game.instance_variable_get(:@screen)
 end
 
 def test_all_screens_render args, assert
@@ -81,7 +81,7 @@ def test_online_protocol_and_view args, assert
   assert.equal! :online_battle, game.instance_variable_get(:@screen)
   game.online_battle_screen
   game.online_response('leave', { 'status' => 'finished', 'player' => 0, 'winner' => 1, 'turn' => 0, 'round' => 1, 'me' => me, 'enemy' => enemy })
-  assert.equal! :play, game.instance_variable_get(:@screen)
+  assert.equal! :online_battle, game.instance_variable_get(:@screen)
   assert.equal! nil, game.instance_variable_get(:@net_token)
 end
 
@@ -138,4 +138,47 @@ def test_offline_animations_resolve_each_strike_in_order args, assert
   assert.equal! 18, game.instance_variable_get(:@enemy_hp)
   32.times { game.update_battle_animation }
   assert.equal! 17, game.instance_variable_get(:@enemy_hp)
+end
+
+
+def test_outcome_screens_display_explicit_results args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@encounter, 2)
+  game.won_battle
+  assert.equal! :encounter_result, game.instance_variable_get(:@screen)
+  args.outputs.primitives.clear
+  game.tick args
+  assert.true! args.outputs.primitives.any? { |p| p.is_a?(Hash) && p[:text] == 'YOU WIN' }
+  game.lost_battle
+  args.outputs.primitives.clear
+  game.tick args
+  assert.true! args.outputs.primitives.any? { |p| p.is_a?(Hash) && p[:text] == 'DEFEAT' }
+  [0, 1].each do |winner|
+    args.outputs.primitives.clear
+    game.instance_variable_set(:@screen, :online_battle)
+    game.instance_variable_set(:@net_view, { 'status' => 'finished', 'player' => 0, 'winner' => winner })
+    game.tick args
+    expected = winner == 0 ? 'YOU WIN' : 'DEFEAT'
+    assert.true! args.outputs.primitives.any? { |p| p.is_a?(Hash) && p[:text] == expected }
+  end
+end
+
+class TestClick
+  attr_accessor :x, :y
+  def initialize(x, y)
+    @x, @y = x, y
+  end
+end
+
+def test_encounter_victory_advances_to_reward args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@encounter, 1)
+  game.won_battle
+  reward = game.instance_variable_get(:@reward_id)
+  game.instance_variable_set(:@click, TestClick.new(600, 300))
+  game.encounter_result_screen
+  assert.equal! :reward, game.instance_variable_get(:@screen)
+  assert.equal! reward, game.instance_variable_get(:@reward_id)
 end
