@@ -61,3 +61,29 @@ def test_all_screens_render args, assert
   game.tick args
   assert.equal! :result, game.instance_variable_get(:@screen)
 end
+
+def test_online_protocol_and_view args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :online)
+  game.instance_variable_set(:@net_leaving, false)
+  game.online_response('join', { 'status' => 'waiting', 'token' => 'a' * 64 })
+  assert.equal! 'a' * 64, game.instance_variable_get(:@net_token)
+  me = { 'hp' => 8, 'energy' => 3, 'hand' => ['snake'], 'board' => [nil, nil, nil, nil] }
+  enemy = { 'hp' => 8, 'hand_count' => 3, 'board' => [nil, nil, nil, nil] }
+  game.online_response('poll', { 'status' => 'playing', 'player' => 0, 'turn' => 0, 'round' => 1, 'me' => me, 'enemy' => enemy })
+  assert.equal! :online_battle, game.instance_variable_get(:@screen)
+  game.online_battle_screen
+  game.online_response('leave', { 'status' => 'finished', 'player' => 0, 'winner' => 1, 'turn' => 0, 'round' => 1, 'me' => me, 'enemy' => enemy })
+  assert.equal! :play, game.instance_variable_get(:@screen)
+  assert.equal! nil, game.instance_variable_get(:@net_token)
+end
+
+def test_online_request_can_be_created args, assert
+  game = new_game
+  game.tick args
+  game.online_start
+  assert.equal! :online, game.instance_variable_get(:@screen)
+  assert.equal! 'join', game.instance_variable_get(:@net_op)
+  assert.true! !!game.instance_variable_get(:@net_request)
+end

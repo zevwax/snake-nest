@@ -11,6 +11,9 @@ module Main
   STARTER = ['snake', 'snake', 'double', 'alpha']
   LANES = 4
   SAVE = 'snake_nest_save.txt'
+  ONLINE_URL = 'https://ieypkiicvvnmvnvkxlea.supabase.co/rest/v1/rpc/snake_nest_duel'
+  # Supabase anon key is intentionally public; it cannot access match rows.
+  ONLINE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleXBraWljdnZubXZudmt4bGVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTYxOTAsImV4cCI6MjExMDkzMjE5MH0.iyECQR4H2Al_oPG0xgdiGGzulRgcT5L0c9Xh8ZIQaAs'
 
   def tick args
     @args = args
@@ -18,6 +21,7 @@ module Main
     args.outputs.background_color = [0, 0, 0]
     args.audio[:theme] ||= { input: 'sounds/theme.wav', looping: true, gain: 0.25 }
     @click = args.inputs.mouse.click
+    online_update if @screen == :online || @screen == :online_battle
     case @screen
     when :menu then menu
     when :play then play_menu
@@ -26,6 +30,7 @@ module Main
     when :reward then reward_screen
     when :result then result_screen
     when :online then online_screen
+    when :online_battle then online_battle_screen
     end
   end
 
@@ -103,15 +108,183 @@ module Main
     if button(470, 390, 340, 60, 'OFFLINE  /  BEGIN A RUN')
       start_run
     end
-    @screen = :online if button(470, 310, 340, 60, 'ONLINE  /  DUEL')
+    if button(470, 310, 340, 60, 'ONLINE  /  DUEL')
+      online_start
+    end
     @screen = :menu if button(470, 220, 340, 45, 'BACK')
   end
 
+  def online_start
+    @screen = :online
+    @net_token = nil
+    @net_request = nil
+    @net_view = nil
+    @net_selected = nil
+    @net_leaving = false
+    @net_message = 'Connecting to the nest...'
+    online_send('join')
+  end
+
+  def online_send(op, lane = nil, index = nil)
+    return if @net_request
+    payload = "{\"op\":\"#{op}\""
+    payload += ",\"token\":\"#{@net_token}\"" if @net_token
+    payload += ",\"lane\":#{lane},\"card_index\":#{index}" if op == 'play'
+    payload += '}'
+    headers = ["Content-Type: application/json", "apikey: #{ONLINE_KEY}",
+               "Authorization: Bearer #{ONLINE_KEY}", "Content-Length: #{payload.bytesize}"]
+    @net_request = DR.http_post_body ONLINE_URL, payload, headers
+    @net_op = op
+    @net_started = Kernel.tick_count
+  end
+
+  def online_update
+    if @net_request
+      if @net_request[:complete]
+        request = @net_request
+        operation = @net_op
+        @net_request = nil
+        if request[:http_response_code] == 200
+          begin
+            data = DR.parse_json(request[:response_data].to_s)
+            online_response(operation, data)
+          rescue
+            @net_message = 'Invalid server response. Please retry.'
+          end
+        else
+          @net_message = 'Connection failed. Check your internet and retry.'
+          online_abandon if operation == 'leave'
+        end
+      elsif Kernel.tick_count - @net_started > 1200
+        operation = @net_op
+        @net_request = nil
+        @net_message = 'Connection timed out. Check your internet and retry.'
+        online_abandon if operation == 'leave'
+      end
+    end
+    return unless @screen == :online || @screen == :online_battle
+    if @net_leaving && !@net_request
+      if @net_token
+        online_send('leave')
+      else
+        @net_leaving = false
+        @screen = :play
+      end
+    elsif @net_token && !@net_request && Kernel.tick_count >= (@net_next_poll || 0)
+      online_send('poll')
+    end
+  end
+
+  # If a leave cannot reach the server, its heartbeat expiry forfeits the match.
+  def online_abandon
+    @net_token = nil
+    @net_leaving = false
+    @screen = :play
+  end
+
+  def online_response(operation, data)
+    unless data.is_a?(Hash)
+      @net_message = 'Invalid server response. Please retry.'
+      return
+    end
+    if data['error']
+      @net_message = data['error'].to_s
+      if data['error'] == 'Session expired' || data['error'] == 'Invalid session'
+        @net_token = nil
+        @net_view = nil
+        @screen = :online
+      end
+      @net_next_poll = Kernel.tick_count + 120
+      return
+    end
+    @net_token = data['token'] if data['token']
+    @net_next_poll = Kernel.tick_count + 120
+    case data['status']
+    when 'waiting'
+      @net_message = 'Searching for another player...'
+    when 'matched'
+      @net_message = 'Opponent found. Loading the duel...'
+      @net_next_poll = 0
+    when 'playing', 'finished'
+      @net_view = data
+      @net_selected = nil if operation == 'play' || operation == 'end'
+      @net_message = 'Opponent connected.'
+      @screen = :online_battle unless @net_leaving
+    when 'left'
+      @net_token = nil
+      @net_leaving = false
+      @screen = :play
+    else
+      @net_message = 'Unexpected server response.'
+    end
+    if operation == 'leave' && data['status'] == 'finished'
+      @net_token = nil
+      @net_leaving = false
+      @screen = :play
+    end
+  end
+
   def online_screen
-    frame('ONLINE DUEL', 'NOT AVAILABLE IN THIS BUILD')
-    label(640, 485, 'Matchmaking is not connected yet.', 24, [255, 0, 0], 1)
-    label(640, 435, 'No opponent is being searched for.', 18, [0, 190, 190], 1)
-    @screen = :play if button(520, 300, 240, 50, 'BACK')
+    frame('ONLINE DUEL', 'MATCHMAKING')
+    label(640, 500, @net_message, 21, [0, 220, 220], 1)
+    label(640, 450, 'Both players use the same starter deck.', 17, [0, 150, 150], 1)
+    if !@net_token && !@net_request && !@net_leaving
+      if button(520, 340, 240, 50, 'RETRY')
+        @net_message = 'Connecting to the nest...'
+        online_send('join')
+      end
+    end
+    if button(520, 260, 240, 50, @net_leaving ? 'CANCELLING...' : 'CANCEL', !@net_leaving)
+      @net_leaving = true
+    end
+  end
+
+  def online_battle_screen
+    view = @net_view
+    return unless view
+    me = view['me']
+    enemy = view['enemy']
+    return unless me && enemy
+    finished = view['status'] == 'finished'
+    my_turn = view['turn'] == view['player']
+    title = finished ? (view['winner'] == view['player'] ? 'VICTORY' : 'DEFEAT') : (my_turn ? 'YOUR TURN' : 'OPPONENT TURN')
+    frame('ONLINE DUEL  /  ' + title, "ROUND #{view['round']}  |  ENERGY #{me['energy']}/3  |  OPPONENT HAND #{enemy['hand_count']}")
+    label(192, 625, "OPPONENT  #{enemy['hp']} HP", 19, [255, 0, 0])
+    label(910, 625, "YOU  #{me['hp']} HP", 19, [0, 255, 255])
+    LANES.times do |i|
+      x = 295 + i * 150
+      rect(x, 427, 120, 145, [35, 0, 0])
+      border(x, 427, 120, 145, [140, 0, 0])
+      u = enemy['board'][i]
+      card(x, 427, u['id'], false, false, 120, 145, u['hp']) if u
+      rect(x, 258, 120, 145, [0, 25, 25])
+      border(x, 258, 120, 145, [0, 100, 100])
+      u = me['board'][i]
+      card(x, 258, u['id'], false, false, 120, 145, u['hp']) if u
+      if hit?(x, 258, 120, 145) && !finished && my_turn && @net_selected && !@net_request
+        online_send('play', i, @net_selected)
+      end
+    end
+    label(190, 242, @net_leaving ? 'Leaving the duel...' : @net_message, 14, [0, 200, 200])
+    me['hand'].each_with_index do |id, i|
+      x = 190 + i * 112
+      card(x, 43, id, false, @net_selected == i, 102, 165)
+      if hit?(x, 43, 102, 165) && my_turn && !finished && !@net_leaving
+        @net_selected = (@net_selected == i ? nil : i)
+      end
+    end
+    if button(1000, 140, 105, 52, 'END TURN', my_turn && !finished && !@net_request && !@net_leaving)
+      online_send('end')
+    end
+    if button(1000, 75, 105, 45, finished ? 'BACK' : 'RETREAT', !@net_leaving)
+      if finished
+        @net_token = nil
+        @screen = :play
+      else
+        @net_leaving = true
+      end
+    end
+    label(190, 25, 'ALPHA: +1 adjacent ATK  |  DOUBLE: strikes twice  |  RETREAT forfeits', 13, [0, 140, 140])
   end
 
   def deck_screen
