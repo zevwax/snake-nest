@@ -21,6 +21,7 @@ module Main
     args.outputs.background_color = [0, 0, 0]
     args.audio[:theme] ||= { input: 'sounds/theme.wav', looping: true, gain: 0.25 }
     @click = args.inputs.mouse.click
+    @card_index = 0
     online_update if @screen == :online || @screen == :online_battle
     case @screen
     when :menu then menu
@@ -93,8 +94,9 @@ module Main
   end
 
   def menu
-    @args.outputs.primitives << { x: 160, y: 0, w: 960, h: 720, path: 'sprites/nest/menu.png' }
-    rect(160, 0, 960, 720, [0, 0, 0], 65)
+    # The source GIF has two 200 ms frames. Preserve its original RGB colours.
+    frame_number = (Kernel.tick_count / 12) % 2
+    @args.outputs.primitives << { x: 160, y: 0, w: 960, h: 720, path: "sprites/nest/menu_0#{frame_number}.png" }
     label(640, 690, 'A CARD DUEL IN THE DARK', 15, [0, 220, 220], 1)
     @screen = :play if button(520, 200, 240, 46, 'PLAY')
     @screen = :deck if button(520, 143, 240, 46, 'DECK')
@@ -433,19 +435,58 @@ module Main
     @screen = :result
   end
 
+  # Composite each card to a texture so art, frame and live stats tilt together.
+  # The small perspective deformation is driven by mouse position, then eased
+  # back to flat when the pointer leaves. Hit testing stays on the original slot.
   def card(x, y, id, foil = false, selected = false, w = 120, h = 160, hp = nil)
     data = CARDS[id]
     return unless data
-    color = foil ? [0, 255, 255] : [0, 150, 150]
-    rect(x, y, w, h, [0, 18, 18])
-    border(x, y, w, h, selected ? [255, 0, 0] : color)
-    rect(x + 4, y + h - 29, w - 8, 24, [0, 55, 55])
-    label(x + w / 2, y + h - 11, data[:name], w < 110 ? 11 : 13, color, 1)
-    label(x + w / 2, y + h / 2 + 14, data[:sigil], 13, [0, 200, 200], 1)
-    label(x + w / 2, y + h / 2 - 8, foil ? '* FOIL *' : '~  ~  ~', 12, color, 1)
-    label(x + 8, y + 30, "ATK #{data[:atk]}", 12, color)
-    label(x + w - 8, y + 30, "HP #{hp || data[:hp]}", 12, color, 2)
-    label(x + w / 2, y + 14, "COST #{data[:cost]}", 11, [0, 145, 145], 1)
+    @card_index ||= 0
+    target_name = "nest_card_#{@card_index}".to_sym
+    @card_index += 1
+    target = @args.outputs[target_name]
+    target.w = 240
+    target.h = 360
+    target.background_color = [0, 0, 0, 0]
+    p = target.primitives
+    color = foil ? [0, 255, 255] : [0, 175, 175]
+    edge = selected ? [255, 0, 0] : color
+    p << { x: 0, y: 0, w: 240, h: 360, path: :solid, r: 0, g: 18, b: 18 }
+    p << { x: 4, y: 72, w: 232, h: 242, path: "sprites/nest/cards/#{id}.png" }
+    p << { x: 4, y: 320, w: 232, h: 35, path: :solid, r: 0, g: 55, b: 55 }
+    p << { x: 120, y: 349, text: data[:name], size_px: 24, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
+    p << { x: 120, y: 75, text: foil ? "#{data[:sigil]}  /  FOIL" : data[:sigil], size_px: 19, r: 0, g: 225, b: 225, alignment_enum: 1, primitive_marker: :label }
+    p << { x: 10, y: 42, text: "ATK #{data[:atk]}", size_px: 22, r: color[0], g: color[1], b: color[2], primitive_marker: :label }
+    p << { x: 230, y: 42, text: "HP #{hp || data[:hp]}", size_px: 22, r: color[0], g: color[1], b: color[2], alignment_enum: 2, primitive_marker: :label }
+    p << { x: 120, y: 20, text: "COST #{data[:cost]}", size_px: 16, r: 0, g: 175, b: 175, alignment_enum: 1, primitive_marker: :label }
+    p << { x: 0, y: 0, w: 240, h: 360, r: edge[0], g: edge[1], b: edge[2], primitive_marker: :border }
+
+    @card_tilts ||= {}
+    key = "#{@screen}:#{x}:#{y}"
+    tilt = @card_tilts[key] ||= [0.0, 0.0, 0.0]
+    mouse = @args.inputs.mouse
+    hovered = mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h
+    dx = hovered ? (mouse.x - (x + w / 2.0)) / (w / 2.0) : 0.0
+    dy = hovered ? (mouse.y - (y + h / 2.0)) / (h / 2.0) : 0.0
+    tilt[0] += (dx - tilt[0]) * 0.20
+    tilt[1] += (dy - tilt[1]) * 0.20
+    tilt[2] += ((hovered ? 1.0 : 0.0) - tilt[2]) * 0.20
+    # Two triangles form one textured quadrilateral. Small asymmetric offsets
+    # simulate pitch and yaw without obscuring the card's actual hit box.
+    left = x - w * 0.025 * tilt[2]
+    right = x + w + w * 0.025 * tilt[2]
+    bottom = y + 4 * tilt[2]
+    top = y + h + 9 * tilt[2]
+    dx = tilt[0] * 6
+    dy = tilt[1] * 4
+    bl = [left + dy, bottom - dx]
+    br = [right - dy, bottom + dx]
+    tl = [left - dy, top - dx]
+    tr = [right + dy, top + dx]
+    @args.outputs.primitives << { x: bl[0], y: bl[1], x2: br[0], y2: br[1], x3: tl[0], y3: tl[1],
+      source_x: 0, source_y: 0, source_x2: 240, source_y2: 0, source_x3: 0, source_y3: 360, path: target_name }
+    @args.outputs.primitives << { x: br[0], y: br[1], x2: tr[0], y2: tr[1], x3: tl[0], y3: tl[1],
+      source_x: 240, source_y: 0, source_x2: 240, source_y2: 360, source_x3: 0, source_y3: 360, path: target_name }
   end
 
   def battle_screen

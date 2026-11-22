@@ -87,3 +87,21 @@ def test_online_request_can_be_created args, assert
   assert.equal! 'join', game.instance_variable_get(:@net_op)
   assert.true! !!game.instance_variable_get(:@net_request)
 end
+
+def test_card_hover_eases_and_returns args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :deck)
+  args.inputs.mouse.x = 285
+  args.inputs.mouse.y = 265
+  game.card 190, 105, 'alpha', true, false, 100, 180
+  tilt = game.instance_variable_get(:@card_tilts)['deck:190:105']
+  assert.true! tilt[0] > 0
+  assert.true! tilt[1] > 0
+  assert.true! tilt[2] > 0
+  before = tilt[2]
+  args.inputs.mouse.x = 1000
+  args.inputs.mouse.y = 600
+  game.card 190, 105, 'alpha', true, false, 100, 180
+  assert.true! tilt[2] < before
+end
