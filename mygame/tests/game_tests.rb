@@ -35,7 +35,7 @@ def test_run_and_rewards args, assert
   game.start_run
   assert.equal! 8, game.instance_variable_get(:@run_deck).length
   assert.equal! 0, game.instance_variable_get(:@hand).length
-  90.times { game.update_battle_animation }
+  180.times { game.update_battle_animation }
   assert.equal! 3, game.instance_variable_get(:@hand).length
   assert.equal! 3, game.instance_variable_get(:@energy)
   game.instance_variable_set(:@hand, ['alpha'])
@@ -48,7 +48,7 @@ def test_run_and_rewards args, assert
   game.instance_variable_set(:@enemy_hp, 1)
   game.end_turn
   assert.equal! :battle, game.instance_variable_get(:@screen)
-  32.times { game.update_battle_animation }
+  52.times { game.update_battle_animation }
   assert.equal! :encounter_result, game.instance_variable_get(:@screen)
 end
 
@@ -124,20 +124,26 @@ def test_offline_animations_resolve_each_strike_in_order args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
-  90.times { game.update_battle_animation }
+  180.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [game.make_unit('double'), game.make_unit('snake'), nil, nil])
   game.instance_variable_set(:@enemy_hp, 20)
   game.end_turn
-  15.times { game.update_battle_animation }
+  16.times { game.update_battle_animation }
   assert.equal! 20, game.instance_variable_get(:@enemy_hp)
-  game.update_battle_animation
-  assert.equal! 19, game.instance_variable_get(:@enemy_hp)
-  31.times { game.update_battle_animation }
-  assert.equal! 19, game.instance_variable_get(:@enemy_hp)
-  game.update_battle_animation
-  assert.equal! 18, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 1, game.instance_variable_get(:@wounds).length
   32.times { game.update_battle_animation }
+  assert.equal! 20, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 2, game.instance_variable_get(:@wounds).length
+  48.times { game.update_battle_animation }
+  assert.equal! 20, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 3, game.instance_variable_get(:@wounds).length
+  game.update_battle_animation
+  18.times { game.update_battle_animation }
+  assert.equal! 19, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 2, game.instance_variable_get(:@wounds).length
+  36.times { game.update_battle_animation }
   assert.equal! 17, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 0, game.instance_variable_get(:@wounds).length
 end
 
 
@@ -190,8 +196,8 @@ def test_resource_battle_rules args, assert
   game.start_run
   assert.equal! 9, game.instance_variable_get(:@player_hp)
   assert.equal! 9, game.instance_variable_get(:@enemy_hp)
-  assert.equal! 3, game.instance_variable_get(:@enemy_hand).length
-  90.times { game.update_battle_animation }
+  assert.equal! 0, game.instance_variable_get(:@enemy_hand).length
+  180.times { game.update_battle_animation }
   game.instance_variable_set(:@enemy, [game.make_unit('snake'), game.make_unit('double'), nil, game.make_unit('snake')])
   game.queue_attacks :enemy
   lanes = game.instance_variable_get(:@animation_queue).map { |e| e[:lane] }
@@ -199,4 +205,66 @@ def test_resource_battle_rules args, assert
   assert.equal! 0, game.online_lane({ 'player' => 0 }, 0)
   assert.equal! 3, game.online_lane({ 'player' => 1 }, 0)
   assert.equal! 0, game.online_lane({ 'player' => 1 }, 3)
+end
+
+def test_drag_only_and_foil_survives_play_and_discard args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  180.times { game.update_battle_animation }
+  game.instance_variable_set(:@hand, [{ id: 'alpha', foil: true }])
+  mouse = args.inputs.mouse
+  mouse.buttons.left.down = TestClick.new(320, 50)
+  game.begin_card_drag(:offline_hand, 0, 'alpha', 305, 20, 82, 120, true)
+  assert.true! !!game.instance_variable_get(:@drag)
+  mouse.buttons.left.down = nil
+  mouse.buttons.left.up = TestClick.new(370, 280)
+  game.finish_card_drag
+  mouse.buttons.left.up = nil
+  assert.equal! nil, game.instance_variable_get(:@drag)
+  assert.equal! 0, game.instance_variable_get(:@hand).length
+  30.times { game.update_battle_animation }
+  unit = game.instance_variable_get(:@player)[0]
+  assert.equal! 'alpha', unit[:id]
+  assert.equal! true, unit[:foil]
+  game.attack_one([game.make_unit('poison'), nil, nil, nil], game.instance_variable_get(:@player), true, 0)
+  assert.equal! true, game.instance_variable_get(:@discard)[-1][:foil]
+end
+
+def test_invalid_drop_preserves_card args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  180.times { game.update_battle_animation }
+  entry = game.instance_variable_get(:@hand)[0]
+  mouse = args.inputs.mouse
+  mouse.buttons.left.down = TestClick.new(320, 50)
+  game.begin_card_drag(:offline_hand, 0, game.card_id(entry), 305, 20, 82, 120, game.card_foil?(entry))
+  mouse.buttons.left.down = nil
+  mouse.buttons.left.up = TestClick.new(700, 190)
+  game.finish_card_drag
+  mouse.buttons.left.up = nil
+  assert.equal! entry, game.instance_variable_get(:@hand)[0]
+  assert.equal! nil, game.instance_variable_get(:@drag)
+end
+
+def test_death_reaches_discard_after_animation args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  180.times { game.update_battle_animation }
+  game.instance_variable_set(:@player, [game.make_unit('poison'), nil, nil, nil])
+  game.instance_variable_set(:@enemy, [game.make_unit('alpha'), nil, nil, nil])
+  game.end_turn
+  16.times { game.update_battle_animation }
+  assert.equal! 1, game.instance_variable_get(:@dying).length
+  assert.equal! 0, game.instance_variable_get(:@enemy_discard).length
+  16.times { game.update_battle_animation }
+  assert.equal! 0, game.instance_variable_get(:@dying).length
+  assert.equal! 'alpha', game.instance_variable_get(:@enemy_discard)[0]
 end
