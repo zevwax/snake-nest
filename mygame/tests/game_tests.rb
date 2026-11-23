@@ -182,3 +182,21 @@ def test_encounter_victory_advances_to_reward args, assert
   assert.equal! :reward, game.instance_variable_get(:@screen)
   assert.equal! reward, game.instance_variable_get(:@reward_id)
 end
+
+def test_resource_battle_rules args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  assert.equal! 9, game.instance_variable_get(:@player_hp)
+  assert.equal! 9, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 3, game.instance_variable_get(:@enemy_hand).length
+  90.times { game.update_battle_animation }
+  game.instance_variable_set(:@enemy, [game.make_unit('snake'), game.make_unit('double'), nil, game.make_unit('snake')])
+  game.queue_attacks :enemy
+  lanes = game.instance_variable_get(:@animation_queue).map { |e| e[:lane] }
+  assert.equal! [3, 1, 1, 0], lanes
+  assert.equal! 0, game.online_lane({ 'player' => 0 }, 0)
+  assert.equal! 3, game.online_lane({ 'player' => 1 }, 0)
+  assert.equal! 0, game.online_lane({ 'player' => 1 }, 3)
+end
