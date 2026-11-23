@@ -17,3 +17,24 @@ do $$ declare a jsonb; b jsonb; x jsonb; t1 text; t2 text; begin
  if has_table_privilege('anon','public.snake_nest_matches','select') then raise exception 'match table exposed'; end if;
 end $$;
 rollback;
+
+-- Run after migration 202611230004, in the same rollback-only manner.
+begin;
+do $$
+declare a jsonb; b jsonb; h jsonb; t1 text; t2 text; last_id bigint;
+begin
+  a := public.snake_nest_duel('join');
+  b := public.snake_nest_duel('join');
+  t1 := a->>'token'; t2 := b->>'token';
+  perform public.snake_nest_duel('play', t1, 0, 0);
+  perform public.snake_nest_duel('end', t1);
+  h := public.snake_nest_history(t2, 0);
+  if jsonb_array_length(h->'events') <> 3 then raise exception 'Wrong history: %', h; end if;
+  if h->'events'->0->'after'->'enemy' ? 'hand' or h->'events'->0->'after'->'enemy' ? 'deck' then
+    raise exception 'Opponent private cards exposed';
+  end if;
+  last_id := (h->'events'->2->>'id')::bigint;
+  if jsonb_array_length(public.snake_nest_history(t2, last_id)->'events') <> 0 then raise exception 'History cursor failed'; end if;
+  if has_table_privilege('anon', 'public.snake_nest_duel_events', 'select') then raise exception 'Event table exposed'; end if;
+end $$;
+rollback;

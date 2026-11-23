@@ -82,7 +82,8 @@ def test_online_protocol_and_view args, assert
   game.online_battle_screen
   game.online_response('leave', { 'status' => 'finished', 'player' => 0, 'winner' => 1, 'turn' => 0, 'round' => 1, 'me' => me, 'enemy' => enemy })
   assert.equal! :online_battle, game.instance_variable_get(:@screen)
-  assert.equal! nil, game.instance_variable_get(:@net_token)
+  assert.equal! 'a' * 64, game.instance_variable_get(:@net_token)
+  assert.equal! true, game.instance_variable_get(:@net_history_due)
 end
 
 def test_online_request_can_be_created args, assert
@@ -267,4 +268,39 @@ def test_death_reaches_discard_after_animation args, assert
   16.times { game.update_battle_animation }
   assert.equal! 0, game.instance_variable_get(:@dying).length
   assert.equal! 'alpha', game.instance_variable_get(:@enemy_discard)[0]
+end
+
+def test_online_journal_replays_without_skipping_or_duplicate_events args, assert
+  game = new_game
+  game.tick args
+  initial = {
+    'status' => 'playing', 'player' => 0, 'turn' => 0, 'round' => 1, 'winner' => nil,
+    'me' => { 'hp' => 9, 'energy' => 3, 'board' => [nil, nil, nil, nil], 'hand' => ['snake'], 'deck' => ['snake'], 'discard' => [] },
+    'enemy' => { 'hp' => 9, 'energy' => 3, 'board' => [nil, nil, nil, nil], 'hand_count' => 1, 'deck_count' => 1, 'discard_top' => nil }
+  }
+  placed = game.copy_online_value(initial)
+  placed['me']['hand'] = []
+  placed['me']['board'][0] = { 'id' => 'snake', 'hp' => 2 }
+  placed['me']['energy'] = 2
+  ended = game.copy_online_value(placed)
+  ended['enemy']['hp'] = 8
+  ended['enemy']['hand_count'] = 2
+  ended['enemy']['deck_count'] = 0
+  ended['turn'] = 1
+  ended['round'] = 2
+  events = [ { 'id' => 10, 'before' => nil, 'after' => initial }, { 'id' => 11, 'before' => initial, 'after' => placed }, { 'id' => 12, 'before' => placed, 'after' => ended } ]
+  game.online_response('history', { 'events' => events })
+  game.online_response('history', { 'events' => events })
+  assert.equal! 3, game.instance_variable_get(:@net_events).length
+  60.times { game.update_online_animation }
+  assert.equal! 1, game.instance_variable_get(:@net_visual)['me']['hand'].length
+  32.times { game.update_online_animation }
+  assert.equal! 'snake', game.instance_variable_get(:@net_visual)['me']['board'][0]['id']
+  16.times { game.update_online_animation }
+  assert.equal! 9, game.instance_variable_get(:@net_visual)['enemy']['hp']
+  assert.equal! 1, game.instance_variable_get(:@net_wounds).length
+  80.times { game.update_online_animation }
+  assert.equal! 8, game.instance_variable_get(:@net_visual)['enemy']['hp']
+  assert.equal! 1, game.instance_variable_get(:@net_visual)['turn']
+  assert.equal! false, game.online_animating?
 end

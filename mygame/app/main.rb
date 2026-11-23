@@ -132,6 +132,13 @@ module Main
     @net_token = nil
     @net_request = nil
     @net_view = nil
+    @net_visual = nil
+    @net_history_due = false
+    @net_seq = 0
+    @net_events = []
+    @net_steps = []
+    @net_animation = nil
+    @net_wounds = []
     @net_selected = nil
     @net_leaving = false
     @net_message = 'Connecting to the nest...'
@@ -140,13 +147,18 @@ module Main
 
   def online_send(op, lane = nil, index = nil)
     return if @net_request
-    payload = "{\"op\":\"#{op}\""
-    payload += ",\"token\":\"#{@net_token}\"" if @net_token
-    payload += ",\"lane\":#{lane},\"card_index\":#{index}" if op == 'play'
-    payload += '}'
+    if op == 'history'
+      payload = "{\"token\":\"#{@net_token}\",\"after_id\":#{@net_seq || 0}}"
+    else
+      payload = "{\"op\":\"#{op}\""
+      payload += ",\"token\":\"#{@net_token}\"" if @net_token
+      payload += ",\"lane\":#{lane},\"card_index\":#{index}" if op == 'play'
+      payload += '}'
+    end
     headers = ["Content-Type: application/json", "apikey: #{ONLINE_KEY}",
                "Authorization: Bearer #{ONLINE_KEY}", "Content-Length: #{payload.bytesize}"]
-    @net_request = DR.http_post_body ONLINE_URL, payload, headers
+    url = op == 'history' ? ONLINE_URL.sub('snake_nest_duel', 'snake_nest_history') : ONLINE_URL
+    @net_request = DR.http_post_body url, payload, headers
     @net_op = op
     @net_started = Kernel.tick_count
   end
@@ -166,16 +178,25 @@ module Main
           end
         else
           @net_message = 'Connection failed. Check your internet and retry.'
+          if operation == 'history'
+            @net_history_due = true
+            @net_history_retry = Kernel.tick_count + 120
+          end
           online_abandon if operation == 'leave'
         end
       elsif Kernel.tick_count - @net_started > 1200
         operation = @net_op
         @net_request = nil
         @net_message = 'Connection timed out. Check your internet and retry.'
+        if operation == 'history'
+          @net_history_due = true
+          @net_history_retry = Kernel.tick_count + 120
+        end
         online_abandon if operation == 'leave'
       end
     end
     return unless @screen == :online || @screen == :online_battle
+    update_online_animation if @screen == :online_battle
     if @net_leaving && !@net_request
       if @net_token
         online_send('leave')
@@ -183,6 +204,9 @@ module Main
         @net_leaving = false
         @screen = :play
       end
+    elsif @net_token && !@net_request && @net_history_due && Kernel.tick_count >= (@net_history_retry || 0)
+      @net_history_due = false
+      online_send('history')
     elsif @net_token && !@net_request && (!@net_view || @net_view['status'] != 'finished') && Kernel.tick_count >= (@net_next_poll || 0)
       online_send('poll')
     end
@@ -210,6 +234,20 @@ module Main
       @net_next_poll = Kernel.tick_count + 120
       return
     end
+    if operation == 'history'
+      events = data['events'] || []
+      @net_events ||= []
+      events.each do |event|
+        next unless event['id'] && event['id'] > (@net_seq || 0)
+        @net_events << event
+        @net_seq = event['id']
+      end
+      @net_history_due = true if events.length == 100
+      if events.empty? && !@net_visual && @net_view
+        @net_visual = copy_online_value(@net_view)
+      end
+      return
+    end
     @net_token = data['token'] if data['token']
     @net_next_poll = Kernel.tick_count + 120
     case data['status']
@@ -223,6 +261,7 @@ module Main
         play_card_sound
       end
       @net_view = data
+      @net_history_due = true if @net_token
       @net_selected = nil if operation == 'play' || operation == 'end'
       @net_message = 'Opponent connected.'
       @screen = :online_battle unless @net_leaving
@@ -234,8 +273,8 @@ module Main
       @net_message = 'Unexpected server response.'
     end
     if operation == 'leave' && data['status'] == 'finished'
-      @net_token = nil
       @net_leaving = false
+      @net_history_due = true
       @screen = :online_battle
     end
   end
@@ -370,7 +409,7 @@ module Main
           @play_from = [up.x - d[:dx], up.y - d[:dy]]
           play_card(i)
           @play_from = nil
-        elsif d[:kind] == :online_hand && @screen == :online_battle && @net_view && @net_view['turn'] == @net_view['player'] && !@net_request && !@net_leaving && @net_view['me']['hand'][d[:index]] == d[:id]
+        elsif d[:kind] == :online_hand && @screen == :online_battle && @net_view && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving && @net_view['me']['hand'][d[:index]] == d[:id]
           online_send('play', online_lane(@net_view, i), d[:index])
         end
         break
@@ -388,8 +427,208 @@ module Main
     label(x + 10, y - 38, CARD_DESCRIPTIONS[tip[:id]], 13, [0, 190, 190])
   end
 
+  # The server journals every committed state transition. These copies are
+  # presentation-only; authoritative rules and turn validation stay server-side.
+  def copy_online_value(value)
+    if value.is_a?(Array)
+      value.map { |item| copy_online_value(item) }
+    elsif value.is_a?(Hash)
+      result = {}
+      value.each { |key, item| result[key] = copy_online_value(item) }
+      result
+    else
+      value
+    end
+  end
+
+  def online_animating?
+    !!@net_animation || (@net_steps && !@net_steps.empty?) || (@net_events && !@net_events.empty?)
+  end
+
+  def prepare_online_event(event)
+    before = event['before']
+    after = event['after']
+    return unless after
+    @net_steps ||= []
+    if !before
+      @net_visual = copy_online_value(after)
+      initial = @net_visual['me']['hand'].dup
+      @net_visual['me']['hand'] = []
+      initial.length.times { @net_visual['me']['deck'].unshift('snake') }
+      enemy_count = @net_visual['enemy']['hand_count']
+      @net_visual['enemy']['hand_count'] = 0
+      @net_visual['enemy']['deck_count'] += enemy_count
+      initial.each { |id| @net_steps << { type: :deal, owner: :me, id: id, duration: 30 } }
+      enemy_count.times { @net_steps << { type: :deal, owner: :enemy, duration: 30 } }
+    else
+      @net_visual = copy_online_value(before)
+      owner = nil
+      lane = nil
+      [:me, :enemy].each do |side|
+        4.times do |i|
+          if !before[side.to_s]['board'][i] && after[side.to_s]['board'][i]
+            owner, lane = side, i
+          end
+        end
+      end
+      if owner
+        id = after[owner.to_s]['board'][lane]['id']
+        index = owner == :me ? before['me']['hand'].index(id) : nil
+        @net_steps << { type: :place, owner: owner, lane: lane, id: id, hand_index: index, duration: 30 }
+      elsif before['me']['hp'] != after['me']['hp'] || before['enemy']['hp'] != after['enemy']['hp'] || before['me']['board'] != after['me']['board'] || before['enemy']['board'] != after['enemy']['board']
+        owner = before['turn'] == before['player'] ? :me : :enemy
+        order = (0...LANES).to_a
+        order.reverse! if owner == :enemy
+        order.each do |visual_lane|
+          logical_lane = online_lane(before, visual_lane)
+          unit = before[owner.to_s]['board'][logical_lane]
+          next unless unit && CARDS[unit['id']]
+          hits = CARDS[unit['id']][:sigil] == 'DOUBLE' ? 2 : 1
+          hits.times { @net_steps << { type: :strike, owner: owner, lane: logical_lane, duration: 32 } }
+        end
+        @net_steps << { type: :collect, duration: 1 }
+        if after['me']['hand'].length > before['me']['hand'].length
+          @net_steps << { type: :deal, owner: :me, id: after['me']['hand'][-1], duration: 30 }
+        elsif after['enemy']['hand_count'] > before['enemy']['hand_count']
+          @net_steps << { type: :deal, owner: :enemy, duration: 30 }
+        end
+      elsif before['turn'] != after['turn']
+        if after['me']['hand'].length > before['me']['hand'].length
+          @net_steps << { type: :deal, owner: :me, id: after['me']['hand'][-1], duration: 30 }
+        elsif after['enemy']['hand_count'] > before['enemy']['hand_count']
+          @net_steps << { type: :deal, owner: :enemy, duration: 30 }
+        end
+      end
+    end
+    @net_steps << { type: :sync, view: after, duration: 1 }
+  end
+
+  def update_online_animation
+    @hp_pulse -= 1 if @hp_pulse && @hp_pulse > 0
+    @net_events ||= []
+    @net_steps ||= []
+    @net_wounds ||= []
+    if !@net_animation && @net_steps.empty? && !@net_events.empty?
+      prepare_online_event(@net_events.shift)
+    end
+    if !@net_animation && !@net_steps.empty?
+      @net_animation = @net_steps.shift
+      @net_animation[:elapsed] = 0
+      step = @net_animation
+      if step[:type] == :place
+        if step[:owner] == :me && step[:hand_index]
+          @net_visual['me']['hand'].delete_at(step[:hand_index])
+        elsif step[:owner] == :enemy
+          @net_visual['enemy']['hand_count'] -= 1
+        end
+      end
+    end
+    step = @net_animation
+    return unless step
+    step[:elapsed] += 1
+    if step[:type] == :strike && step[:elapsed] == 16
+      online_strike(step)
+    end
+    return if step[:elapsed] < step[:duration]
+    @net_animation = nil
+    case step[:type]
+    when :sync
+      @net_visual = copy_online_value(step[:view])
+    when :place
+      play_card_sound
+    when :deal
+      if step[:owner] == :me
+        @net_visual['me']['hand'] << step[:id]
+        @net_visual['me']['deck'].shift unless @net_visual['me']['deck'].empty?
+      else
+        @net_visual['enemy']['hand_count'] += 1
+        @net_visual['enemy']['deck_count'] = [@net_visual['enemy']['deck_count'] - 1, 0].max
+      end
+      play_card_sound
+    when :collect
+      @net_wounds.reverse.each { |w| @net_steps.unshift({ type: :wound, wound: w, duration: 18 }) }
+    when :wound
+      wound = @net_wounds.shift
+      target = wound[:target] == :me ? 'me' : 'enemy'
+      @net_visual[target]['hp'] = [@net_visual[target]['hp'] - 1, 0].max
+      @hp_pulse = 12
+    end
+  end
+
+  def online_strike(step)
+    side = step[:owner] == :me ? 'me' : 'enemy'
+    other = side == 'me' ? 'enemy' : 'me'
+    lane = step[:lane]
+    board = @net_visual[side]['board']
+    unit = board[lane]
+    return unless unit && CARDS[unit['id']]
+    bonus = 0
+    [lane - 1, lane + 1].each do |i|
+      bonus += 1 if i >= 0 && i < LANES && board[i] && board[i]['id'] == 'alpha'
+    end
+    victim = @net_visual[other]['board'][lane]
+    play_sound(victim ? 'card_attack_creature' : 'card_attack_directly')
+    if victim
+      victim['hp'] -= CARDS[unit['id']][:sigil] == 'POISON' ? victim['hp'] : CARDS[unit['id']][:atk] + bonus
+      if victim['hp'] <= 0
+        if other == 'me'
+          @net_visual['me']['discard'] << victim['id']
+        else
+          @net_visual['enemy']['discard_top'] = victim['id']
+        end
+        @net_visual[other]['board'][lane] = nil
+        play_sound('card_death')
+      end
+    else
+      (CARDS[unit['id']][:atk] + bonus).times { @net_wounds << { lane: lane, target: other == 'me' ? :me : :enemy } }
+    end
+  end
+
+  def online_attack_offset(owner, lane)
+    step = @net_animation
+    return 0 unless step && step[:type] == :strike && step[:owner] == owner && step[:lane] == lane
+    distance = Math.sin(step[:elapsed].to_f / step[:duration] * Math::PI) * 38
+    owner == :me ? distance : -distance
+  end
+
+  def render_online_animation(view)
+    step = @net_animation
+    if step && (step[:type] == :deal || step[:type] == :place)
+      t = step[:elapsed].to_f / step[:duration]
+      t = 1.0 - (1.0 - t) ** 3
+      if step[:type] == :deal
+        if step[:owner] == :me
+          dest = 305 + view['me']['hand'].length * 90
+          card(180 + (dest - 180) * t, 20, step[:id], false, false, 82, 120, nil, false)
+        else
+          card_back(1010 + (640 - 1010) * t, 580, 82, 120)
+        end
+      else
+        visual_lane = online_lane(view, step[:lane])
+        dest = board_lane_x(visual_lane) + 19
+        start_x = step[:owner] == :me ? 305 + (step[:hand_index] || 0) * 90 : 640
+        start_y = step[:owner] == :me ? 20 : 580
+        end_y = step[:owner] == :me ? 252 : 417
+        card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], false, false, 82, 120, nil, false)
+      end
+    end
+    (@net_wounds || []).each_with_index do |wound, index|
+      lane = online_lane(view, wound[:lane])
+      x = board_lane_x(lane) + 40 + (index % 3) * 14
+      y = wound[:target] == :enemy ? 460 : 285
+      if step && step[:type] == :wound && step[:wound].equal?(wound)
+        t = step[:elapsed].to_f / step[:duration]
+        t = 1.0 - (1.0 - t) ** 2
+        x += (640 - x) * t
+        y += ((wound[:target] == :enemy ? 570 : 212) - y) * t
+      end
+      rect(x, y, 11, 11, wound[:target] == :enemy ? [255, 0, 0] : [0, 255, 255])
+    end
+  end
+
   def online_battle_screen
-    view = @net_view
+    waiting_for_history = @net_history_due || (@net_request && @net_op == 'history')
+    view = @net_visual || (waiting_for_history ? nil : @net_view)
     return unless view
     if view['status'] == 'finished'
       online_result_screen(view)
@@ -398,7 +637,7 @@ module Main
     me = view['me']
     enemy = view['enemy']
     return unless me && enemy
-    my_turn = view['turn'] == view['player']
+    my_turn = view['turn'] == view['player'] && !online_animating? && !@net_history_due
     battle_table(enemy['hp'], me['hp'], enemy['energy'], me['energy'], enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1])
     label(640, 400, my_turn ? 'YOUR TURN' : 'OPPONENT TURN', 13, [0, 180, 180], 1)
     LANES.times do |i|
@@ -407,12 +646,13 @@ module Main
       rect(x, 405, 120, 145, [35, 0, 0])
       border(x, 405, 120, 145, [140, 0, 0])
       u = enemy['board'][lane]
-      card(x + 19, 417, u['id'], false, false, 82, 120, u['hp']) if u
+      card(x + 19, 417 + online_attack_offset(:enemy, lane), u['id'], false, false, 82, 120, u['hp'], online_attack_offset(:enemy, lane) == 0) if u
       rect(x, 240, 120, 145, [0, 25, 25])
       border(x, 240, 120, 145, [0, 100, 100])
       u = me['board'][lane]
-      card(x + 19, 252, u['id'], false, false, 82, 120, u['hp']) if u
+      card(x + 19, 252 + online_attack_offset(:me, lane), u['id'], false, false, 82, 120, u['hp'], online_attack_offset(:me, lane) == 0) if u
     end
+    render_online_animation(view)
     slot_hover_sound
     label(190, 183, @net_leaving ? 'Leaving the duel...' : @net_message, 13, [0, 200, 200])
     me['hand'].each_with_index do |id, i|
@@ -433,6 +673,7 @@ module Main
     if button(520, 280, 240, 50, 'BACK')
       @net_token = nil
       @net_view = nil
+      @net_visual = nil
       @screen = :play
     end
   end
