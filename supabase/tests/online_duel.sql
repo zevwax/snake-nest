@@ -51,3 +51,22 @@ do $$ declare a jsonb; b jsonb; va jsonb; vb jsonb; begin
  if public.snake_nest_join('["invalid"]')->>'error' is null then raise exception 'Invalid deck accepted'; end if;
 end $$;
 rollback;
+
+-- Current rules: selected decks, sacrifices, D6 health and diagonal attacks.
+begin;
+do $$ declare a jsonb; b jsonb; r jsonb; t text; t2 text; idx int; hp int; begin
+ a:=public.snake_nest_join('["snake","snake","double"]'); b:=public.snake_nest_join('["snake"]');
+ t:=a->>'token'; t2:=b->>'token'; r:=public.snake_nest_duel('poll',t);
+ if (r->'me'->>'energy')::int<>2 then raise exception 'wrong initial plates'; end if;
+ if public.snake_nest_duel('discard_hand',t2,null,0)->>'error' is null then raise exception 'out of turn discard'; end if;
+ select ord-1 into idx from jsonb_array_elements_text(r->'me'->'hand') with ordinality t(x,ord) where x='snake' limit 1;
+ r:=public.snake_nest_duel('discard_hand',t,null,idx);
+ select ord-1 into idx from jsonb_array_elements_text(r->'me'->'hand') with ordinality t(x,ord) where x='snake' limit 1;
+ r:=public.snake_nest_duel('discard_hand',t,null,idx);
+ if (r->'me'->>'energy')::int<>4 then raise exception 'hand discard'; end if;
+ r:=public.snake_nest_duel('play',t,1,0); hp:=(r->'me'->'board'->1->>'hp')::int;
+ if hp<1 or hp>6 or hp<>(r->'me'->'board'->1->>'max_hp')::int then raise exception 'D6'; end if;
+ r:=public.snake_nest_duel('end',t);
+ if (r->'enemy'->>'hp')::int<>7 or (r->'enemy'->>'energy')::int<>2 then raise exception 'forked or turn reset'; end if;
+end $$;
+rollback;

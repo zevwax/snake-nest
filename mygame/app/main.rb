@@ -2,10 +2,10 @@
 # DragonRuby's logical canvas is 1280x720; the game uses its centered 960x720 area.
 module Main
   CARDS = {
-    'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 1, sigil: 'NONE' },
-    'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 2, sigil: 'DOUBLE' },
-    'alpha' => { name: 'ALPHA', atk: 1, hp: 3, cost: 2, sigil: 'ALPHA' },
-    'poison' => { name: 'VENOM', atk: 1, hp: 1, cost: 2, sigil: 'POISON' },
+    'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
+    'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
+    'alpha' => { name: 'ALPHA', atk: 1, hp: 3, cost: 4, sigil: 'ALPHA' },
+    'poison' => { name: 'VENOM', atk: 1, hp: 1, cost: 5, sigil: 'POISON' },
     'siren' => { name: 'SIREN', atk: 1, hp: 2, cost: 2, sigil: 'SIREN' }
   }
   STARTER = ['snake', 'snake', 'double', 'alpha']
@@ -155,7 +155,8 @@ module Main
     else
       payload = "{\"op\":\"#{op}\""
       payload += ",\"token\":\"#{@net_token}\"" if @net_token
-      payload += ",\"lane\":#{lane},\"card_index\":#{index}" if op == 'play'
+      payload += ",\"lane\":#{lane}" unless lane.nil?
+      payload += ",\"card_index\":#{index}" unless index.nil?
       payload += '}'
     end
     headers = ["Content-Type: application/json", "apikey: #{ONLINE_KEY}",
@@ -344,10 +345,10 @@ module Main
     pile(1010, 580, 'DECK', enemy_deck_count)
     n = [enemy_hand_count || 0, 7].min
     n.times { |i| card_back(640 - n * 25 + i * 50 - 16, 580, 82, 120) }
-    label(190, 575, "ENEMY ENERGY  #{enemy_energy || '?'}", 15, [255, 0, 0])
+    label(190, 575, "ENEMY PLATES  #{enemy_energy || '?'}", 15, [255, 0, 0])
     label(640, 575, "ENEMY HP  #{enemy_hp}", (@hp_pulse && @hp_pulse > 0 ? 22 : 17), [255, 0, 0], 1)
     label(640, 217, "YOUR HP  #{player_hp}", (@hp_pulse && @hp_pulse > 0 ? 22 : 17), [0, 255, 255], 1)
-    label(1090, 217, "ENERGY  #{player_energy}", 15, [0, 210, 210], 2)
+    label(1090, 217, "PLATES  #{player_energy}", 15, [0, 210, 210], 2)
     pile(180, 20, 'DECK', player_deck_count)
     pile(1010, 20, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil)
   end
@@ -365,7 +366,7 @@ module Main
 
   CARD_DESCRIPTIONS = {
     'snake' => 'A simple snake. No sigil.',
-    'double' => 'Attacks twice in its lane.',
+    'double' => 'Attacks adjacent opposing lanes.',
     'alpha' => 'Adjacent allies gain +1 attack.',
     'poison' => 'Damage to a card is lethal.',
     'siren' => 'Forces a play opposite this card.'
@@ -410,7 +411,28 @@ module Main
         @equipped.delete(d[:index])
         save_collection
       end
-    when :offline_hand, :online_hand
+    when :offline_hand, :offline_board, :online_hand, :online_board
+      if point_in?(up, 1010, 20, 82, 120)
+        if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[d[:index]]) == d[:id]
+          @discard << @hand.delete_at(d[:index])
+          @animation_queue << { type: :plate, duration: 30 }
+          play_card_sound
+        elsif d[:kind] == :offline_board && @screen == :battle && !battle_busy? && @player[d[:index]] && @player[d[:index]][:id] == d[:id]
+          u = @player[d[:index]]
+          @discard << { id: u[:id], foil: u[:foil] }
+          @player[d[:index]] = nil
+          2.times { @animation_queue << { type: :plate, duration: 30 } }
+          play_card_sound
+        elsif @screen == :online_battle && @net_view && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving
+          if d[:kind] == :online_hand && @net_view['me']['hand'][d[:index]] == d[:id]
+            online_send('discard_hand', nil, d[:index])
+          elsif d[:kind] == :online_board && @net_view['me']['board'][d[:index]] && @net_view['me']['board'][d[:index]]['id'] == d[:id]
+            online_send('discard_board', d[:index])
+          end
+        end
+        return
+      end
+      return if d[:kind] == :offline_board || d[:kind] == :online_board
       LANES.times do |i|
         next unless point_in?(up, board_lane_x(i), 240, 120, 145)
         if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[d[:index]]) == d[:id]
@@ -480,11 +502,21 @@ module Main
           end
         end
       end
+      discard_owner = [:me, :enemy].find { |side| after[side.to_s]['energy'].to_i > before[side.to_s]['energy'].to_i && before['turn'] == after['turn'] }
       if owner
-        id = after[owner.to_s]['board'][lane]['id']
+        unit = after[owner.to_s]['board'][lane]
+        id = unit['id']
         index = owner == :me ? before['me']['hand'].index(id) : nil
-        @net_steps << { type: :place, owner: owner, lane: lane, id: id, hand_index: index, duration: 30 }
-      elsif before['me']['hp'] != after['me']['hp'] || before['enemy']['hp'] != after['enemy']['hp'] || before['me']['board'] != after['me']['board'] || before['enemy']['board'] != after['enemy']['board']
+        @net_steps << { type: :place, owner: owner, lane: lane, id: id, unit: copy_online_value(unit), energy: after[owner.to_s]['energy'], hand_index: index, duration: 30 }
+        @net_steps << { type: :dice, owner: owner, lane: lane, value: unit['max_hp'] || unit['hp'], duration: 36 }
+      elsif discard_owner
+        side = discard_owner.to_s
+        removed_lane = (0...LANES).find { |i| before[side]['board'][i] && !after[side]['board'][i] }
+        id = discard_owner == :me ? after['me']['discard'][-1] : after['enemy']['discard_top']
+        index = discard_owner == :me && !removed_lane ? before['me']['hand'].index(id) : nil
+        @net_steps << { type: :discard, owner: discard_owner, lane: removed_lane, hand_index: index, id: id, duration: 24 }
+        (after[side]['energy'].to_i - before[side]['energy'].to_i).times { @net_steps << { type: :plate, owner: discard_owner, duration: 30 } }
+      elsif before['turn'] != after['turn'] || before['me']['hp'] != after['me']['hp'] || before['enemy']['hp'] != after['enemy']['hp'] || before['me']['board'] != after['me']['board'] || before['enemy']['board'] != after['enemy']['board']
         owner = before['turn'] == before['player'] ? :me : :enemy
         order = (0...LANES).to_a
         order.reverse! if owner == :enemy
@@ -492,8 +524,10 @@ module Main
           logical_lane = online_lane(before, visual_lane)
           unit = before[owner.to_s]['board'][logical_lane]
           next unless unit && CARDS[unit['id']]
-          hits = CARDS[unit['id']][:sigil] == 'DOUBLE' ? 2 : 1
-          hits.times { @net_steps << { type: :strike, owner: owner, lane: logical_lane, duration: 32 } }
+          targets = CARDS[unit['id']][:sigil] == 'DIAGONAL' ? [logical_lane - 1, logical_lane + 1].select { |n| n >= 0 && n < LANES } : [logical_lane]
+          targets.reverse! if before['player'] == 1
+          targets.reverse! if owner == :enemy
+          targets.each { |target| @net_steps << { type: :strike, owner: owner, lane: logical_lane, target_lane: target, duration: 32 } }
         end
         @net_steps << { type: :collect, duration: 1 }
         if after['me']['hand'].length > before['me']['hand'].length
@@ -524,7 +558,16 @@ module Main
       @net_animation = @net_steps.shift
       @net_animation[:elapsed] = 0
       step = @net_animation
-      if step[:type] == :place
+      if step[:type] == :discard
+        side = step[:owner].to_s
+        if step[:lane]
+          @net_visual[side]['board'][step[:lane]] = nil
+        elsif step[:owner] == :me && step[:hand_index]
+          @net_visual['me']['hand'].delete_at(step[:hand_index])
+        elsif step[:owner] == :enemy
+          @net_visual['enemy']['hand_count'] -= 1
+        end
+      elsif step[:type] == :place
         if step[:owner] == :me && step[:hand_index]
           @net_visual['me']['hand'].delete_at(step[:hand_index])
         elsif step[:owner] == :enemy
@@ -544,7 +587,18 @@ module Main
     when :sync
       @net_visual = copy_online_value(step[:view])
     when :place
+      @net_visual[step[:owner].to_s]['board'][step[:lane]] = step[:unit]
+      @net_visual[step[:owner].to_s]['energy'] = step[:energy]
       play_card_sound
+    when :discard
+      if step[:owner] == :me
+        @net_visual['me']['discard'] << step[:id]
+      else
+        @net_visual['enemy']['discard_top'] = step[:id]
+      end
+      play_card_sound
+    when :plate
+      @net_visual[step[:owner].to_s]['energy'] += 1
     when :deal
       if step[:owner] == :me
         @net_visual['me']['hand'] << step[:id]
@@ -568,6 +622,7 @@ module Main
     side = step[:owner] == :me ? 'me' : 'enemy'
     other = side == 'me' ? 'enemy' : 'me'
     lane = step[:lane]
+    target_lane = step[:target_lane] || lane
     board = @net_visual[side]['board']
     unit = board[lane]
     return unless unit && CARDS[unit['id']]
@@ -575,7 +630,7 @@ module Main
     [lane - 1, lane + 1].each do |i|
       bonus += 1 if i >= 0 && i < LANES && board[i] && board[i]['id'] == 'alpha'
     end
-    victim = @net_visual[other]['board'][lane]
+    victim = @net_visual[other]['board'][target_lane]
     play_sound(victim ? 'card_attack_creature' : 'card_attack_directly')
     if victim
       victim['hp'] -= CARDS[unit['id']][:sigil] == 'POISON' ? victim['hp'] : CARDS[unit['id']][:atk] + bonus
@@ -585,11 +640,11 @@ module Main
         else
           @net_visual['enemy']['discard_top'] = victim['id']
         end
-        @net_visual[other]['board'][lane] = nil
+        @net_visual[other]['board'][target_lane] = nil
         play_sound('card_death')
       end
     else
-      (CARDS[unit['id']][:atk] + bonus).times { @net_wounds << { lane: lane, target: other == 'me' ? :me : :enemy } }
+      (CARDS[unit['id']][:atk] + bonus).times { @net_wounds << { lane: target_lane, target: other == 'me' ? :me : :enemy } }
     end
   end
 
@@ -602,6 +657,34 @@ module Main
 
   def render_online_animation(view)
     step = @net_animation
+    if step && step[:type] == :plate
+      t = step[:elapsed].to_f / step[:duration]
+      t = 1.0 - (1.0 - t) ** 2
+      if step[:owner] == :me
+        x, y = 1051 + 25 * t, 110 + 102 * t
+      else
+        x, y = 220 - 30 * t, 585 - 10 * t
+      end
+      rect(x, y, 14, 14, step[:owner] == :me ? [0, 210, 210] : [210, 0, 0])
+      border(x, y, 14, 14, [255, 255, 255])
+    elsif step && step[:type] == :dice
+      t = step[:elapsed].to_f / step[:duration]
+      t = 1.0 - (1.0 - t) ** 2
+      lane = online_lane(view, step[:lane])
+      x = 640 + (board_lane_x(lane) + 78 - 640) * t
+      dest_y = step[:owner] == :me ? 255 : 420
+      y = 385 + (dest_y - 385) * t + Math.sin(t * Math::PI) * 30
+      rect(x, y, 23, 23, [210, 0, 0])
+      value = step[:elapsed] < step[:duration] - 6 ? (step[:elapsed] / 4).to_i % 6 + 1 : step[:value]
+      label(x + 11, y + 20, value.to_s, 16, [255, 255, 255], 1)
+    elsif step && step[:type] == :discard && step[:id]
+      t = step[:elapsed].to_f / step[:duration]
+      t = 1.0 - (1.0 - t) ** 2
+      from_x = step[:lane] ? board_lane_x(online_lane(view, step[:lane])) + 19 : (step[:owner] == :me ? 305 + (step[:hand_index] || 0) * 90 : 640)
+      from_y = step[:lane] ? (step[:owner] == :me ? 252 : 417) : (step[:owner] == :me ? 20 : 580)
+      to_x, to_y = step[:owner] == :me ? [1010, 20] : [180, 580]
+      card(from_x + (to_x - from_x) * t, from_y + (to_y - from_y) * t, step[:id], true, false, 82, 120, nil, false)
+    end
     if step && (step[:type] == :deal || step[:type] == :place)
       t = step[:elapsed].to_f / step[:duration]
       t = 1.0 - (1.0 - t) ** 3
@@ -659,7 +742,10 @@ module Main
       rect(x, 240, 120, 145, [0, 25, 25])
       border(x, 240, 120, 145, [0, 100, 100])
       u = me['board'][lane]
-      card(x + 19, 252 + online_attack_offset(:me, lane), u['id'], true, false, 82, 120, u['hp'], online_attack_offset(:me, lane) == 0) if u
+      if u
+        begin_card_drag(:online_board, lane, u['id'], x + 19, 252, 82, 120, true) if my_turn && !@net_request && !@net_leaving
+        card(x + 19, 252 + online_attack_offset(:me, lane), u['id'], true, false, 82, 120, u['hp'], online_attack_offset(:me, lane) == 0) unless drag_origin?(:online_board, lane)
+      end
     end
     render_online_animation(view)
     slot_hover_sound
@@ -741,8 +827,9 @@ module Main
     entry.is_a?(Hash) && !!entry[:foil]
   end
 
-  def make_unit(id, foil = false)
-    { id: id, hp: CARDS[id][:hp], foil: foil }
+  def make_unit(id, foil = false, hp = nil)
+    hp ||= CARDS[id][:hp]
+    { id: id, hp: hp, max_hp: hp, foil: foil }
   end
 
   def start_battle
@@ -753,13 +840,13 @@ module Main
     @discard = []
     @player_hp = 9
     @enemy_hp = 9
-    @enemy_energy = 3
+    @enemy_energy = 2
     @enemy_discard = []
     enemy_pool = @encounter == 1 ? ['snake', 'snake', 'double'] : ['snake', 'double', 'alpha', 'poison', 'siren']
     @enemy_draw = (enemy_pool + enemy_pool + ['snake', 'snake']).shuffle
     @enemy_hand = []
     @turn = 1
-    @energy = 3
+    @energy = 2
     @selected = nil
     @message = 'Drag a card onto an empty lane.'
     @screen = :battle
@@ -812,7 +899,7 @@ module Main
     end
   end
 
-  def attack_one(side, target, enemy_side, lane)
+  def attack_one(side, target, enemy_side, lane, target_lane = lane)
     unit = side[lane]
     return unless unit
     data = CARDS[unit[:id]]
@@ -820,23 +907,23 @@ module Main
     [lane - 1, lane + 1].each do |n|
       bonus += 1 if n >= 0 && n < LANES && side[n] && CARDS[side[n][:id]][:sigil] == 'ALPHA'
     end
-    victim = target[lane]
+    victim = target[target_lane]
     play_sound(victim ? 'card_attack_creature' : 'card_attack_directly')
     if victim
       victim[:hp] -= data[:sigil] == 'POISON' ? victim[:hp] : data[:atk] + bonus
       if victim[:hp] <= 0
         if @record_wounds
-          @dying << { unit: victim, lane: lane, target: enemy_side ? :player : :enemy, elapsed: 0 }
+          @dying << { unit: victim, lane: target_lane, target: enemy_side ? :player : :enemy, elapsed: 0 }
         elsif enemy_side
           @discard << { id: victim[:id], foil: !!victim[:foil] }
         else
           @enemy_discard << victim[:id] if @enemy_discard
         end
         play_sound('card_death')
-        target[lane] = nil
+        target[target_lane] = nil
       end
     elsif @record_wounds
-      (data[:atk] + bonus).times { @wounds << { lane: lane, target: enemy_side ? :player : :enemy } }
+      (data[:atk] + bonus).times { @wounds << { lane: target_lane, target: enemy_side ? :player : :enemy } }
     elsif enemy_side
       @player_hp -= data[:atk] + bonus
     else
@@ -851,8 +938,9 @@ module Main
     lanes.each do |lane|
       unit = side[lane]
       next unless unit
-      strikes = CARDS[unit[:id]][:sigil] == 'DOUBLE' ? 2 : 1
-      strikes.times { attack_one(side, target, enemy_side, lane) }
+      targets = CARDS[unit[:id]][:sigil] == 'DIAGONAL' ? [lane - 1, lane + 1].select { |n| n >= 0 && n < LANES } : [lane]
+      targets.reverse! if enemy_side
+      targets.each { |n| attack_one(side, target, enemy_side, lane, n) }
     end
   end
 
@@ -877,8 +965,9 @@ module Main
     lanes.each do |lane|
       unit = side[lane]
       next unless unit
-      strikes = CARDS[unit[:id]][:sigil] == 'DOUBLE' ? 2 : 1
-      strikes.times { @animation_queue << { type: :attack, side: side_name, lane: lane, duration: 32 } }
+      targets = CARDS[unit[:id]][:sigil] == 'DIAGONAL' ? [lane - 1, lane + 1].select { |n| n >= 0 && n < LANES } : [lane]
+      targets.reverse! if side_name == :enemy
+      targets.each { |n| @animation_queue << { type: :attack, side: side_name, lane: lane, target_lane: n, duration: 32 } }
     end
   end
 
@@ -912,7 +1001,7 @@ module Main
       @animation = @animation_queue.shift
       @animation[:elapsed] = 0
       if @animation[:type] == :enemy_draw
-        @enemy_energy = 3
+        @enemy_energy = 2
         if @enemy_draw.empty? && !@enemy_discard.empty?
           @enemy_draw = @enemy_discard.shuffle
           @enemy_discard = []
@@ -922,8 +1011,17 @@ module Main
         choices = (0...LANES).to_a.select { |i| allowed_lane?(@enemy, i) }
         @animation[:lane] = choices.sample unless choices.empty?
         if @animation[:lane] && !@enemy_hand.empty?
-          @animation[:id] = @enemy_hand.delete_at(rand(@enemy_hand.length))
-          @enemy_energy -= CARDS[@animation[:id]][:cost]
+          # The AI may discard cards from hand for plates, just like a player.
+          affordable = @enemy_hand.index { |id| CARDS[id][:cost] <= @enemy_energy }
+          while !affordable && @enemy_hand.length > 1
+            @enemy_discard << @enemy_hand.pop
+            @enemy_energy += 1
+            affordable = @enemy_hand.index { |id| CARDS[id][:cost] <= @enemy_energy }
+          end
+          if affordable
+            @animation[:id] = @enemy_hand.delete_at(affordable)
+            @enemy_energy -= CARDS[@animation[:id]][:cost]
+          end
         end
       end
     end
@@ -933,9 +1031,9 @@ module Main
     if event[:type] == :attack && event[:elapsed] == 16
       @record_wounds = true
       if event[:side] == :player
-        attack_one(@player, @enemy, false, event[:lane])
+        attack_one(@player, @enemy, false, event[:lane], event[:target_lane])
       else
-        attack_one(@enemy, @player, true, event[:lane])
+        attack_one(@enemy, @player, true, event[:lane], event[:target_lane])
       end
       @record_wounds = false
     end
@@ -953,7 +1051,8 @@ module Main
       @message = 'Drag a card onto an empty lane.' if @animation_queue.empty?
     when :play
       play_card_sound
-      @player[event[:lane]] = make_unit(event[:id], event[:foil])
+      @player[event[:lane]] = make_unit(event[:id], event[:foil], rand(6) + 1)
+      @animation_queue.unshift({ type: :dice, owner: :player, lane: event[:lane], value: @player[event[:lane]][:hp], duration: 36 })
       @message = 'Play another card or end your turn.'
     when :enemy_draw
       if event[:id]
@@ -964,8 +1063,11 @@ module Main
     when :enemy_play
       if event[:id]
         play_card_sound
-        @enemy[event[:lane]] = make_unit(event[:id])
+        @enemy[event[:lane]] = make_unit(event[:id], false, rand(6) + 1)
+        @animation_queue.unshift({ type: :dice, owner: :enemy, lane: event[:lane], value: @enemy[event[:lane]][:hp], duration: 36 })
       end
+    when :plate
+      @energy += 1
     when :enemy_phase
       queue_attacks(:enemy)
       @animation_queue << { type: :collect_wounds, duration: 1 }
@@ -992,9 +1094,9 @@ module Main
       end
     when :new_turn
       @turn += 1
-      @energy = 3
+      @energy = 2
       queue_draw
-      @message = 'A new card and 3 energy. The nest watches.'
+      @message = 'A new card and 2 plates. The nest watches.'
     end
   end
 
@@ -1009,6 +1111,25 @@ module Main
 
   def render_battle_animation
     event = @animation
+    if event && event[:type] == :plate
+      t = event[:elapsed].to_f / event[:duration]
+      t = 1.0 - (1.0 - t) ** 2
+      x = 1051 + 25 * t
+      y = 110 + 102 * t
+      rect(x, y, 14, 14, [0, 210, 210])
+      border(x, y, 14, 14, [255, 255, 255])
+      return
+    elsif event && event[:type] == :dice
+      t = event[:elapsed].to_f / event[:duration]
+      t = 1.0 - (1.0 - t) ** 2
+      x = 640 + (board_lane_x(event[:lane]) + 78 - 640) * t
+      dest_y = event[:owner] == :player ? 255 : 420
+      y = 385 + (dest_y - 385) * t + Math.sin(t * Math::PI) * 30
+      rect(x, y, 23, 23, [210, 0, 0])
+      value = event[:elapsed] < event[:duration] - 6 ? (event[:elapsed] / 4).to_i % 6 + 1 : event[:value]
+      label(x + 11, y + 20, value.to_s, 16, [255, 255, 255], 1)
+      return
+    end
     return unless event && (event[:type] == :draw || event[:type] == :play || (event[:type] == :enemy_play && event[:id]) || (event[:type] == :enemy_draw && event[:id]))
     progress = [event[:elapsed].to_f / event[:duration], 1.0].min
     eased = 1.0 - (1.0 - progress) ** 3
@@ -1091,7 +1212,13 @@ module Main
     p << { x: 120, y: 349, text: data[:name], size_px: 24, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
     p << { x: 120, y: 75, text: foil ? "#{data[:sigil]}  /  FOIL" : data[:sigil], size_px: 19, r: 0, g: 225, b: 225, alignment_enum: 1, primitive_marker: :label }
     p << { x: 10, y: 42, text: "ATK #{data[:atk]}", size_px: 22, r: color[0], g: color[1], b: color[2], primitive_marker: :label }
-    p << { x: 230, y: 42, text: "HP #{hp || data[:hp]}", size_px: 22, r: color[0], g: color[1], b: color[2], alignment_enum: 2, primitive_marker: :label }
+    if hp
+      # The placed D6 stays in the lower-right corner and displays remaining HP.
+      p << { x: 193, y: 6, w: 40, h: 40, path: :solid, r: 160, g: 0, b: 0 }
+      p << { x: 213, y: 39, text: hp.to_s, size_px: 25, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
+    else
+      p << { x: 230, y: 42, text: 'HP D6', size_px: 22, r: color[0], g: color[1], b: color[2], alignment_enum: 2, primitive_marker: :label }
+    end
     p << { x: 120, y: 20, text: "COST #{data[:cost]}", size_px: 16, r: 0, g: 175, b: 175, alignment_enum: 1, primitive_marker: :label }
     p << { x: 0, y: 0, w: 240, h: 360, r: edge[0], g: edge[1], b: edge[2], primitive_marker: :border }
 
@@ -1164,7 +1291,10 @@ module Main
       card(x + 19, 417 + attack_offset(:enemy, i), @enemy[i][:id], false, false, 82, 120, @enemy[i][:hp], attack_offset(:enemy, i) == 0) if @enemy[i]
       rect(x, 240, 120, 145, [0, 25, 25])
       border(x, 240, 120, 145, [0, 100, 100])
-      card(x + 19, 252 + attack_offset(:player, i), @player[i][:id], @player[i][:foil], false, 82, 120, @player[i][:hp], attack_offset(:player, i) == 0) if @player[i]
+      if @player[i]
+        begin_card_drag(:offline_board, i, @player[i][:id], x + 19, 252, 82, 120, @player[i][:foil]) unless battle_busy?
+        card(x + 19, 252 + attack_offset(:player, i), @player[i][:id], @player[i][:foil], false, 82, 120, @player[i][:hp], attack_offset(:player, i) == 0) unless drag_origin?(:offline_board, i)
+      end
     end
     slot_hover_sound
     label(190, 183, @message, 13, [0, 200, 200])
