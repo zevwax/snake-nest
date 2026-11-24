@@ -423,3 +423,62 @@ def test_online_discard_replays_plate_flight_and_fork_targets args, assert
   strikes = game.instance_variable_get(:@net_steps).select { |step| step[:type] == :strike }
   assert.equal! [2, 0], strikes.map { |step| step[:target_lane] }
 end
+
+def test_blueprint_combat_cards args, assert
+  game = new_game
+  game.instance_variable_set(:@enemy_hp, 9)
+  game.instance_variable_set(:@enemy_discard, [])
+  flyer = [game.make_unit('flyer'), nil, nil, nil]
+  shield = [game.make_unit('armor', false, 6), nil, nil, nil]
+  game.attack(flyer, shield, false)
+  assert.equal! 8, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 6, shield[0][:hp], 'Flyer bypasses opposing card'
+  game.attack([game.make_unit('snake'), nil, nil, nil], shield, false)
+  assert.equal! 6, shield[0][:hp], 'Armor prevents one point'
+  game.attack([game.make_unit('alpha'), game.make_unit('snake'), nil, nil], [nil, shield[0], nil, nil], false)
+  assert.equal! 5, shield[0][:hp], 'Armor subtracts one from boosted damage'
+  cobra = [game.make_unit('cobra', false, 6), nil, nil, nil]
+  game.attack([game.make_unit('snake'), nil, nil, nil], cobra, false)
+  assert.equal! 6, cobra[0][:hp], 'Cobra weakens the opposing attacker'
+  game.attack([game.make_unit('poison'), nil, nil, nil], cobra, false)
+  assert.equal! 6, cobra[0][:hp], 'Zero attack cannot poison'
+  game.attack([game.make_unit('poison'), nil, nil, nil], shield, false)
+  assert.equal! nil, shield[0], 'Lethal poison remains lethal through armor'
+end
+
+def test_online_replay_combat_cards args, assert
+  game = new_game
+  view = {
+    'me' => { 'hp' => 9, 'board' => [ { 'id' => 'flyer', 'hp' => 6 }, { 'id' => 'snake', 'hp' => 6 }, nil, nil ], 'discard' => [] },
+    'enemy' => { 'hp' => 9, 'board' => [ { 'id' => 'armor', 'hp' => 6 }, { 'id' => 'cobra', 'hp' => 6 }, nil, nil ], 'discard_top' => nil }
+  }
+  game.instance_variable_set(:@net_visual, view)
+  game.instance_variable_set(:@net_wounds, [])
+  game.online_strike({ owner: :me, lane: 0, target_lane: 0 })
+  game.online_strike({ owner: :me, lane: 1, target_lane: 1 })
+  assert.equal! 1, game.instance_variable_get(:@net_wounds).length
+  assert.equal! 6, view['enemy']['board'][0]['hp']
+  assert.equal! 6, view['enemy']['board'][1]['hp']
+end
+
+def test_enemy_discard_animation_credits_plate_on_arrival args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  180.times { game.update_battle_animation }
+  game.instance_variable_set(:@enemy_hand, ['alpha', 'double', 'cobra'])
+  game.instance_variable_set(:@enemy_energy, 2)
+  game.instance_variable_set(:@animation_queue, [{ type: :enemy_plan, duration: 1 }])
+  game.update_battle_animation
+  assert.equal! 2, game.instance_variable_get(:@enemy_energy)
+  24.times { game.update_battle_animation }
+  assert.equal! 1, game.instance_variable_get(:@enemy_discard).length
+  assert.equal! 2, game.instance_variable_get(:@enemy_energy)
+  29.times { game.update_battle_animation }
+  assert.equal! 2, game.instance_variable_get(:@enemy_energy)
+  game.update_battle_animation
+  assert.equal! 3, game.instance_variable_get(:@enemy_energy)
+  54.times { game.update_battle_animation }
+  assert.equal! 4, game.instance_variable_get(:@enemy_energy)
+end

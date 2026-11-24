@@ -70,3 +70,16 @@ do $$ declare a jsonb; b jsonb; r jsonb; t text; t2 text; idx int; hp int; begin
  if (r->'enemy'->>'hp')::int<>7 or (r->'enemy'->>'energy')::int<>2 then raise exception 'forked or turn reset'; end if;
 end $$;
 rollback;
+
+-- The three blueprint combat cards and interactions; all changes roll back.
+begin;
+do $$ declare a jsonb; b jsonb; r jsonb; t text; begin
+ a:=public.snake_nest_join('["flyer","armor","cobra"]'); b:=public.snake_nest_join('["snake"]'); t:=a->>'token';
+ update public.snake_nest_matches set state=jsonb_set(jsonb_set(state,'{players,0,board}','[{"id":"flyer","hp":6},{"id":"snake","hp":6},{"id":"poison","hp":6},{"id":"alpha","hp":6}]'::jsonb),'{players,1,board}','[{"id":"armor","hp":6},{"id":"cobra","hp":6},{"id":"armor","hp":6},null]'::jsonb) where p1=md5(t);
+ r:=public.snake_nest_duel('end',t);
+ if (r->'enemy'->>'hp')::int<>7 or (r->'enemy'->'board'->0->>'hp')::int<>6 or (r->'enemy'->'board'->1->>'hp')::int<>6 or r->'enemy'->'board'->2 <> 'null'::jsonb then raise exception 'combat cards: %',r; end if;
+ update public.snake_nest_matches set state=jsonb_set(jsonb_set(jsonb_set(state,'{turn}','0'),'{players,0,board}','[{"id":"snake","hp":6},null,null,null]'),'{players,1,board}','[{"id":"armor","hp":6},null,null,null]') where p1=md5(t);
+ r:=public.snake_nest_duel('end',t);
+ if (r->'enemy'->'board'->0->>'hp')::int<>6 then raise exception 'armor'; end if;
+end $$;
+rollback;

@@ -6,7 +6,10 @@ module Main
     'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
     'alpha' => { name: 'ALPHA', atk: 1, hp: 3, cost: 4, sigil: 'ALPHA' },
     'poison' => { name: 'VENOM', atk: 1, hp: 1, cost: 5, sigil: 'POISON' },
-    'siren' => { name: 'SIREN', atk: 1, hp: 2, cost: 2, sigil: 'SIREN' }
+    'siren' => { name: 'SIREN', atk: 1, hp: 2, cost: 2, sigil: 'SIREN' },
+    'armor' => { name: 'THICK SKIN', atk: 1, hp: 2, cost: 6, sigil: 'ARMOR' },
+    'cobra' => { name: 'COBRA', atk: 1, hp: 2, cost: 6, sigil: 'WEAKEN' },
+    'flyer' => { name: 'FLYER', atk: 1, hp: 2, cost: 2, sigil: 'FLYING' }
   }
   STARTER = ['snake', 'snake', 'double', 'alpha']
   LANES = 4
@@ -369,7 +372,10 @@ module Main
     'double' => 'Attacks adjacent opposing lanes.',
     'alpha' => 'Adjacent allies gain +1 attack.',
     'poison' => 'Damage to a card is lethal.',
-    'siren' => 'Forces a play opposite this card.'
+    'siren' => 'Forces a play opposite this card.',
+    'armor' => 'Reduces incoming damage by 1.',
+    'cobra' => 'Opposing card has -1 attack.',
+    'flyer' => 'Attacks the opponent directly.'
   }
 
   def point_in?(point, x, y, w, h)
@@ -630,10 +636,16 @@ module Main
     [lane - 1, lane + 1].each do |i|
       bonus += 1 if i >= 0 && i < LANES && board[i] && board[i]['id'] == 'alpha'
     end
-    victim = @net_visual[other]['board'][target_lane]
+    opposite = @net_visual[other]['board'][lane]
+    bonus -= 1 if opposite && CARDS[opposite['id']][:sigil] == 'WEAKEN'
+    data = CARDS[unit['id']]
+    damage = [data[:atk] + bonus, 0].max
+    victim = data[:sigil] == 'FLYING' ? nil : @net_visual[other]['board'][target_lane]
     play_sound(victim ? 'card_attack_creature' : 'card_attack_directly')
     if victim
-      victim['hp'] -= CARDS[unit['id']][:sigil] == 'POISON' ? victim['hp'] : CARDS[unit['id']][:atk] + bonus
+      damage = [damage - 1, 0].max if CARDS[victim['id']][:sigil] == 'ARMOR' && data[:sigil] != 'POISON'
+      damage = victim['hp'] if data[:sigil] == 'POISON' && damage > 0
+      victim['hp'] -= damage
       if victim['hp'] <= 0
         if other == 'me'
           @net_visual['me']['discard'] << victim['id']
@@ -644,7 +656,7 @@ module Main
         play_sound('card_death')
       end
     else
-      (CARDS[unit['id']][:atk] + bonus).times { @net_wounds << { lane: target_lane, target: other == 'me' ? :me : :enemy } }
+      damage.times { @net_wounds << { lane: target_lane, target: other == 'me' ? :me : :enemy } }
     end
   end
 
@@ -842,7 +854,7 @@ module Main
     @enemy_hp = 9
     @enemy_energy = 2
     @enemy_discard = []
-    enemy_pool = @encounter == 1 ? ['snake', 'snake', 'double'] : ['snake', 'double', 'alpha', 'poison', 'siren']
+    enemy_pool = @encounter == 1 ? ['snake', 'snake', 'double'] : ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer']
     @enemy_draw = (enemy_pool + enemy_pool + ['snake', 'snake']).shuffle
     @enemy_hand = []
     @turn = 1
@@ -907,10 +919,14 @@ module Main
     [lane - 1, lane + 1].each do |n|
       bonus += 1 if n >= 0 && n < LANES && side[n] && CARDS[side[n][:id]][:sigil] == 'ALPHA'
     end
-    victim = target[target_lane]
+    bonus -= 1 if target[lane] && CARDS[target[lane][:id]][:sigil] == 'WEAKEN'
+    damage = [data[:atk] + bonus, 0].max
+    victim = data[:sigil] == 'FLYING' ? nil : target[target_lane]
     play_sound(victim ? 'card_attack_creature' : 'card_attack_directly')
     if victim
-      victim[:hp] -= data[:sigil] == 'POISON' ? victim[:hp] : data[:atk] + bonus
+      damage = [damage - 1, 0].max if CARDS[victim[:id]][:sigil] == 'ARMOR' && data[:sigil] != 'POISON'
+      damage = victim[:hp] if data[:sigil] == 'POISON' && damage > 0
+      victim[:hp] -= damage
       if victim[:hp] <= 0
         if @record_wounds
           @dying << { unit: victim, lane: target_lane, target: enemy_side ? :player : :enemy, elapsed: 0 }
@@ -923,11 +939,11 @@ module Main
         target[target_lane] = nil
       end
     elsif @record_wounds
-      (data[:atk] + bonus).times { @wounds << { lane: target_lane, target: enemy_side ? :player : :enemy } }
+      damage.times { @wounds << { lane: target_lane, target: enemy_side ? :player : :enemy } }
     elsif enemy_side
-      @player_hp -= data[:atk] + bonus
+      @player_hp -= damage
     else
-      @enemy_hp -= data[:atk] + bonus
+      @enemy_hp -= damage
     end
   end
 
@@ -978,6 +994,7 @@ module Main
     queue_attacks(:player)
     @animation_queue << { type: :collect_wounds, duration: 1 }
     @animation_queue << { type: :enemy_draw, duration: 30 }
+    @animation_queue << { type: :enemy_plan, duration: 1 }
     @animation_queue << { type: :enemy_play, duration: 36 }
     @animation_queue << { type: :enemy_phase, duration: 1 }
   end
@@ -1011,18 +1028,14 @@ module Main
         choices = (0...LANES).to_a.select { |i| allowed_lane?(@enemy, i) }
         @animation[:lane] = choices.sample unless choices.empty?
         if @animation[:lane] && !@enemy_hand.empty?
-          # The AI may discard cards from hand for plates, just like a player.
           affordable = @enemy_hand.index { |id| CARDS[id][:cost] <= @enemy_energy }
-          while !affordable && @enemy_hand.length > 1
-            @enemy_discard << @enemy_hand.pop
-            @enemy_energy += 1
-            affordable = @enemy_hand.index { |id| CARDS[id][:cost] <= @enemy_energy }
-          end
           if affordable
             @animation[:id] = @enemy_hand.delete_at(affordable)
             @enemy_energy -= CARDS[@animation[:id]][:cost]
           end
         end
+      elsif @animation[:type] == :enemy_discard_hand
+        @animation[:id] = @enemy_hand.pop
       end
     end
     return unless @animation
@@ -1060,6 +1073,25 @@ module Main
         play_card_sound
       end
       @message = 'Drag a card onto an empty lane.' if @animation_queue.empty?
+    when :enemy_plan
+      planned = @enemy_hand.dup
+      available = @enemy_energy
+      actions = []
+      can_play = (0...LANES).any? { |i| allowed_lane?(@enemy, i) }
+      while can_play && planned.length > 1 && !planned.any? { |id| CARDS[id][:cost] <= available }
+        planned.pop
+        available += 1
+        actions << { type: :enemy_discard_hand, duration: 24 }
+        actions << { type: :enemy_plate, duration: 30 }
+      end
+      actions.reverse.each { |action| @animation_queue.unshift(action) }
+    when :enemy_discard_hand
+      if event[:id]
+        @enemy_discard << event[:id]
+        play_card_sound
+      end
+    when :enemy_plate
+      @enemy_energy += 1
     when :enemy_play
       if event[:id]
         play_card_sound
@@ -1111,7 +1143,20 @@ module Main
 
   def render_battle_animation
     event = @animation
-    if event && event[:type] == :plate
+    if event && event[:type] == :enemy_discard_hand && event[:id]
+      t = event[:elapsed].to_f / event[:duration]
+      t = 1.0 - (1.0 - t) ** 2
+      card_back(640 + (180 - 640) * t, 580, 82, 120)
+      return
+    elsif event && event[:type] == :enemy_plate
+      t = event[:elapsed].to_f / event[:duration]
+      t = 1.0 - (1.0 - t) ** 2
+      x = 220 - 30 * t
+      y = 585 - 10 * t
+      rect(x, y, 14, 14, [210, 0, 0])
+      border(x, y, 14, 14, [255, 255, 255])
+      return
+    elsif event && event[:type] == :plate
       t = event[:elapsed].to_f / event[:duration]
       t = 1.0 - (1.0 - t) ** 2
       x = 1051 + 25 * t
@@ -1179,7 +1224,7 @@ module Main
 
   def won_battle
     play_sound('found_cards')
-    @reward_id = ['snake', 'double', 'alpha', 'poison', 'siren'].sample
+    @reward_id = CARDS.keys.sample
     @reward_foil = rand(20) == 0 && @foils.length < 100
     @screen = :encounter_result
   end
