@@ -21,6 +21,20 @@ module Main
   # Supabase anon key is intentionally public; it cannot access match rows.
   ONLINE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleXBraWljdnZubXZudmt4bGVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTYxOTAsImV4cCI6MjExMDkzMjE5MH0.iyECQR4H2Al_oPG0xgdiGGzulRgcT5L0c9Xh8ZIQaAs'
 
+  MAP_NODES = {
+    camp:  { x: 466, y: 260, description: 'Campfire: start of the location.' },
+    skull1: { x: 466, y: 460, description: 'Skull: battle, then a shop.' },
+    bonus1: { x: 640, y: 160, description: 'A bonus encounter.' },
+    skull2: { x: 640, y: 560, description: 'Skull: battle, then a shop.' },
+    bonus2: { x: 813, y: 260, description: 'A bonus encounter.' },
+    boss: { x: 813, y: 460, description: 'Boss: battle, then a shop.' }
+  }
+  MAP_EDGES = { camp: [:skull1, :bonus1], skull1: [:skull2, :bonus2],
+                bonus1: [:skull2, :bonus2], skull2: [:boss], bonus2: [:boss], boss: [] }
+  MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :treasure]
+  MAP_MOVE_TICKS = 42
+  MAP_HOLD_TICKS = 18
+
   TRANSITION_PHASE_TICKS = 15 # 250 ms at DragonRuby's fixed 60 Hz
 
   def tick args
@@ -38,6 +52,7 @@ module Main
       end
     else
       @click = args.inputs.mouse.click
+      update_map_motion if @screen == :map
       update_battle_animation if @screen == :battle
       online_update if @screen == :online || @screen == :online_battle
       render_scene(true) unless @transition
@@ -61,6 +76,7 @@ module Main
     when :play then play_menu
     when :deck then deck_screen
     when :battle then battle_screen
+    when :map then map_screen
     when :encounter_result then encounter_result_screen
     when :reward then reward_screen
     when :result then result_screen
@@ -1017,6 +1033,119 @@ module Main
     finish_card_drag
     label(190, 70, 'At least one card must remain in the run deck.', 14, [0, 150, 150])
     switch_screen(:menu) if button(910, 28, 175, 40, 'BACK')
+  end
+
+  # A location is a small directed graph. Both first choices converge on the
+  # same second pair; the boss is the only third destination.
+  def new_location(previous_pair = nil)
+    candidates = []
+    MAP_BONUSES.each do |a|
+      MAP_BONUSES.each do |b|
+        next if a == b
+        next if previous_pair && (previous_pair.include?(a) || previous_pair.include?(b))
+        # Treasure is rare rather than equally likely with ordinary bonuses.
+        weight = (a == :treasure || b == :treasure) ? 1 : 20
+        weight.times { candidates << [a, b] }
+      end
+    end
+    # The standard pool has enough alternatives for every valid previous pair.
+    pair = candidates.sample
+    @map = { node: :camp, bonuses: pair, angles: MAP_NODES.keys.map { rand(360) }, motion: nil, arrived: nil }
+  end
+
+  def map_available
+    return [] unless @map && !@map[:motion] && !@map[:arrived]
+    MAP_EDGES[@map[:node]] || []
+  end
+
+  def map_choose(node)
+    return false unless map_available.include?(node)
+    @map[:motion] = { from: @map[:node], to: node, elapsed: 0 }
+    true
+  end
+
+  def update_map_motion
+    return unless @map && @map[:motion]
+    motion = @map[:motion]
+    motion[:elapsed] += 1
+    return if motion[:elapsed] < MAP_MOVE_TICKS + MAP_HOLD_TICKS
+    @map[:node] = motion[:to]
+    @map[:arrived] = motion[:to]
+    @map[:motion] = nil
+  end
+
+  # The event controller consumes an arrival exactly once after the hold.
+  def take_map_arrival
+    return nil unless @map
+    node = @map[:arrived]
+    @map[:arrived] = nil
+    node
+  end
+
+  def map_position
+    motion = @map[:motion]
+    node = MAP_NODES[motion ? motion[:from] : @map[:node]]
+    return [node[:x], node[:y]] unless motion
+    dest = MAP_NODES[motion[:to]]
+    t = [motion[:elapsed].to_f / MAP_MOVE_TICKS, 1.0].min
+    [node[:x] + (dest[:x] - node[:x]) * t, node[:y] + (dest[:y] - node[:y]) * t]
+  end
+
+  def map_screen
+    return unless @map
+    scene_primitives << { x: 160, y: 0, w: 960, h: 720, path: 'sprites/nest/map/bg.png' }
+    MAP_EDGES.each do |from, destinations|
+      destinations.each do |to|
+        a, b = MAP_NODES[from], MAP_NODES[to]
+        scene_primitives << { x: a[:x], y: a[:y], x2: b[:x], y2: b[:y], r: 0, g: 100, b: 100, primitive_marker: :line }
+      end
+    end
+    tick = @args.state.tick_count
+    available = map_available
+    hovered = nil
+    MAP_NODES.keys.each_with_index do |key, index|
+      node = MAP_NODES[key]
+      x, y = node[:x], node[:y]
+      hover = @args.inputs.mouse.x.between?(x - 38, x + 38) && @args.inputs.mouse.y.between?(y - 38, y + 38)
+      hovered = key if hover
+      radius = hover ? 41 : 35
+      brightness = available.include?(key) ? 245 : 95
+      brightness = (brightness * (0.85 + 0.15 * Math.sin(tick * 0.06))) if hover
+      angle = (@map[:angles][index] + tick * (index.even? ? 0.25 : -0.25)) * Math::PI / 180
+      10.times do |point|
+        a = angle + point * Math::PI / 5
+        b = angle + (point + 1) * Math::PI / 5
+        r1 = point.even? ? radius : radius * 0.48
+        r2 = point.odd? ? radius : radius * 0.48
+        scene_primitives << { x: x, y: y, x2: x + Math.cos(a) * r1, y2: y + Math.sin(a) * r1, x3: x + Math.cos(b) * r2, y3: y + Math.sin(b) * r2, path: :solid, r: 0, g: brightness.to_i, b: brightness.to_i }
+      end
+      name = case key
+             when :camp then 'CAMP'
+             when :skull1, :skull2 then 'SKULL'
+             when :boss then 'BOSS'
+             when :bonus1 then @map[:bonuses][0].to_s.upcase
+             else @map[:bonuses][1].to_s.upcase
+             end
+      label(x, y + 5, name, 11, [0, 0, 0], 1)
+      map_choose(key) if hover && @click && available.include?(key)
+    end
+    position = map_position
+    motion = @map[:motion]
+    facing_x = if motion
+      MAP_NODES[motion[:to]][:x] - MAP_NODES[motion[:from]][:x]
+    else
+      @args.inputs.mouse.x - position[0]
+    end
+    scene_primitives << { x: position[0] - 15, y: position[1] - 10, w: 29, h: 76, path: "sprites/nest/map/snake_#{(tick / 12).to_i % 2 == 0 ? '00' : '01'}.png", flip_horizontally: facing_x < 0 }
+    if hovered
+      text = MAP_NODES[hovered][:description]
+      if hovered == :bonus1 || hovered == :bonus2
+        bonus = @map[:bonuses][hovered == :bonus1 ? 0 : 1]
+        text = "Bonus: #{bonus.to_s.upcase}."
+      end
+      rect(280, 35, 720, 40, [0, 15, 15])
+      label(640, 63, text, 17, [0, 230, 230], 1)
+    end
   end
 
   def start_run

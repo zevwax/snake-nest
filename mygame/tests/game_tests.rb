@@ -678,3 +678,47 @@ def test_duplicate_merged_sigils_stack args, assert
   game.attack([nil, alpha, game.make_unit('snake'), nil], [nil, nil, nil, nil], false)
   assert.equal! 4, game.instance_variable_get(:@enemy_hp), 'merged alpha deals 2, then grants +2 to neighbor'
 end
+
+def test_location_routes_and_motion args, assert
+  game = new_game
+  game.new_location
+  map = game.instance_variable_get(:@map)
+  assert.equal! :camp, map[:node]
+  assert.equal! [:skull1, :bonus1], game.map_available
+  assert.equal! false, game.map_choose(:boss)
+  assert.equal! true, game.map_choose(:bonus1)
+  assert.equal! [], game.map_available
+  42.times { game.update_map_motion }
+  assert.equal! [640.0, 160.0], game.map_position
+  assert.equal! nil, game.take_map_arrival
+  17.times { game.update_map_motion }
+  assert.equal! nil, game.take_map_arrival
+  game.update_map_motion
+  assert.equal! :bonus1, game.take_map_arrival
+  assert.equal! nil, game.take_map_arrival
+  assert.equal! [:skull2, :bonus2], game.map_available
+  assert.equal! true, game.map_choose(:skull2)
+  60.times { game.update_map_motion }
+  assert.equal! :skull2, game.take_map_arrival
+  assert.equal! [:boss], game.map_available
+  assert.equal! true, game.map_choose(:boss)
+  60.times { game.update_map_motion }
+  assert.equal! :boss, game.take_map_arrival
+  assert.equal! [], game.map_available
+end
+
+def test_location_generation_and_render args, assert
+  game = new_game
+  game.tick args
+  previous = nil
+  100.times do
+    game.new_location(previous)
+    pair = game.instance_variable_get(:@map)[:bonuses]
+    assert.equal! 2, pair.uniq.length
+    assert.true! previous.nil? || (pair & previous).empty?
+    previous = pair
+  end
+  game.instance_variable_set(:@screen, :map)
+  game.tick args
+  assert.equal! :map, game.instance_variable_get(:@screen)
+end
