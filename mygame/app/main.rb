@@ -936,6 +936,7 @@ module Main
     frame("ENCOUNTER #{@encounter} / 3", 'ENCOUNTER COMPLETE')
     outcome_heading(true)
     label(640, 390, 'The nest offers a reward.', 18, [0, 170, 170], 1)
+    label(640, 355, "FANGS  #{@fangs || 0}", 18, [255, 0, 0], 1)
     switch_screen(:reward) if button(520, 280, 240, 50, 'CLAIM REWARD')
   end
 
@@ -970,6 +971,7 @@ module Main
   def start_run
     @run_deck = @equipped.map { |i| { id: @foils[i], foil: true } }
     @encounter = 1
+    @fangs = 0
     start_battle
   end
 
@@ -1241,7 +1243,11 @@ module Main
       wound = event[:wound]
       @wounds.shift
       if wound[:target] == :enemy
-        @enemy_hp = [@enemy_hp - 1, 0].max
+        if @enemy_hp <= 0
+          @fangs = (@fangs || 0) + 1
+        else
+          @enemy_hp -= 1
+        end
       else
         @player_hp = [@player_hp - 1, 0].max
       end
@@ -1344,8 +1350,10 @@ module Main
       if @animation && @animation[:type] == :wound && @animation[:wound].equal?(wound)
         t = @animation[:elapsed].to_f / @animation[:duration]
         t = 1.0 - (1.0 - t) ** 2
-        x += (640 - x) * t
-        target_y = wound[:target] == :enemy ? 570 : 212
+        overkill = wound[:target] == :enemy && @enemy_hp <= 0
+        target_x = overkill ? 225 : 640
+        x += (target_x - x) * t
+        target_y = overkill ? 217 : (wound[:target] == :enemy ? 570 : 212)
         y += (target_y - y) * t
       end
       color = wound[:target] == :enemy ? [255, 0, 0] : [0, 255, 255]
@@ -1459,6 +1467,8 @@ module Main
   def battle_screen
     battle_table(@enemy_hp, @player_hp, @enemy_energy, @energy, @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]))
     label(640, 400, "ENCOUNTER #{@encounter}/3  |  TURN #{@turn}", 13, [0, 180, 180], 1)
+    scene_primitives << { x: 190, y: 215, x2: 204, y2: 215, x3: 197, y3: 197, path: :solid, r: 255, g: 0, b: 0 }
+    label(210, 217, "FANGS  #{@fangs || 0}", 16, [255, 0, 0])
     LANES.times do |i|
       x = board_lane_x(i)
       rect(x, 405, 120, 145, [35, 0, 0])

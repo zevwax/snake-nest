@@ -597,3 +597,30 @@ def test_transition_three_phases_and_locked_input args, assert
   assert.equal! 0, game.transition_alpha
   game.instance_variable_set(:@in_tick, false)
 end
+
+def test_offline_overkill_awards_one_fang_per_extra_direct_wound args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  180.times { game.update_battle_animation }
+  game.instance_variable_set(:@player, [game.make_unit('alpha'), game.make_unit('snake'), nil, nil])
+  game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
+  game.instance_variable_set(:@enemy_hp, 1)
+  game.end_turn
+  65.times { game.update_battle_animation }
+  assert.equal! 0, game.instance_variable_get(:@fangs)
+  18.times { game.update_battle_animation }
+  assert.equal! 0, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 0, game.instance_variable_get(:@fangs)
+  18.times { game.update_battle_animation }
+  assert.equal! 1, game.instance_variable_get(:@fangs)
+  18.times { game.update_battle_animation }
+  assert.equal! 2, game.instance_variable_get(:@fangs)
+  game.update_battle_animation
+  assert.equal! :encounter_result, game.instance_variable_get(:@screen)
+  game.start_battle
+  assert.equal! 2, game.instance_variable_get(:@fangs), 'fangs persist between battles'
+  game.start_run
+  assert.equal! 0, game.instance_variable_get(:@fangs), 'a new run starts without fangs'
+end
