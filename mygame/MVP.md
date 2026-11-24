@@ -19,3 +19,5 @@ Current online and offline rules use the same plate costs for the eleven existin
 When a deck runs out, neither side draws a card or automatically moves their discard into the deck.
 
 While a battle card is dragged, legal destinations are highlighted: hand cards may go to an affordable, permitted empty lane or the discard; board cards may go to the discard. Online highlights account for the mirrored second-player board and Siren restrictions.
+
+Screen transitions fade out for 250 ms, hold black for 250 ms, and fade in for 250 ms at 60 FPS. Input and battle animations pause during transitions; Exit fades to black before quitting. Resource revision 42a6c27 supplies the Scale, Mouth, Heart and Drop infographics, now used for card stats and wound chips. The newly specified location map, fangs, shop, boss and bonus nodes are not implemented yet.

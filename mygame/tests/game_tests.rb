@@ -155,20 +155,20 @@ def test_outcome_screens_display_explicit_results args, assert
   game.instance_variable_set(:@encounter, 2)
   game.won_battle
   assert.equal! :encounter_result, game.instance_variable_get(:@screen)
-  args.outputs.primitives.clear
+  args.outputs[:nest_scene].primitives.clear
   game.tick args
-  assert.true! args.outputs.primitives.any? { |p| p.is_a?(Hash) && p[:text] == 'YOU WIN' }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:text] == 'YOU WIN' }
   game.lost_battle
-  args.outputs.primitives.clear
+  args.outputs[:nest_scene].primitives.clear
   game.tick args
-  assert.true! args.outputs.primitives.any? { |p| p.is_a?(Hash) && p[:text] == 'DEFEAT' }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:text] == 'DEFEAT' }
   [0, 1].each do |winner|
-    args.outputs.primitives.clear
-    game.instance_variable_set(:@screen, :online_battle)
+    args.outputs[:nest_scene].primitives.clear
+    game.instance_variable_set(:@screen, :online_result)
     game.instance_variable_set(:@net_view, { 'status' => 'finished', 'player' => 0, 'winner' => winner })
     game.tick args
     expected = winner == 0 ? 'YOU WIN' : 'DEFEAT'
-    assert.true! args.outputs.primitives.any? { |p| p.is_a?(Hash) && p[:text] == expected }
+    assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:text] == expected }
   end
 end
 
@@ -543,9 +543,9 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   targets = game.battle_drop_targets
   assert.equal! [:lane, :discard], targets.map { |target| target[:kind] }
   assert.equal! 2, targets[0][:lane]
-  args.outputs.primitives.clear
+  args.outputs[:nest_scene].primitives.clear
   game.render_battle_drop_targets
-  assert.true! args.outputs.primitives.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(2) && p[:y] == 240 && p[:a] == 38 }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(2) && p[:y] == 240 && p[:a] == 38 }
   game.instance_variable_set(:@energy, 1)
   assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
   game.instance_variable_set(:@drag, { kind: :offline_board, index: 1, id: 'snake' })
@@ -571,4 +571,29 @@ def test_online_drag_highlights_mirrored_legal_destinations args, assert
   assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
   view['turn'] = 0
   assert.equal! [], game.battle_drop_targets
+end
+
+def test_transition_three_phases_and_locked_input args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, true)
+  game.switch_screen(:play)
+  assert.equal! :menu, game.instance_variable_get(:@screen)
+  assert.equal! 0, game.transition_alpha
+  7.times { game.advance_transition }
+  assert.true! game.transition_alpha > 0 && game.transition_alpha < 255
+  8.times { game.advance_transition }
+  assert.equal! 255, game.transition_alpha
+  assert.equal! :menu, game.instance_variable_get(:@screen)
+  14.times { game.advance_transition }
+  assert.equal! 255, game.transition_alpha
+  game.advance_transition
+  assert.equal! :play, game.instance_variable_get(:@screen)
+  assert.equal! 255, game.transition_alpha
+  7.times { game.advance_transition }
+  assert.true! game.transition_alpha > 0 && game.transition_alpha < 255
+  8.times { game.advance_transition }
+  assert.equal! nil, game.instance_variable_get(:@transition)
+  assert.equal! 0, game.transition_alpha
+  game.instance_variable_set(:@in_tick, false)
 end

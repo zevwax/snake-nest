@@ -21,16 +21,41 @@ module Main
   # Supabase anon key is intentionally public; it cannot access match rows.
   ONLINE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleXBraWljdnZubXZudmt4bGVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTYxOTAsImV4cCI6MjExMDkzMjE5MH0.iyECQR4H2Al_oPG0xgdiGGzulRgcT5L0c9Xh8ZIQaAs'
 
+  TRANSITION_PHASE_TICKS = 15 # 250 ms at DragonRuby's fixed 60 Hz
+
   def tick args
     @args = args
     setup unless @ready
     args.outputs.background_color = [0, 0, 0]
     args.audio[:theme] ||= { input: 'sounds/theme.wav', looping: true, gain: 0.25 }
-    @click = args.inputs.mouse.click
+    @in_tick = true
     @card_index = 0
     @tooltip = nil
-    update_battle_animation if @screen == :battle
-    online_update if @screen == :online || @screen == :online_battle
+    if @transition
+      advance_transition
+      if @transition && @transition[:elapsed] > TRANSITION_PHASE_TICKS * 2
+        render_scene(false)
+      end
+    else
+      @click = args.inputs.mouse.click
+      update_battle_animation if @screen == :battle
+      online_update if @screen == :online || @screen == :online_battle
+      render_scene(true) unless @transition
+    end
+    present_scene
+    @in_tick = false
+  end
+
+  def scene_primitives
+    @args.outputs[:nest_scene].primitives
+  end
+
+  def render_scene(interactive)
+    target = @args.outputs[:nest_scene]
+    target.w = 1280
+    target.h = 720
+    target.background_color = [0, 0, 0, 255]
+    @click = nil unless interactive
     case @screen
     when :menu then menu
     when :play then play_menu
@@ -41,9 +66,55 @@ module Main
     when :result then result_screen
     when :online then online_screen
     when :online_battle then online_battle_screen
+    when :online_result then online_result_screen(@net_visual || @net_view)
     end
-    render_dragged_card if @drag
+    render_dragged_card if interactive && @drag
     render_card_tooltip if @tooltip && !@drag
+  end
+
+  def switch_screen(destination)
+    return if destination == @screen || @transition
+    unless @in_tick
+      @screen = destination
+      return
+    end
+    @drag = nil
+    @transition = { to: destination, elapsed: 0 }
+  end
+
+  def advance_transition
+    t = @transition
+    t[:elapsed] += 1
+    if t[:elapsed] == TRANSITION_PHASE_TICKS * 2
+      if t[:to] == :quit
+        DR.request_quit
+      else
+        @screen = t[:to]
+      end
+    elsif t[:elapsed] >= TRANSITION_PHASE_TICKS * 3
+      @transition = nil
+    end
+  end
+
+  def transition_alpha
+    return 0 unless @transition
+    elapsed = @transition[:elapsed]
+    phase = TRANSITION_PHASE_TICKS
+    if elapsed < phase
+      (255.0 * elapsed / phase).to_i
+    elsif elapsed <= phase * 2
+      255
+    else
+      (255.0 * (phase * 3 - elapsed) / phase).to_i
+    end
+  end
+
+  def present_scene
+    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene }
+    alpha = transition_alpha
+    if alpha > 0
+      @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :solid, r: 0, g: 0, b: 0, a: alpha }
+    end
   end
 
   def setup
@@ -73,15 +144,15 @@ module Main
   end
 
   def rect(x, y, w, h, color, alpha = 255)
-    @args.outputs.primitives << { x: x, y: y, w: w, h: h, path: :solid, r: color[0], g: color[1], b: color[2], a: alpha }
+    scene_primitives << { x: x, y: y, w: w, h: h, path: :solid, r: color[0], g: color[1], b: color[2], a: alpha }
   end
 
   def border(x, y, w, h, color)
-    @args.outputs.primitives << { x: x, y: y, w: w, h: h, r: color[0], g: color[1], b: color[2], primitive_marker: :border }
+    scene_primitives << { x: x, y: y, w: w, h: h, r: color[0], g: color[1], b: color[2], primitive_marker: :border }
   end
 
   def label(x, y, text, size = 18, color = [0, 220, 220], align = 0)
-    @args.outputs.primitives << { x: x, y: y, text: text, size_px: size, r: color[0], g: color[1], b: color[2], alignment_enum: align, primitive_marker: :label }
+    scene_primitives << { x: x, y: y, text: text, size_px: size, r: color[0], g: color[1], b: color[2], alignment_enum: align, primitive_marker: :label }
   end
 
   def hit?(x, y, w, h)
@@ -113,11 +184,11 @@ module Main
 
   def menu
     # The source GIF has two 200 ms frames. Preserve its original RGB colours.
-    @args.outputs.primitives << { x: 160, y: 0, w: 960, h: 720, path: menu_background(Kernel.tick_count) }
+    scene_primitives << { x: 160, y: 0, w: 960, h: 720, path: menu_background(Kernel.tick_count) }
     label(640, 690, 'A CARD DUEL IN THE DARK', 15, [0, 220, 220], 1)
-    @screen = :play if button(520, 200, 240, 46, 'PLAY')
-    @screen = :deck if button(520, 143, 240, 46, 'DECK')
-    DR.request_quit if button(520, 86, 240, 46, 'EXIT')
+    switch_screen(:play) if button(520, 200, 240, 46, 'PLAY')
+    switch_screen(:deck) if button(520, 143, 240, 46, 'DECK')
+    switch_screen(:quit) if button(520, 86, 240, 46, 'EXIT')
     label(640, 42, 'THE NEST IS LISTENING', 13, [0, 180, 180], 1)
   end
 
@@ -130,11 +201,11 @@ module Main
     if button(470, 310, 340, 60, 'ONLINE  /  DUEL')
       online_start
     end
-    @screen = :menu if button(470, 220, 340, 45, 'BACK')
+    switch_screen(:menu) if button(470, 220, 340, 45, 'BACK')
   end
 
   def online_start
-    @screen = :online
+    switch_screen(:online)
     @net_token = nil
     @net_request = nil
     @net_view = nil
@@ -218,7 +289,7 @@ module Main
         online_send('leave')
       else
         @net_leaving = false
-        @screen = :play
+        switch_screen(:play)
       end
     elsif @net_token && !@net_request && @net_history_due && Kernel.tick_count >= (@net_history_retry || 0)
       @net_history_due = false
@@ -232,7 +303,7 @@ module Main
   def online_abandon
     @net_token = nil
     @net_leaving = false
-    @screen = :play
+    switch_screen(:play)
   end
 
   def online_response(operation, data)
@@ -245,7 +316,7 @@ module Main
       if data['error'] == 'Session expired' || data['error'] == 'Invalid session'
         @net_token = nil
         @net_view = nil
-        @screen = :online
+        switch_screen(:online)
       end
       @net_next_poll = Kernel.tick_count + 120
       return
@@ -280,18 +351,18 @@ module Main
       @net_history_due = true if @net_token
       @net_selected = nil if operation == 'play' || operation == 'end'
       @net_message = 'Opponent connected.'
-      @screen = :online_battle unless @net_leaving
+      switch_screen(:online_battle) unless @net_leaving
     when 'left'
       @net_token = nil
       @net_leaving = false
-      @screen = :play
+      switch_screen(:play)
     else
       @net_message = 'Unexpected server response.'
     end
     if operation == 'leave' && data['status'] == 'finished'
       @net_leaving = false
       @net_history_due = true
-      @screen = :online_battle
+      switch_screen(:online_battle)
     end
   end
 
@@ -390,6 +461,7 @@ module Main
 
   def begin_card_drag(kind, index, id, x, y, w, h, foil = false)
     down = @args.inputs.mouse.down
+    return if @transition
     return unless !@drag && point_in?(down, x, y, w, h)
     @drag = { kind: kind, index: index, id: id, x: x, y: y, w: w, h: h,
               dx: down.x - x, dy: down.y - y, start_x: down.x, start_y: down.y, foil: foil }
@@ -449,6 +521,7 @@ module Main
   end
 
   def finish_card_drag
+    return if @transition
     return unless @drag && @args.inputs.mouse.up
     d = @drag
     up = @args.inputs.mouse.up
@@ -793,7 +866,8 @@ module Main
         x += (640 - x) * t
         y += ((wound[:target] == :enemy ? 570 : 212) - y) * t
       end
-      rect(x, y, 11, 11, wound[:target] == :enemy ? [255, 0, 0] : [0, 255, 255])
+      color = wound[:target] == :enemy ? [255, 0, 0] : [0, 255, 255]
+      scene_primitives << { x: x, y: y, w: 14, h: 14, path: 'sprites/nest/infographics/Drop.png', r: color[0], g: color[1], b: color[2] }
     end
   end
 
@@ -802,7 +876,7 @@ module Main
     view = @net_visual || (waiting_for_history ? nil : @net_view)
     return unless view
     if view['status'] == 'finished'
-      online_result_screen(view)
+      switch_screen(:online_result)
       return
     end
     me = view['me']
@@ -849,7 +923,7 @@ module Main
       @net_token = nil
       @net_view = nil
       @net_visual = nil
-      @screen = :play
+      switch_screen(:play)
     end
   end
 
@@ -862,7 +936,7 @@ module Main
     frame("ENCOUNTER #{@encounter} / 3", 'ENCOUNTER COMPLETE')
     outcome_heading(true)
     label(640, 390, 'The nest offers a reward.', 18, [0, 170, 170], 1)
-    @screen = :reward if button(520, 280, 240, 50, 'CLAIM REWARD')
+    switch_screen(:reward) if button(520, 280, 240, 50, 'CLAIM REWARD')
   end
 
   def deck_screen
@@ -890,7 +964,7 @@ module Main
     end
     finish_card_drag
     label(190, 70, 'At least one card must remain in the run deck.', 14, [0, 150, 150])
-    @screen = :menu if button(910, 28, 175, 40, 'BACK')
+    switch_screen(:menu) if button(910, 28, 175, 40, 'BACK')
   end
 
   def start_run
@@ -929,7 +1003,7 @@ module Main
     @energy = 2
     @selected = nil
     @message = 'Drag a card onto an empty lane.'
-    @screen = :battle
+    switch_screen(:battle)
     @animation_queue = []
     @animation = nil
     @battle_outcome = nil
@@ -1274,7 +1348,8 @@ module Main
         target_y = wound[:target] == :enemy ? 570 : 212
         y += (target_y - y) * t
       end
-      rect(x, y, 11, 11, wound[:target] == :enemy ? [255, 0, 0] : [0, 255, 255])
+      color = wound[:target] == :enemy ? [255, 0, 0] : [0, 255, 255]
+      scene_primitives << { x: x, y: y, w: 14, h: 14, path: 'sprites/nest/infographics/Drop.png', r: color[0], g: color[1], b: color[2] }
     end
   end
 
@@ -1282,13 +1357,13 @@ module Main
     play_sound('found_cards')
     @reward_id = CARDS.keys.sample
     @reward_foil = rand(20) == 0 && @foils.length < 100
-    @screen = :encounter_result
+    switch_screen(:encounter_result)
   end
 
   def lost_battle
     @result_title = 'DEFEAT'
     @result_text = 'The run is over. Temporary cards are lost.'
-    @screen = :result
+    switch_screen(:result)
   end
 
   # Composite each card to a texture so art, frame and live stats tilt together.
@@ -1312,15 +1387,14 @@ module Main
     p << { x: 4, y: 320, w: 232, h: 35, path: :solid, r: 0, g: 55, b: 55 }
     p << { x: 120, y: 349, text: data[:name], size_px: 24, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
     p << { x: 120, y: 75, text: foil ? "#{data[:sigil]}  /  FOIL" : data[:sigil], size_px: 19, r: 0, g: 225, b: 225, alignment_enum: 1, primitive_marker: :label }
-    p << { x: 10, y: 42, text: "ATK #{data[:atk_label] || data[:atk]}", size_px: data[:atk_label] ? 15 : 22, r: color[0], g: color[1], b: color[2], primitive_marker: :label }
-    if hp
-      # The placed D6 stays in the lower-right corner and displays remaining HP.
-      p << { x: 193, y: 6, w: 40, h: 40, path: :solid, r: 160, g: 0, b: 0 }
-      p << { x: 213, y: 39, text: hp.to_s, size_px: 25, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
-    else
-      p << { x: 230, y: 42, text: 'HP D6', size_px: 22, r: color[0], g: color[1], b: color[2], alignment_enum: 2, primitive_marker: :label }
-    end
-    p << { x: 120, y: 20, text: "COST #{data[:cost]}", size_px: 16, r: 0, g: 175, b: 175, alignment_enum: 1, primitive_marker: :label }
+    # The supplied infographic symbols mark cost, damage and health.
+    p << { x: 2, y: 302, w: 54, h: 54, path: 'sprites/nest/infographics/Scale.png', r: 0, g: 210, b: 210 }
+    p << { x: 29, y: 339, text: data[:cost].to_s, size_px: 24, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
+    p << { x: 5, y: 5, w: 54, h: 48, path: 'sprites/nest/infographics/Mouth.png', r: 0, g: 220, b: 220 }
+    p << { x: 32, y: 38, text: (data[:atk_label] || data[:atk]).to_s, size_px: data[:atk_label] ? 11 : 22, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
+    p << { x: 181, y: 5, w: 54, h: 42, path: 'sprites/nest/infographics/Heart.png', r: 210, g: 0, b: 0 }
+    p << { x: 194, y: 10, w: 28, h: 27, path: :solid, r: 120, g: 0, b: 0 } if hp
+    p << { x: 208, y: 36, text: hp ? hp.to_s : 'D6', size_px: hp ? 24 : 19, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
     p << { x: 0, y: 0, w: 240, h: 360, r: edge[0], g: edge[1], b: edge[2], primitive_marker: :border }
 
     @card_tilts ||= {}
@@ -1343,7 +1417,7 @@ module Main
       tint = [255, 255, 255]
     end
     if tilt[2] < 0.001
-      @args.outputs.primitives << { x: x, y: y, w: w, h: h, path: target_name, r: tint[0], g: tint[1], b: tint[2] }
+      scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, r: tint[0], g: tint[1], b: tint[2] }
     else
       draw_card_perspective(target_name, x, y + 6 * tilt[2], w, h, tilt[0], tilt[1], tint)
     end
@@ -1374,7 +1448,7 @@ module Main
         p01 = card_project(x, y, w, h, u0, v1, yaw, pitch)
         p11 = card_project(x, y, w, h, u1, v1, yaw, pitch)
         [[p00,p10,p11,[u0,v0],[u1,v0],[u1,v1]], [p00,p11,p01,[u0,v0],[u1,v1],[u0,v1]]].each do |a,b,c,sa,sb,sc|
-          @args.outputs.primitives << { x: a[0], y: a[1], x2: b[0], y2: b[1], x3: c[0], y3: c[1],
+          scene_primitives << { x: a[0], y: a[1], x2: b[0], y2: b[1], x3: c[0], y3: c[1],
             source_x: sa[0] * 240, source_y: sa[1] * 360, source_x2: sb[0] * 240, source_y2: sb[1] * 360,
             source_x3: sc[0] * 240, source_y3: sc[1] * 360, path: path, r: tint[0], g: tint[1], b: tint[2] }
         end
@@ -1429,7 +1503,7 @@ module Main
       if @encounter >= 3
         @result_title = 'YOU WIN'
         @result_text = 'Three encounters survived. Temporary cards are lost.'
-        @screen = :result
+        switch_screen(:result)
       else
         @encounter += 1
         start_battle
@@ -1441,6 +1515,6 @@ module Main
     frame('THE RUN IS OVER', 'EVERY END IS A BEGINNING')
     outcome_heading(@result_title == 'YOU WIN')
     label(640, 430, @result_text, 18, [0, 170, 170], 1)
-    @screen = :menu if button(520, 280, 240, 50, 'MAIN MENU')
+    switch_screen(:menu) if button(520, 280, 240, 50, 'MAIN MENU')
   end
 end
