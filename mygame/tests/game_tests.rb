@@ -33,6 +33,7 @@ def test_run_and_rewards args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   assert.equal! 4, game.instance_variable_get(:@run_deck).length
   assert.equal! 0, game.instance_variable_get(:@hand).length
   180.times { game.update_battle_animation }
@@ -61,6 +62,7 @@ def test_all_screens_render args, assert
     game.tick args
   end
   game.start_run
+  game.start_battle
   game.tick args
   game.won_battle
   game.tick args
@@ -126,6 +128,7 @@ def test_offline_animations_resolve_each_strike_in_order args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   180.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [game.make_unit('snake'), game.make_unit('double'), nil, nil])
   game.instance_variable_set(:@enemy_hp, 20)
@@ -179,16 +182,15 @@ class TestClick
   end
 end
 
-def test_encounter_victory_advances_to_reward args, assert
+def test_encounter_victory_advances_to_shop args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@encounter, 1)
   game.won_battle
-  reward = game.instance_variable_get(:@reward_id)
   game.instance_variable_set(:@click, TestClick.new(600, 300))
   game.encounter_result_screen
-  assert.equal! :reward, game.instance_variable_get(:@screen)
-  assert.equal! reward, game.instance_variable_get(:@reward_id)
+  assert.equal! :shop, game.instance_variable_get(:@screen)
+  assert.equal! 3, game.instance_variable_get(:@shop_offers).length
 end
 
 def test_resource_battle_rules args, assert
@@ -196,6 +198,7 @@ def test_resource_battle_rules args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   assert.equal! 9, game.instance_variable_get(:@player_hp)
   assert.equal! 9, game.instance_variable_get(:@enemy_hp)
   assert.equal! 0, game.instance_variable_get(:@enemy_hand).length
@@ -215,6 +218,7 @@ def test_drag_only_and_foil_survives_play_and_discard args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   180.times { game.update_battle_animation }
   game.instance_variable_set(:@energy, 4)
   game.instance_variable_set(:@hand, [{ id: 'alpha', foil: true }])
@@ -242,6 +246,7 @@ def test_invalid_drop_preserves_card args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   180.times { game.update_battle_animation }
   entry = game.instance_variable_get(:@hand)[0]
   mouse = args.inputs.mouse
@@ -260,6 +265,7 @@ def test_death_reaches_discard_after_animation args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   180.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [game.make_unit('poison'), nil, nil, nil])
   game.instance_variable_set(:@enemy, [game.make_unit('alpha'), nil, nil, nil])
@@ -312,6 +318,7 @@ def test_starting_deck_uses_only_equipped_cards args, assert
   game.instance_variable_set(:@foils, ['snake', 'double', 'alpha', 'siren'])
   game.instance_variable_set(:@equipped, [3, 0, 3 - 1])
   game.start_run
+  game.start_battle
   deck = game.instance_variable_get(:@run_deck)
   assert.equal! ['siren', 'snake', 'alpha'], deck.map { |entry| entry[:id] }
   assert.true! deck.all? { |entry| entry[:foil] }
@@ -335,6 +342,7 @@ def test_discard_hand_and_board_grant_plates_after_flight args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   180.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, [{ id: 'snake', foil: true }])
   mouse = args.inputs.mouse
@@ -383,6 +391,7 @@ def test_card_play_rolls_maximum_hp_and_dice_animation args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   180.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, [{ id: 'snake', foil: true }])
   game.instance_variable_set(:@selected, 0)
@@ -466,6 +475,7 @@ def test_enemy_discard_animation_credits_plate_on_arrival args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   180.times { game.update_battle_animation }
   game.instance_variable_set(:@enemy_hand, ['alpha', 'double', 'cobra'])
   game.instance_variable_set(:@enemy_energy, 2)
@@ -508,6 +518,7 @@ def test_empty_decks_never_recycle_discard args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   180.times { game.update_battle_animation }
   game.instance_variable_set(:@draw, [])
   game.instance_variable_set(:@hand, [])
@@ -534,6 +545,7 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   180.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, [{ id: 'snake', foil: true }])
   game.instance_variable_set(:@energy, 2)
@@ -603,6 +615,7 @@ def test_offline_overkill_awards_one_fang_per_extra_direct_wound args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   180.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [game.make_unit('alpha'), game.make_unit('snake'), nil, nil])
   game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
@@ -622,6 +635,7 @@ def test_offline_overkill_awards_one_fang_per_extra_direct_wound args, assert
   game.start_battle
   assert.equal! 2, game.instance_variable_get(:@fangs), 'fangs persist between battles'
   game.start_run
+  game.start_battle
   assert.equal! 0, game.instance_variable_get(:@fangs), 'a new run starts without fangs'
 end
 
@@ -630,6 +644,7 @@ def test_run_card_merge_and_sacrifice_preserve_modifiers args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
+  game.start_battle
   180.times { game.update_battle_animation }
   deck = game.instance_variable_get(:@run_deck)
   assert.equal! false, game.merge_run_cards(0, 2), 'different cards do not merge'
@@ -721,4 +736,97 @@ def test_location_generation_and_render args, assert
   game.instance_variable_set(:@screen, :map)
   game.tick args
   assert.equal! :map, game.instance_variable_get(:@screen)
+end
+
+def test_playable_map_shop_and_boss_loop args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  game.map_choose(:skull1)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! :battle, game.instance_variable_get(:@screen)
+  assert.equal! 1, game.instance_variable_get(:@encounter)
+  game.won_battle
+  game.open_shop
+  assert.equal! :shop, game.instance_variable_get(:@screen)
+  game.instance_variable_set(:@shop_offers, [:cards, :merge, :remove])
+  game.instance_variable_set(:@fangs, 1)
+  assert.equal! false, game.buy_shop_offer(0)
+  assert.equal! 1, game.instance_variable_get(:@fangs)
+  game.instance_variable_set(:@fangs, 5)
+  assert.equal! true, game.buy_shop_offer(0)
+  assert.equal! 3, game.instance_variable_get(:@fangs)
+  assert.equal! :bonus, game.instance_variable_get(:@screen)
+  assert.equal! 2, game.instance_variable_get(:@shop_offers).length
+  assert.equal! true, game.choose_bonus_card(0)
+  assert.equal! :shop, game.instance_variable_get(:@screen)
+  game.leave_shop
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  assert.equal! [:skull2, :bonus2], game.map_available
+  game.map_choose(:bonus2)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! :bonus, game.instance_variable_get(:@screen)
+  game.complete_bonus
+  assert.equal! [:boss], game.map_available
+  old_pair = game.instance_variable_get(:@map)[:bonuses].dup
+  game.map_choose(:boss)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! 12, game.instance_variable_get(:@enemy_hp)
+  game.won_battle
+  game.open_shop
+  game.leave_shop
+  assert.equal! :camp, game.instance_variable_get(:@map)[:node]
+  assert.equal! [], old_pair & game.instance_variable_get(:@map)[:bonuses]
+end
+
+def test_bonus_foils_only_persist_at_river args, assert
+  game = new_game
+  def game.save_collection; end
+  game.tick args
+  game.start_run
+  original = game.instance_variable_get(:@foils).dup
+  game.begin_bonus(:treasure, :map)
+  choice = game.instance_variable_get(:@bonus_choices)[0]
+  game.choose_bonus_card(0)
+  assert.equal! original, game.instance_variable_get(:@foils)
+  assert.equal! [choice], game.instance_variable_get(:@run_earned_foils)
+  game.lost_battle
+  assert.equal! original, game.instance_variable_get(:@foils)
+  game.start_run
+  assert.equal! [], game.instance_variable_get(:@run_earned_foils)
+  game.begin_bonus(:treasure, :map)
+  choice = game.instance_variable_get(:@bonus_choices)[0]
+  game.choose_bonus_card(0)
+  game.finish_run_at_river
+  assert.equal! original + [choice], game.instance_variable_get(:@foils)
+  assert.equal! :result, game.instance_variable_get(:@screen)
+end
+
+def test_bonus_card_operations_and_screens args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.begin_bonus(:merge, :map)
+  game.tick args
+  assert.equal! true, game.bonus_select_run_card(0)
+  assert.equal! true, game.bonus_select_run_card(1)
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  assert.equal! 2, game.instance_variable_get(:@run_deck)[0][:dice]
+  game.begin_bonus(:sacrifice, :map)
+  assert.equal! false, game.bonus_select_run_card(0)
+  assert.equal! true, game.bonus_select_run_card(2)
+  assert.equal! true, game.bonus_select_run_card(0)
+  game.begin_bonus(:remove, :map)
+  assert.equal! true, game.bonus_select_run_card(0)
+  assert.equal! 1, game.instance_variable_get(:@run_deck).length
+  game.begin_bonus(:remove, :map)
+  assert.equal! false, game.bonus_select_run_card(0)
+  game.begin_bonus(:river, :map)
+  game.tick args
+  game.open_shop
+  game.tick args
 end
