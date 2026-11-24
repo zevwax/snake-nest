@@ -899,10 +899,6 @@ module Main
   end
 
   def draw_card
-    if @draw.empty? && !@discard.empty?
-      @draw = @discard.shuffle
-      @discard = []
-    end
     @hand << @draw.shift if !@draw.empty? && @hand.length < 7
   end
 
@@ -990,10 +986,6 @@ module Main
 
   def queue_draw
     return if @hand.length + @animation_queue.count { |event| event[:type] == :draw } >= 7
-    if @draw.empty? && !@discard.empty?
-      @draw = @discard.shuffle
-      @discard = []
-    end
     entry = @draw.shift
     @animation_queue << { type: :draw, id: card_id(entry), foil: card_foil?(entry), duration: 30 } if entry
   end
@@ -1043,10 +1035,6 @@ module Main
       @animation[:elapsed] = 0
       if @animation[:type] == :enemy_draw
         @enemy_energy = 2
-        if @enemy_draw.empty? && !@enemy_discard.empty?
-          @enemy_draw = @enemy_discard.shuffle
-          @enemy_discard = []
-        end
         @animation[:id] = @enemy_draw.shift if @enemy_hand.length < 7
       elsif @animation[:type] == :enemy_play
         choices = (0...LANES).to_a.select { |i| allowed_lane?(@enemy, i) }
@@ -1151,8 +1139,8 @@ module Main
     when :new_turn
       @turn += 1
       @energy = 2
-      queue_draw
-      @message = 'A new card and 2 plates. The nest watches.'
+      drawn = queue_draw
+      @message = drawn ? 'A new card and 2 plates. The nest watches.' : 'No card drawn. You have 2 plates.'
     end
   end
 

@@ -502,3 +502,28 @@ def test_variable_attack_cards_offline_and_replay args, assert
   3.times { |lane| game.online_strike({ owner: :me, lane: lane, target_lane: lane }) }
   assert.equal! 8, game.instance_variable_get(:@net_wounds).length
 end
+
+def test_empty_decks_never_recycle_discard args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  180.times { game.update_battle_animation }
+  game.instance_variable_set(:@draw, [])
+  game.instance_variable_set(:@hand, [])
+  game.instance_variable_set(:@discard, [{ id: 'alpha', foil: true }])
+  game.draw_card
+  game.queue_draw
+  assert.equal! [], game.instance_variable_get(:@hand)
+  assert.equal! [], game.instance_variable_get(:@draw)
+  assert.equal! [{ id: 'alpha', foil: true }], game.instance_variable_get(:@discard)
+  assert.equal! [], game.instance_variable_get(:@animation_queue)
+  game.instance_variable_set(:@enemy_draw, [])
+  game.instance_variable_set(:@enemy_hand, [])
+  game.instance_variable_set(:@enemy_discard, ['snake', 'double'])
+  game.instance_variable_set(:@animation_queue, [{ type: :enemy_draw, duration: 30 }])
+  30.times { game.update_battle_animation }
+  assert.equal! [], game.instance_variable_get(:@enemy_hand)
+  assert.equal! [], game.instance_variable_get(:@enemy_draw)
+  assert.equal! ['snake', 'double'], game.instance_variable_get(:@enemy_discard)
+end

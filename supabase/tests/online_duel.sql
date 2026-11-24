@@ -94,3 +94,20 @@ do $$ declare a jsonb; b jsonb; r jsonb; t text; begin
  if (r->'enemy'->>'hp')::int<>1 then raise exception 'variable attack: %',r; end if;
 end $$;
 rollback;
+
+-- Exhausted decks never pull cards from either player's discard pile.
+begin;
+do $$ declare a jsonb; b jsonb; r jsonb; t1 text; t2 text; begin
+ a:=public.snake_nest_join('["snake"]'); b:=public.snake_nest_join('["snake"]');
+ t1:=a->>'token'; t2:=b->>'token';
+ perform public.snake_nest_duel('discard_hand',t1,null,0);
+ perform public.snake_nest_duel('end',t1);
+ perform public.snake_nest_duel('discard_hand',t2,null,0);
+ perform public.snake_nest_duel('end',t2);
+ r:=public.snake_nest_duel('poll',t1);
+ if r->'me'->'hand'<>'[]'::jsonb or r->'me'->'deck'<>'[]'::jsonb or r->'me'->'discard'<>'["snake"]'::jsonb then raise exception 'player discard recycled: %',r; end if;
+ perform public.snake_nest_duel('end',t1);
+ r:=public.snake_nest_duel('poll',t2);
+ if r->'me'->'hand'<>'[]'::jsonb or r->'me'->'deck'<>'[]'::jsonb or r->'me'->'discard'<>'["snake"]'::jsonb then raise exception 'opponent discard recycled: %',r; end if;
+end $$;
+rollback;
