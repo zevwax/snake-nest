@@ -482,3 +482,23 @@ def test_enemy_discard_animation_credits_plate_on_arrival args, assert
   54.times { game.update_battle_animation }
   assert.equal! 4, game.instance_variable_get(:@enemy_energy)
 end
+
+def test_variable_attack_cards_offline_and_replay args, assert
+  game = new_game
+  anteater = game.make_unit('anteater', false, 6)
+  moon = game.make_unit('moon', false, 6)
+  masochist = game.make_unit('masochist', false, 6)
+  masochist[:hp] = 2
+  attackers = [anteater, moon, masochist, nil]
+  assert.equal! 3, game.unit_attack(anteater, attackers)
+  assert.equal! 1, game.unit_attack(moon, attackers)
+  assert.equal! 4, game.unit_attack(masochist, attackers)
+  game.instance_variable_set(:@enemy_hp, 9)
+  game.attack(attackers, [nil, nil, nil, nil], false)
+  assert.equal! 1, game.instance_variable_get(:@enemy_hp)
+  view = { 'me' => { 'hp' => 9, 'board' => [ { 'id' => 'anteater', 'hp' => 6, 'max_hp' => 6 }, { 'id' => 'moon', 'hp' => 6, 'max_hp' => 6 }, { 'id' => 'masochist', 'hp' => 2, 'max_hp' => 6 }, nil ], 'discard' => [] }, 'enemy' => { 'hp' => 9, 'board' => [nil, nil, nil, nil], 'discard_top' => nil } }
+  game.instance_variable_set(:@net_visual, view)
+  game.instance_variable_set(:@net_wounds, [])
+  3.times { |lane| game.online_strike({ owner: :me, lane: lane, target_lane: lane }) }
+  assert.equal! 8, game.instance_variable_get(:@net_wounds).length
+end

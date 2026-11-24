@@ -9,7 +9,10 @@ module Main
     'siren' => { name: 'SIREN', atk: 1, hp: 2, cost: 2, sigil: 'SIREN' },
     'armor' => { name: 'THICK SKIN', atk: 1, hp: 2, cost: 6, sigil: 'ARMOR' },
     'cobra' => { name: 'COBRA', atk: 1, hp: 2, cost: 6, sigil: 'WEAKEN' },
-    'flyer' => { name: 'FLYER', atk: 1, hp: 2, cost: 2, sigil: 'FLYING' }
+    'flyer' => { name: 'FLYER', atk: 1, hp: 2, cost: 2, sigil: 'FLYING' },
+    'masochist' => { name: 'MASOCHIST', atk: 0, hp: 2, cost: 2, sigil: 'WOUNDS', atk_label: 'WOUNDS' },
+    'anteater' => { name: 'ANTEATER', atk: 0, hp: 2, cost: 4, sigil: 'ALLIES', atk_label: 'ALLIES' },
+    'moon' => { name: 'MOON SNAKE', atk: 0, hp: 2, cost: 4, sigil: 'EMPTY', atk_label: 'EMPTY' }
   }
   STARTER = ['snake', 'snake', 'double', 'alpha']
   LANES = 4
@@ -375,7 +378,10 @@ module Main
     'siren' => 'Forces a play opposite this card.',
     'armor' => 'Reduces incoming damage by 1.',
     'cobra' => 'Opposing card has -1 attack.',
-    'flyer' => 'Attacks the opponent directly.'
+    'flyer' => 'Attacks the opponent directly.',
+    'masochist' => 'Attack equals its wounds.',
+    'anteater' => 'Attack equals allies, including itself.',
+    'moon' => 'Attack equals own empty lanes.'
   }
 
   def point_in?(point, x, y, w, h)
@@ -624,6 +630,24 @@ module Main
     end
   end
 
+  # Shared by offline rules and the online journal visualisation. Server rules
+  # independently calculate the same value from the authoritative board.
+  def unit_attack(unit, board)
+    id = unit[:id] || unit['id']
+    case CARDS[id][:sigil]
+    when 'WOUNDS'
+      current = unit[:hp] || unit['hp']
+      maximum = unit[:max_hp] || unit['max_hp'] || current
+      [maximum - current, 0].max
+    when 'ALLIES'
+      board.count { |card| !card.nil? }
+    when 'EMPTY'
+      board.count { |card| card.nil? }
+    else
+      CARDS[id][:atk]
+    end
+  end
+
   def online_strike(step)
     side = step[:owner] == :me ? 'me' : 'enemy'
     other = side == 'me' ? 'enemy' : 'me'
@@ -639,7 +663,7 @@ module Main
     opposite = @net_visual[other]['board'][lane]
     bonus -= 1 if opposite && CARDS[opposite['id']][:sigil] == 'WEAKEN'
     data = CARDS[unit['id']]
-    damage = [data[:atk] + bonus, 0].max
+    damage = [unit_attack(unit, board) + bonus, 0].max
     victim = data[:sigil] == 'FLYING' ? nil : @net_visual[other]['board'][target_lane]
     play_sound(victim ? 'card_attack_creature' : 'card_attack_directly')
     if victim
@@ -854,7 +878,7 @@ module Main
     @enemy_hp = 9
     @enemy_energy = 2
     @enemy_discard = []
-    enemy_pool = @encounter == 1 ? ['snake', 'snake', 'double'] : ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer']
+    enemy_pool = @encounter == 1 ? ['snake', 'snake', 'double'] : ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer', 'masochist', 'anteater', 'moon']
     @enemy_draw = (enemy_pool + enemy_pool + ['snake', 'snake']).shuffle
     @enemy_hand = []
     @turn = 1
@@ -920,7 +944,7 @@ module Main
       bonus += 1 if n >= 0 && n < LANES && side[n] && CARDS[side[n][:id]][:sigil] == 'ALPHA'
     end
     bonus -= 1 if target[lane] && CARDS[target[lane][:id]][:sigil] == 'WEAKEN'
-    damage = [data[:atk] + bonus, 0].max
+    damage = [unit_attack(unit, side) + bonus, 0].max
     victim = data[:sigil] == 'FLYING' ? nil : target[target_lane]
     play_sound(victim ? 'card_attack_creature' : 'card_attack_directly')
     if victim
@@ -1256,7 +1280,7 @@ module Main
     p << { x: 4, y: 320, w: 232, h: 35, path: :solid, r: 0, g: 55, b: 55 }
     p << { x: 120, y: 349, text: data[:name], size_px: 24, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
     p << { x: 120, y: 75, text: foil ? "#{data[:sigil]}  /  FOIL" : data[:sigil], size_px: 19, r: 0, g: 225, b: 225, alignment_enum: 1, primitive_marker: :label }
-    p << { x: 10, y: 42, text: "ATK #{data[:atk]}", size_px: 22, r: color[0], g: color[1], b: color[2], primitive_marker: :label }
+    p << { x: 10, y: 42, text: "ATK #{data[:atk_label] || data[:atk]}", size_px: data[:atk_label] ? 15 : 22, r: color[0], g: color[1], b: color[2], primitive_marker: :label }
     if hp
       # The placed D6 stays in the lower-right corner and displays remaining HP.
       p << { x: 193, y: 6, w: 40, h: 40, path: :solid, r: 160, g: 0, b: 0 }

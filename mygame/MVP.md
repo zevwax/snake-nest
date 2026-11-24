@@ -14,4 +14,4 @@ Resources 5e5a3f7: cards are dragged rather than clicked, foils retain their fin
 
 Blueprint integration remains incomplete: most blueprint cards are not yet available. Some blueprint effects await clarification.
 
-Current online and offline rules use the same plate costs for the eight existing cards. The AI animates its discarded cards and the resulting plates in sequence. Server RPC tests cover the new rules; a live two-client interaction has not yet been verified.
+Current online and offline rules use the same plate costs for the eleven existing cards. Masochist attacks for its wounds, Anteater counts itself among allies, and Moon Snake counts empty lanes on its own side. The AI animates its discarded cards and the resulting plates in sequence. Server RPC tests cover the new rules; a live two-client interaction has not yet been verified.

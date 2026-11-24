@@ -83,3 +83,14 @@ do $$ declare a jsonb; b jsonb; r jsonb; t text; begin
  if (r->'enemy'->'board'->0->>'hp')::int<>6 then raise exception 'armor'; end if;
 end $$;
 rollback;
+
+-- Variable attack values: allies include self; empty lanes are own lanes.
+begin;
+do $$ declare a jsonb; b jsonb; r jsonb; t text; begin
+ a:=public.snake_nest_join('["masochist","anteater","moon"]'); b:=public.snake_nest_join('["snake"]'); t:=a->>'token';
+ if a->>'error' is not null then raise exception 'deck rejected'; end if;
+ update public.snake_nest_matches set state=jsonb_set(state,'{players,0,board}','[{"id":"anteater","hp":6,"max_hp":6},{"id":"moon","hp":6,"max_hp":6},{"id":"masochist","hp":2,"max_hp":6},null]'::jsonb) where p1=md5(t);
+ r:=public.snake_nest_duel('end',t);
+ if (r->'enemy'->>'hp')::int<>1 then raise exception 'variable attack: %',r; end if;
+end $$;
+rollback;
