@@ -17,3 +17,5 @@ Blueprint integration remains incomplete: most blueprint cards are not yet avail
 Current online and offline rules use the same plate costs for the eleven existing cards. Masochist attacks for its wounds, Anteater counts itself among allies, and Moon Snake counts empty lanes on its own side. The AI animates its discarded cards and the resulting plates in sequence. Server RPC tests cover the new rules; a live two-client interaction has not yet been verified.
 
 When a deck runs out, neither side draws a card or automatically moves their discard into the deck.
+
+While a battle card is dragged, legal destinations are highlighted: hand cards may go to an affordable, permitted empty lane or the discard; board cards may go to the discard. Online highlights account for the mirrored second-player board and Siren restrictions.

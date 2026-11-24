@@ -399,6 +399,49 @@ module Main
     @drag && @drag[:kind] == kind && @drag[:index] == index
   end
 
+  # Return screen-space targets, using the same live state as drop validation.
+  # Online lanes are authoritative server indices and are mirrored for player 2.
+  def battle_drop_targets
+    return [] unless @drag && CARDS[@drag[:id]]
+    kind, index, id = @drag[:kind], @drag[:index], @drag[:id]
+    lanes = []
+    if kind == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[index]) == id
+      if CARDS[id][:cost] <= @energy
+        LANES.times { |i| lanes << i if allowed_lane?(@player, i) }
+      end
+    elsif kind == :offline_board && @screen == :battle && !battle_busy? && @player[index] && @player[index][:id] == id
+      # A card already on the table can only be discarded.
+    elsif (kind == :online_hand || kind == :online_board) && @screen == :online_battle && @net_view && @net_view['status'] == 'playing' && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving
+      me, enemy = @net_view['me'], @net_view['enemy']
+      return [] unless me && enemy && me['board'] && enemy['board']
+      if kind == :online_hand
+        return [] unless me['hand'] && me['hand'][index] == id
+        if CARDS[id][:cost] <= me['energy'].to_i
+          LANES.times do |visual_lane|
+            lane = online_lane(@net_view, visual_lane)
+            next if me['board'][lane]
+            required = (0...LANES).select { |n| enemy['board'][n] && enemy['board'][n]['id'] == 'siren' && !me['board'][n] }
+            lanes << visual_lane if required.empty? || required.include?(lane)
+          end
+        end
+      else
+        return [] unless me['board'][index] && me['board'][index]['id'] == id
+      end
+    else
+      return []
+    end
+    lanes.map { |i| { x: board_lane_x(i), y: 240, w: 120, h: 145, kind: :lane, lane: i } } +
+      [{ x: 1010, y: 20, w: 82, h: 120, kind: :discard }]
+  end
+
+  def render_battle_drop_targets
+    battle_drop_targets.each do |target|
+      x, y, w, h = target[:x], target[:y], target[:w], target[:h]
+      rect(x, y, w, h, [0, 255, 255], 38)
+      3.times { |i| border(x + i, y + i, w - i * 2, h - i * 2, [0, 255, 255]) }
+    end
+  end
+
   def render_dragged_card
     d = @drag
     mouse = @args.inputs.mouse
@@ -791,6 +834,7 @@ module Main
       begin_card_drag(:online_hand, i, id, x, 20, 82, 120, true) if my_turn && !@net_request && !@net_leaving
       card(x, 20, id, true, false, 82, 120) unless drag_origin?(:online_hand, i)
     end
+    render_battle_drop_targets
     finish_card_drag
     online_send('end') if button(975, 330, 125, 45, 'END TURN', my_turn && !@net_request && !@net_leaving && !@drag)
     @net_leaving = true if button(975, 275, 125, 40, 'RETREAT', !@net_leaving)
@@ -1362,6 +1406,7 @@ module Main
       begin_card_drag(:offline_hand, i, id, x, 20, 82, 120, foil) unless battle_busy?
       card(x, 20, id, foil, false, 82, 120) unless drag_origin?(:offline_hand, i)
     end
+    render_battle_drop_targets
     finish_card_drag
     render_battle_animation
     render_dying_cards

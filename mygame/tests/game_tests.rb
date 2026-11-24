@@ -527,3 +527,48 @@ def test_empty_decks_never_recycle_discard args, assert
   assert.equal! [], game.instance_variable_get(:@enemy_draw)
   assert.equal! ['snake', 'double'], game.instance_variable_get(:@enemy_discard)
 end
+
+def test_offline_drag_highlights_only_legal_destinations args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  180.times { game.update_battle_animation }
+  game.instance_variable_set(:@hand, [{ id: 'snake', foil: true }])
+  game.instance_variable_set(:@energy, 2)
+  game.instance_variable_set(:@player, [nil, game.make_unit('snake'), nil, nil])
+  game.instance_variable_set(:@enemy, [nil, nil, game.make_unit('siren'), nil])
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake' })
+  targets = game.battle_drop_targets
+  assert.equal! [:lane, :discard], targets.map { |target| target[:kind] }
+  assert.equal! 2, targets[0][:lane]
+  args.outputs.primitives.clear
+  game.render_battle_drop_targets
+  assert.true! args.outputs.primitives.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(2) && p[:y] == 240 && p[:a] == 38 }
+  game.instance_variable_set(:@energy, 1)
+  assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
+  game.instance_variable_set(:@drag, { kind: :offline_board, index: 1, id: 'snake' })
+  assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
+  game.instance_variable_set(:@drag, nil)
+  assert.equal! [], game.battle_drop_targets
+end
+
+def test_online_drag_highlights_mirrored_legal_destinations args, assert
+  game = new_game
+  view = { 'status' => 'playing', 'player' => 1, 'turn' => 1,
+    'me' => { 'energy' => 2, 'hand' => ['snake'], 'board' => [nil, { 'id' => 'snake' }, nil, nil] },
+    'enemy' => { 'board' => [nil, nil, nil, { 'id' => 'siren' }] } }
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@net_view, view)
+  game.instance_variable_set(:@drag, { kind: :online_hand, index: 0, id: 'snake' })
+  targets = game.battle_drop_targets
+  assert.equal! [:lane, :discard], targets.map { |target| target[:kind] }
+  assert.equal! 0, targets[0][:lane], 'server lane 3 is player two visual lane 0'
+  view['me']['energy'] = 1
+  assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
+  game.instance_variable_set(:@drag, { kind: :online_board, index: 1, id: 'snake' })
+  assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
+  view['turn'] = 0
+  assert.equal! [], game.battle_drop_targets
+end
