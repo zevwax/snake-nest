@@ -775,7 +775,7 @@ def test_playable_map_shop_and_boss_loop args, assert
   game.map_choose(:boss)
   60.times { game.update_map_motion }
   game.enter_map_node(game.take_map_arrival)
-  assert.equal! 12, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 9, game.instance_variable_get(:@enemy_hp)
   game.won_battle
   game.open_shop
   game.leave_shop
@@ -829,4 +829,14 @@ def test_bonus_card_operations_and_screens args, assert
   game.tick args
   game.open_shop
   game.tick args
+end
+
+def test_river_keeps_all_earned_foils_with_large_collection args, assert
+  game = new_game
+  def game.save_collection; end
+  game.instance_variable_set(:@foils, Array.new(100, 'snake'))
+  game.instance_variable_set(:@run_earned_foils, ['alpha', 'double'])
+  game.finish_run_at_river
+  assert.equal! 102, game.instance_variable_get(:@foils).length
+  assert.equal! ['alpha', 'double'], game.instance_variable_get(:@foils)[-2, 2]
 end

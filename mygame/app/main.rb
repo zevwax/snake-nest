@@ -155,7 +155,7 @@ module Main
     parts = raw.split('|')
     cards = (parts[1] || '').split(',')
     indices = (parts[2] || '').split(',').map { |v| v.to_i }
-    return if cards.length < 4 || cards.length > 100 || cards.any? { |id| !CARDS[id] }
+    return if cards.length < 4 || cards.any? { |id| !CARDS[id] }
     return if indices.empty? || indices.length > 8 || indices.uniq.length != indices.length || indices.any? { |i| i < 0 || i >= cards.length }
     @foils, @equipped = cards, indices
   end
@@ -1141,12 +1141,13 @@ module Main
     end
     position = map_position
     motion = @map[:motion]
-    facing_x = if motion
-      MAP_NODES[motion[:to]][:x] - MAP_NODES[motion[:from]][:x]
+    direction = if motion
+      [MAP_NODES[motion[:to]][:x] - MAP_NODES[motion[:from]][:x], MAP_NODES[motion[:to]][:y] - MAP_NODES[motion[:from]][:y]]
     else
-      @args.inputs.mouse.x - position[0]
+      [@args.inputs.mouse.x - position[0], @args.inputs.mouse.y - position[1]]
     end
-    scene_primitives << { x: position[0] - 15, y: position[1] - 10, w: 29, h: 76, path: "sprites/nest/map/snake_#{(tick / 12).to_i % 2 == 0 ? '00' : '01'}.png", flip_horizontally: facing_x < 0 }
+    angle = Math.atan2(direction[1], direction[0]) * 180 / Math::PI - 90
+    scene_primitives << { x: position[0] - 15, y: position[1] - 38, w: 29, h: 76, path: "sprites/nest/map/snake_#{(tick / 12).to_i % 2 == 0 ? '00' : '01'}.png", angle: angle }
     if hovered
       text = MAP_NODES[hovered][:description]
       if hovered == :bonus1 || hovered == :bonus2
@@ -1194,7 +1195,7 @@ module Main
     @draw = @run_deck.shuffle
     @discard = []
     @player_hp = 9
-    @enemy_hp = @boss_battle ? 12 : 9
+    @enemy_hp = 9
     @enemy_energy = 2
     @enemy_discard = []
     enemy_pool = @encounter == 1 ? ['snake', 'snake', 'double'] : ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer', 'masochist', 'anteater', 'moon']
@@ -1814,12 +1815,8 @@ module Main
   end
 
   def finish_run_at_river
-    saved = 0
-    @run_earned_foils.each do |id|
-      break if @foils.length >= 100
-      @foils << id
-      saved += 1
-    end
+    saved = @run_earned_foils.length
+    @foils.concat(@run_earned_foils)
     @run_earned_foils = []
     save_collection
     @result_title = 'YOU WIN'
