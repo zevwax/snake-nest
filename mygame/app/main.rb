@@ -547,7 +547,7 @@ module Main
           play_card_sound
         elsif d[:kind] == :offline_board && @screen == :battle && !battle_busy? && @player[d[:index]] && @player[d[:index]][:id] == d[:id]
           u = @player[d[:index]]
-          @discard << { id: u[:id], foil: u[:foil] }
+          @discard << copy_run_card(u[:entry] || u)
           @player[d[:index]] = nil
           2.times { @animation_queue << { type: :plate, duration: 30 } }
           play_card_sound
@@ -750,7 +750,7 @@ module Main
   # independently calculate the same value from the authoritative board.
   def unit_attack(unit, board)
     id = unit[:id] || unit['id']
-    case CARDS[id][:sigil]
+    base = case CARDS[id][:sigil]
     when 'WOUNDS'
       current = unit[:hp] || unit['hp']
       maximum = unit[:max_hp] || unit['max_hp'] || current
@@ -762,6 +762,57 @@ module Main
     else
       CARDS[id][:atk]
     end
+    base * (unit[:attack_multiplier] || 1)
+  end
+
+  # Run-only modifications are copied with the physical card into battle and
+  # discard. Arrays intentionally retain duplicates: repeated sigils stack.
+  def card_sigils(entry)
+    return [] unless entry
+    if entry.is_a?(Hash) && entry[:sigils]
+      return entry[:sigils].dup
+    end
+    id = entry.is_a?(Hash) ? (entry[:id] || entry['id']) : entry
+    sigil = CARDS[id][:sigil]
+    ['NONE', 'WOUNDS', 'ALLIES', 'EMPTY'].include?(sigil) ? [] : [sigil]
+  end
+
+  def sigil_count(entry, name)
+    card_sigils(entry).count { |sigil| sigil == name }
+  end
+
+  def copy_run_card(entry)
+    id = card_id(entry)
+    return nil unless CARDS[id]
+    result = { id: id, foil: card_foil?(entry) }
+    if entry.is_a?(Hash)
+      result[:dice] = entry[:dice] if entry[:dice]
+      result[:attack_multiplier] = entry[:attack_multiplier] if entry[:attack_multiplier]
+      result[:sigils] = entry[:sigils].dup if entry[:sigils]
+    end
+    result
+  end
+
+  def merge_run_cards(first, second)
+    return false unless @run_deck && first.is_a?(Integer) && second.is_a?(Integer) && first != second && first >= 0 && second >= 0 && first < @run_deck.length && second < @run_deck.length
+    a, b = @run_deck[first], @run_deck[second]
+    return false unless card_id(a) == card_id(b)
+    a, b = copy_run_card(a), copy_run_card(b)
+    merged = { id: a[:id], foil: false, dice: (a[:dice] || 1) + (b[:dice] || 1), attack_multiplier: (a[:attack_multiplier] || 1) + (b[:attack_multiplier] || 1), sigils: card_sigils(a) + card_sigils(b) }
+    @run_deck[first] = merged
+    @run_deck.delete_at(second)
+    true
+  end
+
+  def sacrifice_run_card(donor, recipient)
+    return false unless @run_deck && donor.is_a?(Integer) && recipient.is_a?(Integer) && donor != recipient && donor >= 0 && recipient >= 0 && donor < @run_deck.length && recipient < @run_deck.length
+    source = @run_deck[donor]
+    target = copy_run_card(@run_deck[recipient])
+    return false if card_sigils(source).empty?
+    target[:sigils] = card_sigils(target) + card_sigils(source)
+    @run_deck[recipient] = target
+    @run_deck.delete_at(donor)
+    true
   end
 
   def online_strike(step)
@@ -983,9 +1034,15 @@ module Main
     entry.is_a?(Hash) && !!entry[:foil]
   end
 
-  def make_unit(id, foil = false, hp = nil)
+  def make_unit(id, foil = false, hp = nil, entry = nil)
     hp ||= CARDS[id][:hp]
-    { id: id, hp: hp, max_hp: hp, foil: foil }
+    unit = { id: id, hp: hp, max_hp: hp, foil: foil }
+    if entry
+      unit[:entry] = copy_run_card(entry)
+      unit[:attack_multiplier] = entry[:attack_multiplier] if entry[:attack_multiplier]
+      unit[:sigils] = entry[:sigils].dup if entry[:sigils]
+    end
+    unit
   end
 
   def start_battle
@@ -1026,7 +1083,7 @@ module Main
     return false if side[lane]
     opponents = side.equal?(@player) ? @enemy : @player
     sirens = []
-    opponents.each_with_index { |u, i| sirens << i if u && CARDS[u[:id]][:sigil] == 'SIREN' && !side[i] }
+    opponents.each_with_index { |u, i| sirens << i if u && sigil_count(u, 'SIREN') > 0 && !side[i] }
     sirens.empty? || sirens.include?(lane)
   end
 
@@ -1046,7 +1103,7 @@ module Main
       from_y = @play_from ? @play_from[1] : 20
       @hand.delete_at(@selected)
       @selected = nil
-      @animation_queue << { type: :play, id: id, foil: foil, lane: lane, from_x: from_x, from_y: from_y, duration: 30 }
+      @animation_queue << { type: :play, id: id, foil: foil, entry: copy_run_card(entry), lane: lane, from_x: from_x, from_y: from_y, duration: 30 }
       @message = 'Playing a card...'
     end
   end
@@ -1057,21 +1114,21 @@ module Main
     data = CARDS[unit[:id]]
     bonus = 0
     [lane - 1, lane + 1].each do |n|
-      bonus += 1 if n >= 0 && n < LANES && side[n] && CARDS[side[n][:id]][:sigil] == 'ALPHA'
+      bonus += sigil_count(side[n], 'ALPHA') if n >= 0 && n < LANES && side[n]
     end
-    bonus -= 1 if target[lane] && CARDS[target[lane][:id]][:sigil] == 'WEAKEN'
+    bonus -= sigil_count(target[lane], 'WEAKEN') if target[lane]
     damage = [unit_attack(unit, side) + bonus, 0].max
-    victim = data[:sigil] == 'FLYING' ? nil : target[target_lane]
+    victim = sigil_count(unit, 'FLYING') > 0 ? nil : target[target_lane]
     play_sound(victim ? 'card_attack_creature' : 'card_attack_directly')
     if victim
-      damage = [damage - 1, 0].max if CARDS[victim[:id]][:sigil] == 'ARMOR' && data[:sigil] != 'POISON'
-      damage = victim[:hp] if data[:sigil] == 'POISON' && damage > 0
+      damage = [damage - sigil_count(victim, 'ARMOR'), 0].max if sigil_count(unit, 'POISON') == 0
+      damage = victim[:hp] if sigil_count(unit, 'POISON') > 0 && damage > 0
       victim[:hp] -= damage
       if victim[:hp] <= 0
         if @record_wounds
           @dying << { unit: victim, lane: target_lane, target: enemy_side ? :player : :enemy, elapsed: 0 }
         elsif enemy_side
-          @discard << { id: victim[:id], foil: !!victim[:foil] }
+          @discard << copy_run_card(victim[:entry] || victim)
         else
           @enemy_discard << victim[:id] if @enemy_discard
         end
@@ -1094,7 +1151,8 @@ module Main
     lanes.each do |lane|
       unit = side[lane]
       next unless unit
-      targets = CARDS[unit[:id]][:sigil] == 'DIAGONAL' ? [lane - 1, lane + 1].select { |n| n >= 0 && n < LANES } : [lane]
+      diagonal = sigil_count(unit, 'DIAGONAL')
+      targets = diagonal > 0 ? [lane - 1, lane + 1].select { |n| n >= 0 && n < LANES } * diagonal : [lane]
       targets.reverse! if enemy_side
       targets.each { |n| attack_one(side, target, enemy_side, lane, n) }
     end
@@ -1107,7 +1165,7 @@ module Main
   def queue_draw
     return if @hand.length + @animation_queue.count { |event| event[:type] == :draw } >= 7
     entry = @draw.shift
-    @animation_queue << { type: :draw, id: card_id(entry), foil: card_foil?(entry), duration: 30 } if entry
+    @animation_queue << { type: :draw, id: card_id(entry), foil: card_foil?(entry), entry: copy_run_card(entry), duration: 30 } if entry
   end
 
   def queue_attacks(side_name)
@@ -1117,7 +1175,8 @@ module Main
     lanes.each do |lane|
       unit = side[lane]
       next unless unit
-      targets = CARDS[unit[:id]][:sigil] == 'DIAGONAL' ? [lane - 1, lane + 1].select { |n| n >= 0 && n < LANES } : [lane]
+      diagonal = sigil_count(unit, 'DIAGONAL')
+      targets = diagonal > 0 ? [lane - 1, lane + 1].select { |n| n >= 0 && n < LANES } * diagonal : [lane]
       targets.reverse! if side_name == :enemy
       targets.each { |n| @animation_queue << { type: :attack, side: side_name, lane: lane, target_lane: n, duration: 32 } }
     end
@@ -1142,7 +1201,7 @@ module Main
         death[:elapsed] += 1
         next if death[:elapsed] < 16
         if death[:target] == :player
-          @discard << { id: death[:unit][:id], foil: !!death[:unit][:foil] }
+          @discard << copy_run_card(death[:unit][:entry] || death[:unit])
         else
           @enemy_discard << death[:unit][:id]
         end
@@ -1191,13 +1250,16 @@ module Main
     end
     case event[:type]
     when :draw
-      @hand << { id: event[:id], foil: event[:foil] }
+      @hand << (event[:entry] || { id: event[:id], foil: event[:foil] })
       play_card_sound
       @message = 'Drag a card onto an empty lane.' if @animation_queue.empty?
     when :play
       play_card_sound
-      @player[event[:lane]] = make_unit(event[:id], event[:foil], rand(6) + 1)
-      @animation_queue.unshift({ type: :dice, owner: :player, lane: event[:lane], value: @player[event[:lane]][:hp], duration: 36 })
+      entry = event[:entry] || { id: event[:id], foil: event[:foil] }
+      rolls = Array.new(entry[:dice] || 1) { rand(6) + 1 }
+      total = rolls.inject(0) { |sum, value| sum + value }
+      @player[event[:lane]] = make_unit(event[:id], event[:foil], total, entry)
+      @animation_queue.unshift({ type: :dice, owner: :player, lane: event[:lane], value: total, rolls: rolls, duration: 36 })
       @message = 'Play another card or end your turn.'
     when :enemy_draw
       if event[:id]
@@ -1306,9 +1368,13 @@ module Main
       x = 640 + (board_lane_x(event[:lane]) + 78 - 640) * t
       dest_y = event[:owner] == :player ? 255 : 420
       y = 385 + (dest_y - 385) * t + Math.sin(t * Math::PI) * 30
-      rect(x, y, 23, 23, [210, 0, 0])
-      value = event[:elapsed] < event[:duration] - 6 ? (event[:elapsed] / 4).to_i % 6 + 1 : event[:value]
-      label(x + 11, y + 20, value.to_s, 16, [255, 255, 255], 1)
+      rolls = event[:rolls] || [event[:value]]
+      rolls.each_with_index do |roll, i|
+        die_x = x - (rolls.length - 1) * 12 + i * 24
+        rect(die_x, y, 23, 23, [210, 0, 0])
+        value = event[:elapsed] < event[:duration] - 6 ? ((event[:elapsed] / 4).to_i + i) % 6 + 1 : roll
+        label(die_x + 11, y + 20, value.to_s, 16, [255, 255, 255], 1)
+      end
       return
     end
     return unless event && (event[:type] == :draw || event[:type] == :play || (event[:type] == :enemy_play && event[:id]) || (event[:type] == :enemy_draw && event[:id]))

@@ -624,3 +624,57 @@ def test_offline_overkill_awards_one_fang_per_extra_direct_wound args, assert
   game.start_run
   assert.equal! 0, game.instance_variable_get(:@fangs), 'a new run starts without fangs'
 end
+
+def test_run_card_merge_and_sacrifice_preserve_modifiers args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  180.times { game.update_battle_animation }
+  deck = game.instance_variable_get(:@run_deck)
+  assert.equal! false, game.merge_run_cards(0, 2), 'different cards do not merge'
+  assert.equal! true, game.merge_run_cards(0, 1)
+  merged = deck[0]
+  assert.equal! 'snake', merged[:id]
+  assert.equal! false, merged[:foil]
+  assert.equal! 2, merged[:dice]
+  assert.equal! 2, merged[:attack_multiplier]
+  assert.equal! Main::STARTER, game.instance_variable_get(:@foils), 'original foil collection unchanged'
+  assert.equal! true, game.sacrifice_run_card(2, 0)
+  assert.equal! ['ALPHA'], deck[0][:sigils]
+  assert.equal! false, game.sacrifice_run_card(0, 0)
+  game.instance_variable_set(:@hand, [])
+  game.instance_variable_set(:@draw, [deck[0]])
+  game.queue_draw
+  30.times { game.update_battle_animation }
+  in_hand = game.instance_variable_get(:@hand)[0]
+  assert.equal! 2, in_hand[:dice]
+  assert.equal! ['ALPHA'], in_hand[:sigils]
+  game.instance_variable_set(:@selected, 0)
+  game.instance_variable_set(:@energy, 2)
+  game.play_card(0)
+  30.times { game.update_battle_animation }
+  unit = game.instance_variable_get(:@player)[0]
+  assert.true! unit[:hp] >= 2 && unit[:hp] <= 12
+  assert.equal! 2, game.unit_attack(unit, [unit, nil, nil, nil])
+  assert.equal! 1, game.sigil_count(unit, 'ALPHA')
+  assert.equal! 2, game.instance_variable_get(:@animation_queue)[0][:rolls].length
+  36.times { game.update_battle_animation }
+  game.attack_one([game.make_unit('poison'), nil, nil, nil], game.instance_variable_get(:@player), true, 0)
+  discarded = game.instance_variable_get(:@discard)[-1]
+  assert.equal! 2, discarded[:dice]
+  assert.equal! 2, discarded[:attack_multiplier]
+  assert.equal! ['ALPHA'], discarded[:sigils]
+end
+
+def test_duplicate_merged_sigils_stack args, assert
+  game = new_game
+  game.instance_variable_set(:@run_deck, [{ id: 'alpha', foil: true }, { id: 'alpha', foil: false }, { id: 'snake', foil: false }])
+  assert.equal! true, game.merge_run_cards(0, 1)
+  entry = game.instance_variable_get(:@run_deck)[0]
+  assert.equal! ['ALPHA', 'ALPHA'], entry[:sigils]
+  alpha = game.make_unit('alpha', false, 6, entry)
+  game.instance_variable_set(:@enemy_hp, 9)
+  game.attack([nil, alpha, game.make_unit('snake'), nil], [nil, nil, nil, nil], false)
+  assert.equal! 4, game.instance_variable_get(:@enemy_hp), 'merged alpha deals 2, then grants +2 to neighbor'
+end
