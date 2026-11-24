@@ -33,7 +33,7 @@ def test_run_and_rewards args, assert
   game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
-  assert.equal! 8, game.instance_variable_get(:@run_deck).length
+  assert.equal! 4, game.instance_variable_get(:@run_deck).length
   assert.equal! 0, game.instance_variable_get(:@hand).length
   180.times { game.update_battle_animation }
   assert.equal! 3, game.instance_variable_get(:@hand).length
@@ -303,4 +303,26 @@ def test_online_journal_replays_without_skipping_or_duplicate_events args, asser
   assert.equal! 8, game.instance_variable_get(:@net_visual)['enemy']['hp']
   assert.equal! 1, game.instance_variable_get(:@net_visual)['turn']
   assert.equal! false, game.online_animating?
+end
+
+def test_starting_deck_uses_only_equipped_cards args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, ['snake', 'double', 'alpha', 'siren'])
+  game.instance_variable_set(:@equipped, [3, 0, 3 - 1])
+  game.start_run
+  deck = game.instance_variable_get(:@run_deck)
+  assert.equal! ['siren', 'snake', 'alpha'], deck.map { |entry| entry[:id] }
+  assert.true! deck.all? { |entry| entry[:foil] }
+end
+
+def test_card_perspective_is_a_projected_plane args, assert
+  game = new_game
+  flat = game.card_project(100, 100, 100, 150, 0, 0, 0, 0)
+  assert.equal! [100.0, 100.0], flat
+  left = game.card_project(100, 100, 100, 150, 0, 0, 1, 0)
+  right = game.card_project(100, 100, 100, 150, 1, 0, 1, 0)
+  assert.true! left[1] != right[1], 'yaw changes the projected heights, not just in-plane rotation'
+  top = game.card_project(100, 100, 100, 150, 0, 1, 0, 1)
+  bottom = game.card_project(100, 100, 100, 150, 0, 0, 0, 1)
+  assert.true! top[0] != bottom[0], 'pitch changes the projected widths'
 end

@@ -2,8 +2,8 @@
 # DragonRuby's logical canvas is 1280x720; the game uses its centered 960x720 area.
 module Main
   CARDS = {
-    'snake' => { name: 'SNAKE', atk: 1, hp: 2, cost: 1, sigil: 'NONE' },
-    'double' => { name: 'DOUBLE SNAKE', atk: 1, hp: 2, cost: 2, sigil: 'DOUBLE' },
+    'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 1, sigil: 'NONE' },
+    'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 2, sigil: 'DOUBLE' },
     'alpha' => { name: 'ALPHA', atk: 1, hp: 3, cost: 2, sigil: 'ALPHA' },
     'poison' => { name: 'VENOM', atk: 1, hp: 1, cost: 2, sigil: 'POISON' },
     'siren' => { name: 'SIREN', atk: 1, hp: 2, cost: 2, sigil: 'SIREN' }
@@ -147,7 +147,10 @@ module Main
 
   def online_send(op, lane = nil, index = nil)
     return if @net_request
-    if op == 'history'
+    if op == 'join'
+      cards = @equipped.map { |i| '"' + @foils[i] + '"' }.join(',')
+      payload = '{"selected":[' + cards + ']}'
+    elsif op == 'history'
       payload = "{\"token\":\"#{@net_token}\",\"after_id\":#{@net_seq || 0}}"
     else
       payload = "{\"op\":\"#{op}\""
@@ -157,7 +160,13 @@ module Main
     end
     headers = ["Content-Type: application/json", "apikey: #{ONLINE_KEY}",
                "Authorization: Bearer #{ONLINE_KEY}", "Content-Length: #{payload.bytesize}"]
-    url = op == 'history' ? ONLINE_URL.sub('snake_nest_duel', 'snake_nest_history') : ONLINE_URL
+    url = if op == 'history'
+            ONLINE_URL.sub('snake_nest_duel', 'snake_nest_history')
+          elsif op == 'join'
+            ONLINE_URL.sub('snake_nest_duel', 'snake_nest_join')
+          else
+            ONLINE_URL
+          end
     @net_request = DR.http_post_body url, payload, headers
     @net_op = op
     @net_started = Kernel.tick_count
@@ -599,7 +608,7 @@ module Main
       if step[:type] == :deal
         if step[:owner] == :me
           dest = 305 + view['me']['hand'].length * 90
-          card(180 + (dest - 180) * t, 20, step[:id], false, false, 82, 120, nil, false)
+          card(180 + (dest - 180) * t, 20, step[:id], true, false, 82, 120, nil, false)
         else
           card_back(1010 + (640 - 1010) * t, 580, 82, 120)
         end
@@ -609,7 +618,7 @@ module Main
         start_x = step[:owner] == :me ? 305 + (step[:hand_index] || 0) * 90 : 640
         start_y = step[:owner] == :me ? 20 : 580
         end_y = step[:owner] == :me ? 252 : 417
-        card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], false, false, 82, 120, nil, false)
+        card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, 82, 120, nil, false)
       end
     end
     (@net_wounds || []).each_with_index do |wound, index|
@@ -638,7 +647,7 @@ module Main
     enemy = view['enemy']
     return unless me && enemy
     my_turn = view['turn'] == view['player'] && !online_animating? && !@net_history_due
-    battle_table(enemy['hp'], me['hp'], enemy['energy'], me['energy'], enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1])
+    battle_table(enemy['hp'], me['hp'], enemy['energy'], me['energy'], enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1], true)
     label(640, 400, my_turn ? 'YOUR TURN' : 'OPPONENT TURN', 13, [0, 180, 180], 1)
     LANES.times do |i|
       x = board_lane_x(i)
@@ -646,19 +655,19 @@ module Main
       rect(x, 405, 120, 145, [35, 0, 0])
       border(x, 405, 120, 145, [140, 0, 0])
       u = enemy['board'][lane]
-      card(x + 19, 417 + online_attack_offset(:enemy, lane), u['id'], false, false, 82, 120, u['hp'], online_attack_offset(:enemy, lane) == 0) if u
+      card(x + 19, 417 + online_attack_offset(:enemy, lane), u['id'], true, false, 82, 120, u['hp'], online_attack_offset(:enemy, lane) == 0) if u
       rect(x, 240, 120, 145, [0, 25, 25])
       border(x, 240, 120, 145, [0, 100, 100])
       u = me['board'][lane]
-      card(x + 19, 252 + online_attack_offset(:me, lane), u['id'], false, false, 82, 120, u['hp'], online_attack_offset(:me, lane) == 0) if u
+      card(x + 19, 252 + online_attack_offset(:me, lane), u['id'], true, false, 82, 120, u['hp'], online_attack_offset(:me, lane) == 0) if u
     end
     render_online_animation(view)
     slot_hover_sound
     label(190, 183, @net_leaving ? 'Leaving the duel...' : @net_message, 13, [0, 200, 200])
     me['hand'].each_with_index do |id, i|
       x = 305 + i * 90
-      begin_card_drag(:online_hand, i, id, x, 20, 82, 120) if my_turn && !@net_request && !@net_leaving
-      card(x, 20, id, false, false, 82, 120) unless drag_origin?(:online_hand, i)
+      begin_card_drag(:online_hand, i, id, x, 20, 82, 120, true) if my_turn && !@net_request && !@net_leaving
+      card(x, 20, id, true, false, 82, 120) unless drag_origin?(:online_hand, i)
     end
     finish_card_drag
     online_send('end') if button(975, 330, 125, 45, 'END TURN', my_turn && !@net_request && !@net_leaving && !@drag)
@@ -720,8 +729,6 @@ module Main
 
   def start_run
     @run_deck = @equipped.map { |i| { id: @foils[i], foil: true } }
-    # Basic cards keep a small selected collection playable.
-    4.times { @run_deck << { id: 'snake', foil: false } }
     @encounter = 1
     start_battle
   end
@@ -1080,10 +1087,6 @@ module Main
     edge = selected ? [255, 0, 0] : color
     p << { x: 0, y: 0, w: 240, h: 360, path: :solid, r: 0, g: 18, b: 18 }
     p << { x: 4, y: 72, w: 232, h: 242, path: "sprites/nest/cards/#{id}.png" }
-    if foil
-      shine = ((Kernel.tick_count % 180) / 180.0 * 300).to_i - 30
-      p << { x: shine, y: 72, w: 18, h: 240, path: :solid, r: 0, g: 255, b: 255, a: 35 } if shine >= 4 && shine < 218
-    end
     p << { x: 4, y: 320, w: 232, h: 35, path: :solid, r: 0, g: 55, b: 55 }
     p << { x: 120, y: 349, text: data[:name], size_px: 24, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
     p << { x: 120, y: 75, text: foil ? "#{data[:sigil]}  /  FOIL" : data[:sigil], size_px: 19, r: 0, g: 225, b: 225, alignment_enum: 1, primitive_marker: :label }
@@ -1103,13 +1106,52 @@ module Main
     tilt[0] += (dx - tilt[0]) * 0.20
     tilt[1] += (dy - tilt[1]) * 0.20
     tilt[2] += ((hovered ? 1.0 : 0.0) - tilt[2]) * 0.20
-    # A single rigid sprite avoids the diagonal crease of a two-triangle warp.
-    # Tilt and lift are eased with the same hover state as before.
-    lift = 6 * tilt[2]
-    @args.outputs.primitives << { x: x - w * 0.02 * tilt[2], y: y + lift,
-      w: w * (1.0 + 0.04 * tilt[2]), h: h * (1.0 + 0.04 * tilt[2]),
-      angle: -tilt[0] * 5, path: target_name }
+    # Project a planar card in three dimensions. Subdividing the texture keeps
+    # perspective interpolation smooth instead of folding along one diagonal.
+    if foil
+      reflect = (tilt[0] * 0.65 + tilt[1] * 0.35)
+      tint = reflect >= 0 ? [185 + (70 * reflect).to_i, 210, 255] : [230, 210 + (45 * -reflect).to_i, 255]
+    else
+      tint = [255, 255, 255]
+    end
+    if tilt[2] < 0.001
+      @args.outputs.primitives << { x: x, y: y, w: w, h: h, path: target_name, r: tint[0], g: tint[1], b: tint[2] }
+    else
+      draw_card_perspective(target_name, x, y + 6 * tilt[2], w, h, tilt[0], tilt[1], tint)
+    end
 
+  end
+
+  def card_project(x, y, w, h, u, v, yaw, pitch)
+    a = yaw * 0.22
+    b = -pitch * 0.22
+    px = (u - 0.5) * w
+    py = (v - 0.5) * h
+    xx = px * Math.cos(a)
+    zz = -px * Math.sin(a)
+    yy = py * Math.cos(b) - zz * Math.sin(b)
+    zz = py * Math.sin(b) + zz * Math.cos(b)
+    scale = 900.0 / (900.0 - zz)
+    [x + w / 2.0 + xx * scale, y + h / 2.0 + yy * scale]
+  end
+
+  def draw_card_perspective(path, x, y, w, h, yaw, pitch, tint)
+    divisions = 6
+    divisions.times do |i|
+      divisions.times do |j|
+        u0, u1 = i.to_f / divisions, (i + 1).to_f / divisions
+        v0, v1 = j.to_f / divisions, (j + 1).to_f / divisions
+        p00 = card_project(x, y, w, h, u0, v0, yaw, pitch)
+        p10 = card_project(x, y, w, h, u1, v0, yaw, pitch)
+        p01 = card_project(x, y, w, h, u0, v1, yaw, pitch)
+        p11 = card_project(x, y, w, h, u1, v1, yaw, pitch)
+        [[p00,p10,p11,[u0,v0],[u1,v0],[u1,v1]], [p00,p11,p01,[u0,v0],[u1,v1],[u0,v1]]].each do |a,b,c,sa,sb,sc|
+          @args.outputs.primitives << { x: a[0], y: a[1], x2: b[0], y2: b[1], x3: c[0], y3: c[1],
+            source_x: sa[0] * 240, source_y: sa[1] * 360, source_x2: sb[0] * 240, source_y2: sb[1] * 360,
+            source_x3: sc[0] * 240, source_y3: sc[1] * 360, path: path, r: tint[0], g: tint[1], b: tint[2] }
+        end
+      end
+    end
   end
 
   def battle_screen

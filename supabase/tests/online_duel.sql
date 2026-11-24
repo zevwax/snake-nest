@@ -38,3 +38,16 @@ begin
   if has_table_privilege('anon', 'public.snake_nest_duel_events', 'select') then raise exception 'Event table exposed'; end if;
 end $$;
 rollback;
+
+-- Selected decks are independent, including duplicates and small decks.
+begin;
+do $$ declare a jsonb; b jsonb; va jsonb; vb jsonb; begin
+ a:=public.snake_nest_join('["snake","snake","double","alpha"]');
+ b:=public.snake_nest_join('["siren","poison"]');
+ va:=public.snake_nest_duel('poll',a->>'token'); vb:=public.snake_nest_duel('poll',b->>'token');
+ if jsonb_array_length(va->'me'->'hand') + jsonb_array_length(va->'me'->'deck')<>4 or jsonb_array_length(vb->'me'->'hand') + jsonb_array_length(vb->'me'->'deck')<>2 then raise exception 'Incorrect selected decks'; end if;
+ if (vb->'me'->'hand') @> '["snake"]'::jsonb then raise exception 'Unexpected extra card'; end if;
+ if jsonb_array_length(public.snake_nest_history(a->>'token')->'events')<>1 then raise exception 'Missing journal'; end if;
+ if public.snake_nest_join('["invalid"]')->>'error' is null then raise exception 'Invalid deck accepted'; end if;
+end $$;
+rollback;
