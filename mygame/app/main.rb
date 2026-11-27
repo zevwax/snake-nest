@@ -5,7 +5,6 @@ require 'app/localization.rb'
 module Main
   include SnakeNestLocalization
   CARDS = {
-    'fetch' => { name: 'TAME SNAKE', atk: 1, hp: 2, cost: 2, sigil: 'FETCH' },
     'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
     'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
     'alpha' => { name: 'ALPHA', atk: 1, hp: 3, cost: 4, sigil: 'ALPHA' },
@@ -19,6 +18,7 @@ module Main
     'moon' => { name: 'MOON SNAKE', atk: 0, hp: 2, cost: 4, sigil: 'EMPTY', atk_label: 'EMPTY' }
   }
   STARTER = ['snake', 'snake', 'double', 'alpha']
+  TEXT_SCALE = 3
   LANES = 4
   CARD_W = 101
   CARD_H = 141
@@ -159,23 +159,46 @@ module Main
     @drag = nil
     @foils = STARTER.dup
     @equipped = [0, 1, 2, 3]
+    @suspended_foils = []
     load_collection
     DR.set_window_size 1280, 720
   end
 
-  def load_collection
-    raw = DR.read_file SAVE
-    return unless raw && raw.start_with?('SNAKE1|')
+  # The temporarily disabled Fetch cards are hidden but preserved in saves.
+  def decode_collection(raw)
+    return nil unless raw && raw.start_with?('SNAKE1|')
     parts = raw.split('|')
     cards = (parts[1] || '').split(',')
     indices = (parts[2] || '').split(',').map { |v| v.to_i }
-    return if cards.length < 4 || cards.any? { |id| !CARDS[id] }
-    return if indices.empty? || indices.length > 8 || indices.uniq.length != indices.length || indices.any? { |i| i < 0 || i >= cards.length }
-    @foils, @equipped = cards, indices
+    suspended = (parts[3] || '').split(',')
+    return nil if cards.length < 1 || cards.any? { |id| !CARDS[id] && id != 'fetch' }
+    return nil if suspended.any? { |id| id != 'fetch' }
+    return nil if indices.empty? || indices.length > 8 || indices.uniq.length != indices.length || indices.any? { |i| i < 0 || i >= cards.length }
+    active = []
+    equipped = []
+    cards.each_with_index do |id, old_index|
+      if id == 'fetch'
+        suspended << id
+      else
+        equipped << active.length if indices.include?(old_index)
+        active << id
+      end
+    end
+    return nil if active.empty?
+    equipped = [0] if equipped.empty?
+    { foils: active, equipped: equipped, suspended: suspended }
+  end
+
+  def load_collection
+    decoded = decode_collection(DR.read_file(SAVE))
+    return unless decoded
+    @foils = decoded[:foils]
+    @equipped = decoded[:equipped]
+    @suspended_foils = decoded[:suspended]
   end
 
   def save_collection
-    DR.write_file SAVE, "SNAKE1|#{@foils.join(',')}|#{@equipped.join(',')}"
+    DR.write_file SAVE, "SNAKE1|#{@foils.join(',')}|#{@equipped.join(',')}|#{(@suspended_foils || []).join(',')}"
   end
 
   def rect(x, y, w, h, color, alpha = 255)
@@ -187,7 +210,40 @@ module Main
   end
 
   def label(x, y, text, size = 18, color = [0, 220, 220], align = 0)
-    scene_primitives << { x: x, y: y, text: translate(text), font: SnakeNestLocalization::FONT, size_px: size, r: color[0], g: color[1], b: color[2], alignment_enum: align, primitive_marker: :label }
+    scene_primitives << { x: x, y: y, text: translate(text), font: SnakeNestLocalization::FONT, size_px: size * TEXT_SCALE, r: color[0], g: color[1], b: color[2], alignment_enum: align, primitive_marker: :label }
+  end
+
+  # Wrap long status text instead of letting enlarged labels cover cards.
+  def wrap_text(text, size, width)
+    @text_wrap_cache ||= {}
+    key = [text, size, width]
+    return @text_wrap_cache[key] if @text_wrap_cache.key?(key)
+    lines = []
+    current = ''
+    (text || '').split(' ').each do |word|
+      candidate = current.empty? ? word : "#{current} #{word}"
+      if DR.calcstringbox(candidate, size_px: size, font: SnakeNestLocalization::FONT)[0] > width && !current.empty?
+        lines << current
+        current = ''
+      end
+      word.chars.each do |character|
+        candidate = current + character
+        if DR.calcstringbox(candidate, size_px: size, font: SnakeNestLocalization::FONT)[0] > width && !current.empty?
+          lines << current
+          current = character
+        else
+          current = candidate
+        end
+      end
+      current += ' '
+    end
+    lines << current.strip unless current.strip.empty?
+    @text_wrap_cache[key] = lines.map { |line| line.strip }
+  end
+
+  def paragraph(x, y, text, size, width, color = [0, 220, 220])
+    lines = wrap_text(translate(text || ''), size * TEXT_SCALE, width)
+    lines.each_with_index { |line, index| label(x, y - index * size * TEXT_SCALE * 0.7, line, size, color) }
   end
 
   def hit?(x, y, w, h)
@@ -199,7 +255,7 @@ module Main
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     rect(x, y, w, h, [0, 25, 25])
     border(x, y, w, h, color)
-    label(x + w / 2, y + h / 2 + 9, text, 21, color, 1)
+    label(x + w / 2, y + h / 2 + 26, text, 21, color, 1)
     enabled && hit?(x, y, w, h)
   end
 
@@ -207,7 +263,7 @@ module Main
     rect(0, 0, 1280, 720, [0, 9, 9])
     rect(0, 660, 1280, 60, [0, 20, 20])
     label(190, 704, title, 26, [0, 255, 255])
-    label(190, 675, subtitle, 14, [0, 150, 150])
+    label(700, 704, subtitle, 14, [0, 150, 150])
     rect(0, 658, 1280, 2, [0, 135, 135])
   end
 
@@ -225,7 +281,7 @@ module Main
     switch_screen(:deck) if button(520, 143, 240, 46, 'DECK')
     switch_screen(:quit) if button(520, 86, 240, 46, 'EXIT')
     label(640, 42, 'THE NEST IS LISTENING', 13, [0, 180, 180], 1)
-    set_language(@language == 'ru' ? 'en' : 'ru') if button(1100, 660, 120, 40, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
+    set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 660, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
   end
 
   def play_menu
@@ -254,12 +310,8 @@ module Main
     @net_wounds = []
     @net_selected = nil
     @net_leaving = false
-    if @equipped.any? { |i| @foils[i] == 'fetch' }
-      @net_message = 'Tame Snake is not supported online yet. Change your deck.'
-    else
-      @net_message = 'Connecting to the nest...'
-      online_send('join')
-    end
+    @net_message = 'Connecting to the nest...'
+    online_send('join')
   end
 
   def online_send(op, lane = nil, index = nil)
@@ -411,7 +463,7 @@ module Main
     label(640, 500, @net_message, 21, [0, 220, 220], 1)
     label(640, 450, 'Each player brings their selected deck.', 17, [0, 150, 150], 1)
     if !@net_token && !@net_request && !@net_leaving
-      if button(520, 340, 240, 50, 'RETRY', !@equipped.any? { |i| @foils[i] == 'fetch' })
+      if button(520, 340, 240, 50, 'RETRY')
         @net_message = 'Connecting to the nest...'
         online_send('join')
       end
@@ -480,7 +532,6 @@ module Main
   end
 
   CARD_DESCRIPTIONS = {
-    'fetch' => 'Choose an opposing lane for each attack.',
     'snake' => 'A simple snake. No sigil.',
     'double' => 'Attacks adjacent opposing lanes.',
     'alpha' => 'Adjacent allies gain +1 attack.',
@@ -622,12 +673,12 @@ module Main
 
   def render_card_tooltip
     tip = @tooltip
-    x = [[tip[:x] + 16, 165].max, 860].min
-    y = [[tip[:y] + 90, 95].max, 705].min
-    rect(x, y - 70, 250, 70, [0, 12, 12], 245)
-    border(x, y - 70, 250, 70, [0, 200, 200])
-    label(x + 10, y - 10, CARDS[tip[:id]][:name], 17, [0, 255, 255])
-    label(x + 10, y - 38, CARD_DESCRIPTIONS[tip[:id]], 13, [0, 190, 190])
+    x = [[tip[:x] + 16, 0].max, 840].min
+    y = [[tip[:y] + 170, 180].max, 710].min
+    rect(x, y - 170, 430, 170, [0, 12, 12], 245)
+    border(x, y - 170, 430, 170, [0, 200, 200])
+    label(x + 10, y - 5, CARDS[tip[:id]][:name], 17, [0, 255, 255])
+    paragraph(x + 10, y - 53, CARD_DESCRIPTIONS[tip[:id]], 13, 410, [0, 190, 190])
   end
 
   # The server journals every committed state transition. These copies are
@@ -997,7 +1048,7 @@ module Main
     end
     render_online_animation(view)
     slot_hover_sound
-    label(10, 149, @net_leaving ? 'Leaving the duel...' : @net_message, 13, [0, 200, 200])
+    paragraph(10, 340, @net_leaving ? 'Leaving the duel...' : @net_message, 13, 260, [0, 200, 200])
     me['hand'].each_with_index do |id, i|
       x = 274 + i * 105
       begin_card_drag(:online_hand, i, id, x, PLAYER_HAND_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving
@@ -1051,8 +1102,8 @@ module Main
       card(x, 380, @foils[idx], true, false, 100, 180) unless drag_origin?(:reserve, idx)
     end
     label(640, 352, "RESERVE PAGE #{@deck_page + 1} / #{max_page + 1}", 14, [0, 150, 150], 1)
-    @deck_page -= 1 if button(400, 335, 80, 27, 'PREV', @deck_page > 0)
-    @deck_page += 1 if button(800, 335, 80, 27, 'NEXT', @deck_page < max_page)
+    @deck_page -= 1 if button(365, 335, 150, 45, 'PREV', @deck_page > 0)
+    @deck_page += 1 if button(765, 335, 150, 45, 'NEXT', @deck_page < max_page)
     @equipped.dup.each_with_index do |idx, n|
       x = 190 + n * 110
       begin_card_drag(:equipped, idx, @foils[idx], x, 105, 100, 180, true)
@@ -1217,7 +1268,6 @@ module Main
     @enemy_energy = 2
     @enemy_discard = []
     enemy_pool = @encounter == 1 ? ['snake', 'snake', 'double'] : ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer', 'masochist', 'anteater', 'moon']
-    enemy_pool << 'fetch' if @encounter > 1
     @enemy_draw = (enemy_pool + enemy_pool + ['snake', 'snake']).shuffle
     @enemy_hand = []
     @turn = 1
@@ -1340,37 +1390,8 @@ module Main
       diagonal = sigil_count(unit, 'DIAGONAL')
       targets = diagonal > 0 ? [lane - 1, lane + 1].select { |n| n >= 0 && n < LANES } * diagonal : [lane]
       targets.reverse! if side_name == :enemy
-      targets.each do |target|
-        if sigil_count(unit, 'FETCH') > 0
-          @animation_queue << { type: :fetch_target, side: side_name, lane: lane, default_target: target }
-        end
-        @animation_queue << { type: :attack, side: side_name, lane: lane, target_lane: target, duration: 32 }
-      end
+      targets.each { |n| @animation_queue << { type: :attack, side: side_name, lane: lane, target_lane: n, duration: 32 } }
     end
-  end
-
-  def choose_fetch_target(target)
-    event = @animation
-    return false unless event && event[:type] == :fetch_target && event[:side] == :player
-    return false unless target.is_a?(Integer) && target >= 0 && target < LANES
-    attack = @animation_queue[0]
-    return false unless attack && attack[:type] == :attack && attack[:side] == :player && attack[:lane] == event[:lane]
-    attack[:target_lane] = target
-    @animation = nil
-    @message = 'Resolving attacks...'
-    true
-  end
-
-  def render_fetch_targets
-    event = @animation
-    return unless event && event[:type] == :fetch_target && event[:side] == :player
-    LANES.times do |i|
-      x = board_lane_x(i)
-      rect(x, ENEMY_ROW_Y, CARD_W, CARD_H, [0, 255, 255], 35)
-      3.times { |n| border(x + n, ENEMY_ROW_Y + n, CARD_W - n * 2, CARD_H - n * 2, [0, 255, 255]) }
-      choose_fetch_target(i) if hit?(x, ENEMY_ROW_Y, CARD_W, CARD_H)
-    end
-    # Selecting the highlighted original target is also the optional default.
   end
 
   def end_turn
@@ -1422,20 +1443,6 @@ module Main
     end
     return unless @animation
     event = @animation
-    if event[:type] == :fetch_target
-      if event[:side] == :enemy
-        attack = @animation_queue[0]
-        # Prefer an empty lane; otherwise attack the weakest opposing card.
-        choices = (0...LANES).to_a
-        target = choices.find { |i| @player[i].nil? }
-        target ||= choices.min_by { |i| @player[i][:hp] }
-        attack[:target_lane] = target if attack && attack[:type] == :attack
-        @animation = nil
-      else
-        @message = 'Choose an opposing lane for this attack.'
-      end
-      return
-    end
     event[:elapsed] += 1
     if event[:type] == :attack && event[:elapsed] == 16
       @record_wounds = true
@@ -1660,23 +1667,30 @@ module Main
     color = foil ? [0, 255, 255] : [0, 175, 175]
     edge = selected ? [255, 0, 0] : color
     p << { x: 0, y: 0, w: 240, h: 360, path: :solid, r: 0, g: 18, b: 18 }
-    p << { x: 4, y: 72, w: 232, h: 242, path: "sprites/nest/cards/#{id}.png" }
-    p << { x: 4, y: 320, w: 232, h: 35, path: :solid, r: 0, g: 55, b: 55 }
-    p << { x: 120, y: 349, text: translate(data[:name]), font: SnakeNestLocalization::FONT, size_px: 24, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
+    p << { x: 4, y: 140, w: 232, h: 126, path: "sprites/nest/cards/#{id}.png" }
+    p << { x: 4, y: 265, w: 232, h: 90, path: :solid, r: 0, g: 55, b: 55 }
+    name_lines = wrap_text(translate(data[:name]), 24 * TEXT_SCALE, 175)
+    name_lines.each_with_index do |name_line, index|
+      p << { x: 145, y: 349 - index * 43, text: name_line, font: SnakeNestLocalization::FONT, size_px: 24 * TEXT_SCALE, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
+    end
     sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : data[:sigil]
     sigils = 'NONE' if sigils.empty?
     sigils = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
-    p << { x: 120, y: 75, text: foil ? "#{sigils} / #{translate('FOIL')}" : sigils, font: SnakeNestLocalization::FONT, size_px: sigils.length > 18 ? 11 : 19, r: 0, g: 225, b: 225, alignment_enum: 1, primitive_marker: :label }
+    sigil_text = foil ? "#{sigils} / #{translate('FOIL')}" : sigils
+    sigil_size = (sigils.length > 18 ? 11 : 19) * TEXT_SCALE
+    wrap_text(sigil_text, sigil_size, 230).each_with_index do |line, index|
+      p << { x: 120, y: 135 - index * (sigil_size * 0.7), text: line, font: SnakeNestLocalization::FONT, size_px: sigil_size, r: 0, g: 225, b: 225, alignment_enum: 1, primitive_marker: :label }
+    end
     # The supplied infographic symbols mark cost, damage and health.
     p << { x: 2, y: 302, w: 54, h: 54, path: 'sprites/nest/infographics/Scale.png', r: 0, g: 210, b: 210 }
-    p << { x: 29, y: 339, text: data[:cost].to_s, font: SnakeNestLocalization::FONT, size_px: 24, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
+    p << { x: 29, y: 339, text: data[:cost].to_s, font: SnakeNestLocalization::FONT, size_px: 24 * TEXT_SCALE, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
     p << { x: 5, y: 5, w: 54, h: 48, path: 'sprites/nest/infographics/Mouth.png', r: 0, g: 220, b: 220 }
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
-    p << { x: 32, y: 38, text: translate(attack_text.to_s), font: SnakeNestLocalization::FONT, size_px: data[:atk_label] ? 11 : 22, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
+    p << { x: 32, y: 48, text: translate(attack_text.to_s), font: SnakeNestLocalization::FONT, size_px: (data[:atk_label] ? 11 : 22) * TEXT_SCALE, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
     p << { x: 181, y: 5, w: 54, h: 42, path: 'sprites/nest/infographics/Heart.png', r: 210, g: 0, b: 0 }
     p << { x: 194, y: 10, w: 28, h: 27, path: :solid, r: 120, g: 0, b: 0 } if hp
-    p << { x: 208, y: 36, text: hp ? hp.to_s : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6'), font: SnakeNestLocalization::FONT, size_px: hp ? 24 : 19, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
+    p << { x: 208, y: 48, text: hp ? hp.to_s : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6'), font: SnakeNestLocalization::FONT, size_px: (hp ? 24 : 19) * TEXT_SCALE, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
     p << { x: 0, y: 0, w: 240, h: 360, r: edge[0], g: edge[1], b: edge[2], primitive_marker: :border }
 
     @card_tilts ||= {}
@@ -1756,7 +1770,7 @@ module Main
       end
     end
     slot_hover_sound
-    label(10, 149, @message, 13, [0, 200, 200])
+    paragraph(10, 340, @message, 13, 260, [0, 200, 200])
     @hand.each_with_index do |entry, i|
       x = 274 + i * 105
       id = card_id(entry)
@@ -1766,7 +1780,6 @@ module Main
     end
     render_battle_drop_targets
     finish_card_drag
-    render_fetch_targets
     render_battle_animation
     render_dying_cards
     render_wounds
@@ -1893,14 +1906,14 @@ module Main
     label(640, 610, "FANGS #{@fangs}", 24, [255, 40, 40], 1)
     @shop_offers.each_with_index do |type, index|
       x = 215 + index * 295
-      rect(x, 315, 265, 240, [0, 25, 25])
-      border(x, 315, 265, 240, [0, 160, 160])
-      label(x + 132, 525, BONUS_NAMES[type], 21, [0, 230, 230], 1)
-      label(x + 132, 470, BONUS_DESCRIPTIONS[type], 14, [0, 180, 180], 1)
-      label(x + 132, 420, "#{SHOP_PRICES[type]} FANGS", 19, [255, 50, 50], 1)
-      buy_shop_offer(index) if button(x + 42, 335, 180, 45, 'BUY', @fangs >= SHOP_PRICES[type])
+      rect(x, 260, 265, 300, [0, 25, 25])
+      border(x, 260, 265, 300, [0, 160, 160])
+      label(x + 132, 550, BONUS_NAMES[type], 21, [0, 230, 230], 1)
+      paragraph(x + 12, 490, BONUS_DESCRIPTIONS[type], 14, 241, [0, 180, 180])
+      label(x + 132, 390, "#{SHOP_PRICES[type]} FANGS", 19, [255, 50, 50], 1)
+      buy_shop_offer(index) if button(x + 42, 275, 180, 45, 'BUY', @fangs >= SHOP_PRICES[type])
     end
-    leave_shop if button(520, 170, 240, 50, 'LEAVE SHOP')
+    leave_shop if button(445, 170, 390, 50, 'LEAVE SHOP')
   end
 
   def bonus_screen

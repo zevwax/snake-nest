@@ -905,74 +905,29 @@ def test_localization_and_custom_font args, assert
   assert.equal! 'en', game.instance_variable_get(:@written_language)
 end
 
-def test_fetch_waits_for_player_and_targets_selected_lane args, assert
+def test_threefold_text_and_temporary_card_removal args, assert
   game = new_game
   game.tick args
-  game.start_run
-  game.start_battle
-  180.times { game.update_battle_animation }
-  game.instance_variable_set(:@player, [game.make_unit('fetch', false, 4), nil, nil, nil])
-  victim = game.make_unit('snake', false, 1)
-  game.instance_variable_set(:@enemy, [nil, nil, victim, nil])
-  game.instance_variable_set(:@animation_queue, [])
-  game.queue_attacks(:player)
-  game.update_battle_animation
-  assert.equal! :fetch_target, game.instance_variable_get(:@animation)[:type]
-  assert.equal! true, game.battle_busy?
-  40.times { game.update_battle_animation }
-  assert.equal! 1, victim[:hp], 'no attack occurs while choosing'
-  assert.equal! false, game.choose_fetch_target(4)
-  game.instance_variable_set(:@click, TestClick.new(game.board_lane_x(2) + 10, Main::ENEMY_ROW_Y + 10))
-  game.render_fetch_targets
-  game.instance_variable_set(:@click, nil)
-  assert.equal! nil, game.instance_variable_get(:@animation)
-  assert.equal! 2, game.instance_variable_get(:@animation_queue)[0][:target_lane]
-  32.times { game.update_battle_animation }
-  assert.equal! nil, game.instance_variable_get(:@enemy)[2]
-  assert.equal! [], game.instance_variable_get(:@wounds)
+  assert.equal! nil, Main::CARDS['fetch']
+  assert.equal! 3, Main::TEXT_SCALE
+  args.outputs[:nest_scene].primitives.clear
+  game.label(50, 300, 'PLAY', 18)
+  assert.equal! 54, args.outputs[:nest_scene].primitives[-1][:size_px]
+  game.instance_variable_set(:@card_index, 0)
+  game.card(100, 100, 'alpha', false, false, 101, 141)
+  labels = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }
+  assert.equal! 72, labels[0][:size_px]
+  assert.equal! 72, labels[2][:size_px]
+  assert.equal! 57, labels[4][:size_px]
+  saved = game.decode_collection('SNAKE1|snake,fetch,alpha,fetch,double,snake|1,2,4|fetch')
+  assert.equal! ['snake', 'alpha', 'double', 'snake'], saved[:foils]
+  assert.equal! [1, 2], saved[:equipped]
+  assert.equal! ['fetch', 'fetch', 'fetch'], saved[:suspended]
+  assert.equal! [0], game.decode_collection('SNAKE1|snake,fetch,alpha|1')[:equipped]
 end
 
-def test_fetch_and_diagonal_choose_for_each_attack args, assert
-  game = new_game
-  game.tick args
-  game.start_run
-  game.start_battle
-  180.times { game.update_battle_animation }
-  entry = { id: 'double', foil: false, sigils: ['DIAGONAL', 'FETCH'] }
-  game.instance_variable_set(:@player, [nil, game.make_unit('double', false, 4, entry), nil, nil])
-  game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
-  game.instance_variable_set(:@animation_queue, [])
-  game.queue_attacks(:player)
-  assert.equal! [:fetch_target, :attack, :fetch_target, :attack], game.instance_variable_get(:@animation_queue).map { |e| e[:type] }
-  game.update_battle_animation
-  assert.equal! true, game.choose_fetch_target(3)
-  32.times { game.update_battle_animation }
-  game.update_battle_animation
-  assert.equal! :fetch_target, game.instance_variable_get(:@animation)[:type]
-  assert.equal! true, game.choose_fetch_target(1)
-  32.times { game.update_battle_animation }
-  assert.equal! [3, 1], game.instance_variable_get(:@wounds).map { |w| w[:lane] }
-end
-
-def test_fetch_enemy_and_online_guard args, assert
-  game = new_game
-  game.tick args
-  game.start_run
-  game.start_battle
-  180.times { game.update_battle_animation }
-  game.instance_variable_set(:@player, [game.make_unit('snake', false, 3), nil, nil, nil])
-  game.instance_variable_set(:@enemy, [game.make_unit('fetch', false, 3), nil, nil, nil])
-  game.instance_variable_set(:@animation_queue, [])
-  game.queue_attacks(:enemy)
-  game.update_battle_animation
-  assert.equal! nil, game.instance_variable_get(:@animation)
-  assert.equal! 1, game.instance_variable_get(:@animation_queue)[0][:target_lane]
-  32.times { game.update_battle_animation }
-  assert.equal! 1, game.instance_variable_get(:@wounds)[0][:lane]
-  game.instance_variable_set(:@foils, ['fetch'])
-  game.instance_variable_set(:@equipped, [0])
-  game.online_start
-  assert.equal! :online, game.instance_variable_get(:@screen)
-  assert.equal! nil, game.instance_variable_get(:@net_request)
-  assert.equal! 'Tame Snake is not supported online yet. Change your deck.', game.instance_variable_get(:@net_message)
+def test_available_cards_match_online_supported_set args, assert
+  supported = ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer', 'masochist', 'anteater', 'moon']
+  assert.equal! supported.sort, Main::CARDS.keys.sort
+  assert.true! !Main::CARDS.key?('fetch')
 end
