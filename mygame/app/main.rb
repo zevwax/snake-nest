@@ -29,6 +29,7 @@ module Main
   LEFT_PILE_X = 97
   RIGHT_PILE_X = 1083
   SAVE = 'snake_nest_save.txt'
+  AUDIO_SAVE = 'snake_nest_audio.txt'
   ONLINE_URL = 'https://ieypkiicvvnmvnvkxlea.supabase.co/rest/v1/rpc/snake_nest_duel'
   # Supabase anon key is intentionally public; it cannot access match rows.
   ONLINE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleXBraWljdnZubXZudmt4bGVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTYxOTAsImV4cCI6MjExMDkzMjE5MH0.iyECQR4H2Al_oPG0xgdiGGzulRgcT5L0c9Xh8ZIQaAs'
@@ -53,7 +54,8 @@ module Main
     @args = args
     setup unless @ready
     args.outputs.background_color = [0, 0, 0]
-    args.audio[:theme] ||= { input: 'sounds/theme.wav', looping: true, gain: 0.25 }
+    args.audio[:theme] ||= { input: 'sounds/theme.wav', looping: true, gain: @music_volume / 100.0 }
+    args.audio[:theme][:gain] = @music_volume / 100.0
     @in_tick = true
     @card_index = 0
     @tooltip = nil
@@ -90,6 +92,8 @@ module Main
     case @screen
     when :menu then menu
     when :play then play_menu
+    when :settings then settings_menu
+    when :sound_settings then sound_settings_screen
     when :deck then deck_screen
     when :battle then battle_screen
     when :map then map_screen
@@ -160,6 +164,8 @@ module Main
     @foils = STARTER.dup
     @equipped = [0, 1, 2, 3]
     @suspended_foils = []
+    @music_volume, @sfx_volume = decode_audio_settings(DR.read_file(AUDIO_SAVE))
+    @sfx_seq = 0
     load_collection
     DR.set_window_size 1280, 720
   end
@@ -199,6 +205,37 @@ module Main
 
   def save_collection
     DR.write_file SAVE, "SNAKE1|#{@foils.join(',')}|#{@equipped.join(',')}|#{(@suspended_foils || []).join(',')}"
+  end
+
+  def decode_audio_settings(raw)
+    return [25, 100] unless raw && raw.start_with?('SNAKEAUDIO1|')
+    fields = raw.split('|')
+    return [25, 100] unless fields.length == 3 && [fields[1], fields[2]].all? { |value| value.length.between?(1, 3) && value.chars.all? { |c| c >= '0' && c <= '9' } }
+    music, effects = fields[1].to_i, fields[2].to_i
+    return [25, 100] unless music <= 100 && effects <= 100
+    [music, effects]
+  end
+
+  def persist_audio_settings
+    DR.write_file AUDIO_SAVE, "SNAKEAUDIO1|#{@music_volume}|#{@sfx_volume}"
+  end
+
+  def change_volume(channel, amount)
+    return false unless [:music, :effects].include?(channel) && amount.is_a?(Integer)
+    if channel == :music
+      @music_volume = [[@music_volume + amount, 0].max, 100].min
+      @args.audio[:theme][:gain] = @music_volume / 100.0 if @args && @args.audio[:theme]
+    else
+      @sfx_volume = [[@sfx_volume + amount, 0].max, 100].min
+      if @args
+        32.times do |index|
+          track = @args.audio["snake_sfx_#{index}".to_sym]
+          track[:gain] = @sfx_volume / 100.0 if track
+        end
+      end
+    end
+    persist_audio_settings
+    true
   end
 
   def rect(x, y, w, h, color, alpha = 255)
@@ -277,11 +314,38 @@ module Main
     # The source GIF has two 200 ms frames. Preserve its original RGB colours.
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: menu_background(Kernel.tick_count) }
     label(640, 690, 'A CARD DUEL IN THE DARK', 15, [0, 220, 220], 1)
-    switch_screen(:play) if button(520, 200, 240, 46, 'PLAY')
-    switch_screen(:deck) if button(520, 143, 240, 46, 'DECK')
-    switch_screen(:quit) if button(520, 86, 240, 46, 'EXIT')
+    switch_screen(:play) if button(520, 250, 240, 46, 'PLAY')
+    switch_screen(:deck) if button(520, 195, 240, 46, 'DECK')
+    switch_screen(:settings) if button(520, 140, 240, 46, 'SETTINGS')
+    switch_screen(:quit) if button(520, 85, 240, 46, 'EXIT')
     label(640, 42, 'THE NEST IS LISTENING', 13, [0, 180, 180], 1)
     set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 660, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
+  end
+
+  def settings_menu
+    frame('SETTINGS', 'SOUND AND ACCOUNT')
+    switch_screen(:sound_settings) if button(440, 430, 400, 55, 'SOUND')
+    button(440, 345, 400, 55, 'ACCOUNT - NOT READY', false)
+    switch_screen(:menu) if button(520, 240, 240, 50, 'BACK')
+  end
+
+  def sound_settings_screen
+    frame('SOUND', 'MUSIC AND SOUND EFFECTS')
+    label(290, 530, 'MUSIC', 20, [0, 220, 220])
+    label(640, 530, "#{@music_volume}%", 20, [0, 220, 220], 1)
+    change_volume(:music, -10) if button(800, 480, 100, 50, '-')
+    change_volume(:music, 10) if button(920, 480, 100, 50, '+')
+    label(290, 390, 'SOUND EFFECTS', 20, [0, 220, 220])
+    label(640, 390, "#{@sfx_volume}%", 20, [0, 220, 220], 1)
+    if button(800, 340, 100, 50, '-')
+      change_volume(:effects, -10)
+      play_card_sound
+    end
+    if button(920, 340, 100, 50, '+')
+      change_volume(:effects, 10)
+      play_card_sound
+    end
+    switch_screen(:settings) if button(520, 200, 240, 50, 'BACK')
   end
 
   def play_menu
@@ -474,7 +538,9 @@ module Main
   end
 
   def play_sound(name)
-    @args.outputs.sounds << "sounds/sfx/#{name}.wav" if @args
+    return unless @args
+    @sfx_seq = ((@sfx_seq || 0) + 1) % 32
+    @args.audio["snake_sfx_#{@sfx_seq}".to_sym] = { input: "sounds/sfx/#{name}.wav", gain: (@sfx_volume || 100) / 100.0 }
   end
 
   def play_card_sound

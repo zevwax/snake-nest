@@ -931,3 +931,35 @@ def test_available_cards_match_online_supported_set args, assert
   assert.equal! supported.sort, Main::CARDS.keys.sort
   assert.true! !Main::CARDS.key?('fetch')
 end
+
+def test_sound_settings_round_trip_and_independent_gain args, assert
+  game = new_game
+  game.tick args
+  def game.persist_audio_settings; @written_audio = [@music_volume, @sfx_volume]; end
+  assert.equal! [25, 100], game.decode_audio_settings(nil)
+  assert.equal! [25, 100], game.decode_audio_settings('SNAKEAUDIO1|99|oops')
+  assert.equal! [25, 100], game.decode_audio_settings('SNAKEAUDIO1|101|0')
+  assert.equal! [60, 30], game.decode_audio_settings('SNAKEAUDIO1|60|30')
+  game.instance_variable_set(:@music_volume, 25)
+  game.instance_variable_set(:@sfx_volume, 100)
+  assert.equal! true, game.change_volume(:music, 10)
+  assert.equal! [35, 100], game.instance_variable_get(:@written_audio)
+  assert.equal! 0.35, args.audio[:theme][:gain]
+  game.play_sound('cardslot_hover')
+  channel = args.audio[:snake_sfx_1]
+  assert.equal! 'sounds/sfx/cardslot_hover.wav', channel[:input]
+  assert.equal! 1.0, channel[:gain]
+  game.change_volume(:effects, -30)
+  assert.equal! [35, 70], game.instance_variable_get(:@written_audio)
+  assert.equal! 0.7, channel[:gain]
+  assert.equal! 0.35, args.audio[:theme][:gain]
+  game.change_volume(:effects, -1000)
+  assert.equal! 0, game.instance_variable_get(:@sfx_volume)
+  game.change_volume(:music, 1000)
+  assert.equal! 100, game.instance_variable_get(:@music_volume)
+  assert.equal! false, game.change_volume(:invalid, 10)
+  game.instance_variable_set(:@screen, :settings)
+  game.tick args
+  game.instance_variable_set(:@screen, :sound_settings)
+  game.tick args
+end
