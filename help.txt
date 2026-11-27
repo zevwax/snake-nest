@@ -1,4 +1,4 @@
 git branch
 git add .
-git commit -m "0 new logo"
+git commit -m "c"
 git push
