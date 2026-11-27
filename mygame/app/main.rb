@@ -5,6 +5,7 @@ require 'app/localization.rb'
 module Main
   include SnakeNestLocalization
   CARDS = {
+    'fetch' => { name: 'TAME SNAKE', atk: 1, hp: 2, cost: 2, sigil: 'FETCH' },
     'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
     'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
     'alpha' => { name: 'ALPHA', atk: 1, hp: 3, cost: 4, sigil: 'ALPHA' },
@@ -253,8 +254,12 @@ module Main
     @net_wounds = []
     @net_selected = nil
     @net_leaving = false
-    @net_message = 'Connecting to the nest...'
-    online_send('join')
+    if @equipped.any? { |i| @foils[i] == 'fetch' }
+      @net_message = 'Tame Snake is not supported online yet. Change your deck.'
+    else
+      @net_message = 'Connecting to the nest...'
+      online_send('join')
+    end
   end
 
   def online_send(op, lane = nil, index = nil)
@@ -406,7 +411,7 @@ module Main
     label(640, 500, @net_message, 21, [0, 220, 220], 1)
     label(640, 450, 'Each player brings their selected deck.', 17, [0, 150, 150], 1)
     if !@net_token && !@net_request && !@net_leaving
-      if button(520, 340, 240, 50, 'RETRY')
+      if button(520, 340, 240, 50, 'RETRY', !@equipped.any? { |i| @foils[i] == 'fetch' })
         @net_message = 'Connecting to the nest...'
         online_send('join')
       end
@@ -475,6 +480,7 @@ module Main
   end
 
   CARD_DESCRIPTIONS = {
+    'fetch' => 'Choose an opposing lane for each attack.',
     'snake' => 'A simple snake. No sigil.',
     'double' => 'Attacks adjacent opposing lanes.',
     'alpha' => 'Adjacent allies gain +1 attack.',
@@ -1211,6 +1217,7 @@ module Main
     @enemy_energy = 2
     @enemy_discard = []
     enemy_pool = @encounter == 1 ? ['snake', 'snake', 'double'] : ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer', 'masochist', 'anteater', 'moon']
+    enemy_pool << 'fetch' if @encounter > 1
     @enemy_draw = (enemy_pool + enemy_pool + ['snake', 'snake']).shuffle
     @enemy_hand = []
     @turn = 1
@@ -1333,8 +1340,37 @@ module Main
       diagonal = sigil_count(unit, 'DIAGONAL')
       targets = diagonal > 0 ? [lane - 1, lane + 1].select { |n| n >= 0 && n < LANES } * diagonal : [lane]
       targets.reverse! if side_name == :enemy
-      targets.each { |n| @animation_queue << { type: :attack, side: side_name, lane: lane, target_lane: n, duration: 32 } }
+      targets.each do |target|
+        if sigil_count(unit, 'FETCH') > 0
+          @animation_queue << { type: :fetch_target, side: side_name, lane: lane, default_target: target }
+        end
+        @animation_queue << { type: :attack, side: side_name, lane: lane, target_lane: target, duration: 32 }
+      end
     end
+  end
+
+  def choose_fetch_target(target)
+    event = @animation
+    return false unless event && event[:type] == :fetch_target && event[:side] == :player
+    return false unless target.is_a?(Integer) && target >= 0 && target < LANES
+    attack = @animation_queue[0]
+    return false unless attack && attack[:type] == :attack && attack[:side] == :player && attack[:lane] == event[:lane]
+    attack[:target_lane] = target
+    @animation = nil
+    @message = 'Resolving attacks...'
+    true
+  end
+
+  def render_fetch_targets
+    event = @animation
+    return unless event && event[:type] == :fetch_target && event[:side] == :player
+    LANES.times do |i|
+      x = board_lane_x(i)
+      rect(x, ENEMY_ROW_Y, CARD_W, CARD_H, [0, 255, 255], 35)
+      3.times { |n| border(x + n, ENEMY_ROW_Y + n, CARD_W - n * 2, CARD_H - n * 2, [0, 255, 255]) }
+      choose_fetch_target(i) if hit?(x, ENEMY_ROW_Y, CARD_W, CARD_H)
+    end
+    # Selecting the highlighted original target is also the optional default.
   end
 
   def end_turn
@@ -1386,6 +1422,20 @@ module Main
     end
     return unless @animation
     event = @animation
+    if event[:type] == :fetch_target
+      if event[:side] == :enemy
+        attack = @animation_queue[0]
+        # Prefer an empty lane; otherwise attack the weakest opposing card.
+        choices = (0...LANES).to_a
+        target = choices.find { |i| @player[i].nil? }
+        target ||= choices.min_by { |i| @player[i][:hp] }
+        attack[:target_lane] = target if attack && attack[:type] == :attack
+        @animation = nil
+      else
+        @message = 'Choose an opposing lane for this attack.'
+      end
+      return
+    end
     event[:elapsed] += 1
     if event[:type] == :attack && event[:elapsed] == 16
       @record_wounds = true
@@ -1716,6 +1766,7 @@ module Main
     end
     render_battle_drop_targets
     finish_card_drag
+    render_fetch_targets
     render_battle_animation
     render_dying_cards
     render_wounds
