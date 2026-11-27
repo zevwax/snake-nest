@@ -872,3 +872,35 @@ def test_nearest_neighbor_scaling_is_configured args, assert
   assert.true! !!scene
   assert.equal! 0, scene[:scale_quality_enum], 'final scene presentation also uses nearest neighbor'
 end
+
+def test_localization_and_custom_font args, assert
+  game = new_game
+  game.tick args
+  assert.true! !!DR.read_file(SnakeNestLocalization::FONT), 'provided TTF is present'
+  game.instance_variable_set(:@language, 'en')
+  assert.equal! 'PLAY', game.translate('PLAY')
+  game.instance_variable_set(:@language, 'ru')
+  assert.equal! 'ИГРАТЬ', game.translate('PLAY')
+  assert.equal! 'ПЛАСТИНЫ ВРАГА  2', game.translate('ENEMY PLATES  2')
+  assert.equal! 'Ячейка занята', game.translate('Lane occupied')
+  assert.equal! 'Простой змей без сигила.', game.translate('A simple snake. No sigil.')
+  args.outputs[:nest_scene].primitives.clear
+  game.label(100, 200, 'PLAY')
+  label = args.outputs[:nest_scene].primitives[-1]
+  assert.equal! 'ИГРАТЬ', label[:text]
+  assert.equal! SnakeNestLocalization::FONT, label[:font]
+  game.instance_variable_set(:@card_index, 0)
+  game.card(100, 100, 'alpha', false, false, 100, 140)
+  card_labels = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }
+  assert.true! card_labels.any? { |p| p[:text] == 'АЛЬФА' }
+  assert.true! card_labels.all? { |p| p[:font] == SnakeNestLocalization::FONT }
+  assert.equal! false, game.set_language('invalid')
+  assert.equal! 'en', game.language_from_save(nil)
+  assert.equal! 'en', game.language_from_save('unexpected')
+  assert.equal! 'ru', game.language_from_save('ru')
+  def game.persist_language(value); @written_language = value; end
+  assert.equal! true, game.set_language('ru')
+  assert.equal! 'ru', game.instance_variable_get(:@written_language)
+  assert.equal! true, game.set_language('en')
+  assert.equal! 'en', game.instance_variable_get(:@written_language)
+end

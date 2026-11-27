@@ -1,6 +1,9 @@
+require 'app/localization.rb'
+
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
 module Main
+  include SnakeNestLocalization
   CARDS = {
     'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
     'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
@@ -148,6 +151,8 @@ module Main
 
   def setup
     @ready = true
+    stored_language = DR.read_file SnakeNestLocalization::LANGUAGE_SAVE
+    @language = language_from_save(stored_language)
     @screen = :menu
     @selected = nil
     @drag = nil
@@ -181,7 +186,7 @@ module Main
   end
 
   def label(x, y, text, size = 18, color = [0, 220, 220], align = 0)
-    scene_primitives << { x: x, y: y, text: text, size_px: size, r: color[0], g: color[1], b: color[2], alignment_enum: align, primitive_marker: :label }
+    scene_primitives << { x: x, y: y, text: translate(text), font: SnakeNestLocalization::FONT, size_px: size, r: color[0], g: color[1], b: color[2], alignment_enum: align, primitive_marker: :label }
   end
 
   def hit?(x, y, w, h)
@@ -193,7 +198,7 @@ module Main
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     rect(x, y, w, h, [0, 25, 25])
     border(x, y, w, h, color)
-    label(x + w / 2, y + h / 2 + 8, text, 17, color, 1)
+    label(x + w / 2, y + h / 2 + 9, text, 21, color, 1)
     enabled && hit?(x, y, w, h)
   end
 
@@ -219,6 +224,7 @@ module Main
     switch_screen(:deck) if button(520, 143, 240, 46, 'DECK')
     switch_screen(:quit) if button(520, 86, 240, 46, 'EXIT')
     label(640, 42, 'THE NEST IS LISTENING', 13, [0, 180, 180], 1)
+    set_language(@language == 'ru' ? 'en' : 'ru') if button(1100, 660, 120, 40, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
   end
 
   def play_menu
@@ -1606,20 +1612,21 @@ module Main
     p << { x: 0, y: 0, w: 240, h: 360, path: :solid, r: 0, g: 18, b: 18 }
     p << { x: 4, y: 72, w: 232, h: 242, path: "sprites/nest/cards/#{id}.png" }
     p << { x: 4, y: 320, w: 232, h: 35, path: :solid, r: 0, g: 55, b: 55 }
-    p << { x: 120, y: 349, text: data[:name], size_px: 24, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
+    p << { x: 120, y: 349, text: translate(data[:name]), font: SnakeNestLocalization::FONT, size_px: 24, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
     sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : data[:sigil]
     sigils = 'NONE' if sigils.empty?
-    p << { x: 120, y: 75, text: foil ? "#{sigils} / FOIL" : sigils, size_px: sigils.length > 18 ? 11 : 19, r: 0, g: 225, b: 225, alignment_enum: 1, primitive_marker: :label }
+    sigils = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
+    p << { x: 120, y: 75, text: foil ? "#{sigils} / #{translate('FOIL')}" : sigils, font: SnakeNestLocalization::FONT, size_px: sigils.length > 18 ? 11 : 19, r: 0, g: 225, b: 225, alignment_enum: 1, primitive_marker: :label }
     # The supplied infographic symbols mark cost, damage and health.
     p << { x: 2, y: 302, w: 54, h: 54, path: 'sprites/nest/infographics/Scale.png', r: 0, g: 210, b: 210 }
-    p << { x: 29, y: 339, text: data[:cost].to_s, size_px: 24, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
+    p << { x: 29, y: 339, text: data[:cost].to_s, font: SnakeNestLocalization::FONT, size_px: 24, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
     p << { x: 5, y: 5, w: 54, h: 48, path: 'sprites/nest/infographics/Mouth.png', r: 0, g: 220, b: 220 }
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
-    p << { x: 32, y: 38, text: attack_text.to_s, size_px: data[:atk_label] ? 11 : 22, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
+    p << { x: 32, y: 38, text: translate(attack_text.to_s), font: SnakeNestLocalization::FONT, size_px: data[:atk_label] ? 11 : 22, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
     p << { x: 181, y: 5, w: 54, h: 42, path: 'sprites/nest/infographics/Heart.png', r: 210, g: 0, b: 0 }
     p << { x: 194, y: 10, w: 28, h: 27, path: :solid, r: 120, g: 0, b: 0 } if hp
-    p << { x: 208, y: 36, text: hp ? hp.to_s : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6'), size_px: hp ? 24 : 19, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
+    p << { x: 208, y: 36, text: hp ? hp.to_s : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6'), font: SnakeNestLocalization::FONT, size_px: hp ? 24 : 19, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
     p << { x: 0, y: 0, w: 240, h: 360, r: edge[0], g: edge[1], b: edge[2], primitive_marker: :border }
 
     @card_tilts ||= {}
