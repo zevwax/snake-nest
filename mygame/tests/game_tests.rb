@@ -351,7 +351,7 @@ def test_discard_hand_and_board_grant_plates_after_flight args, assert
   mouse.buttons.left.down = TestClick.new(320, 50)
   game.begin_card_drag(:offline_hand, 0, 'snake', 305, 20, 82, 120, true)
   mouse.buttons.left.down = nil
-  mouse.buttons.left.up = TestClick.new(1040, 50)
+  mouse.buttons.left.up = TestClick.new(1100, 50)
   game.finish_card_drag
   mouse.buttons.left.up = nil
   assert.equal! 0, game.instance_variable_get(:@hand).length
@@ -364,7 +364,7 @@ def test_discard_hand_and_board_grant_plates_after_flight args, assert
   mouse.buttons.left.down = TestClick.new(game.board_lane_x(2) + 25, 260)
   game.begin_card_drag(:offline_board, 2, 'alpha', game.board_lane_x(2) + 19, 252, 82, 120, true)
   mouse.buttons.left.down = nil
-  mouse.buttons.left.up = TestClick.new(1040, 50)
+  mouse.buttons.left.up = TestClick.new(1100, 50)
   game.finish_card_drag
   mouse.buttons.left.up = nil
   assert.equal! nil, game.instance_variable_get(:@player)[2]
@@ -559,7 +559,7 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   assert.equal! 2, targets[0][:lane]
   args.outputs[:nest_scene].primitives.clear
   game.render_battle_drop_targets
-  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(2) && p[:y] == 240 && p[:a] == 38 }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(2) && p[:y] == Main::PLAYER_ROW_Y && p[:a] == 38 }
   game.instance_variable_set(:@energy, 1)
   assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
   game.instance_variable_set(:@drag, { kind: :offline_board, index: 1, id: 'snake' })
@@ -841,4 +841,24 @@ def test_river_keeps_all_earned_foils_with_large_collection args, assert
   game.finish_run_at_river
   assert.equal! 102, game.instance_variable_get(:@foils).length
   assert.equal! ['alpha', 'double'], game.instance_variable_get(:@foils)[-2, 2]
+end
+
+def test_battle_layout_follows_resource_dimensions args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.start_battle
+  180.times { game.update_battle_animation }
+  assert.equal! [294, 491, 688, 885], (0...4).map { |i| game.board_lane_x(i) }
+  assert.equal! 101, Main::CARD_W
+  assert.equal! 141, Main::CARD_H
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: game.card_id(game.instance_variable_get(:@hand)[0]) })
+  targets = game.battle_drop_targets
+  discard = targets[-1]
+  assert.equal! Main::RIGHT_PILE_X, discard[:x]
+  assert.equal! Main::PLAYER_HAND_Y, discard[:y]
+  assert.equal! Main::CARD_W, discard[:w]
+  assert.equal! Main::CARD_H, discard[:h]
+  game.instance_variable_set(:@drag, nil)
+  game.tick args
 end
