@@ -862,3 +862,13 @@ def test_battle_layout_follows_resource_dimensions args, assert
   game.instance_variable_set(:@drag, nil)
   game.tick args
 end
+
+def test_nearest_neighbor_scaling_is_configured args, assert
+  metadata = DR.read_file('metadata/game_metadata.txt')
+  assert.true! metadata.lines.any? { |line| line.strip == 'scale_quality=0' }, 'all sprite and render-target scaling defaults to nearest neighbor'
+  game = new_game
+  game.tick args
+  scene = args.outputs.primitives.find { |p| p.is_a?(Hash) && p[:path] == :nest_scene }
+  assert.true! !!scene
+  assert.equal! 0, scene[:scale_quality_enum], 'final scene presentation also uses nearest neighbor'
+end

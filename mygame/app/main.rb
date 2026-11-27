@@ -139,7 +139,7 @@ module Main
   end
 
   def present_scene
-    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene }
+    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
     alpha = transition_alpha
     if alpha > 0
       @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :solid, r: 0, g: 0, b: 0, a: alpha }
