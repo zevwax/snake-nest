@@ -119,8 +119,10 @@ end
 def test_menu_animation_uses_existing_frame_names args, assert
   game = new_game
   assert.equal! 'sprites/nest/menu_00.png', game.menu_background(5)
-  assert.equal! 'sprites/nest/menu_01.png', game.menu_background(20)
-  assert.equal! 'sprites/nest/menu_00.png', game.menu_background(24)
+  assert.equal! 'sprites/nest/menu_00.png', game.menu_background(14)
+  assert.equal! 'sprites/nest/menu_01.png', game.menu_background(15)
+  assert.equal! 'sprites/nest/menu_01.png', game.menu_background(16)
+  assert.equal! 'sprites/nest/menu_00.png', game.menu_background(30)
 end
 
 def test_offline_animations_resolve_each_strike_in_order args, assert

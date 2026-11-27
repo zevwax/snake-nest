@@ -198,8 +198,8 @@ module Main
   end
 
   def menu_background(tick)
-    # DragonRuby integer division returns a Float; coerce before building a path.
-    frame_number = (tick / 12).to_i % 2
+    # New source GIF uses two 250 ms frames at 60 Hz.
+    frame_number = (tick / 15).to_i % 2
     "sprites/nest/menu_0#{frame_number}.png"
   end
 
@@ -390,7 +390,7 @@ module Main
   def online_screen
     frame('ONLINE DUEL', 'MATCHMAKING')
     label(640, 500, @net_message, 21, [0, 220, 220], 1)
-    label(640, 450, 'Both players use the same starter deck.', 17, [0, 150, 150], 1)
+    label(640, 450, 'Each player brings their selected deck.', 17, [0, 150, 150], 1)
     if !@net_token && !@net_request && !@net_leaving
       if button(520, 340, 240, 50, 'RETRY')
         @net_message = 'Connecting to the nest...'
@@ -419,9 +419,7 @@ module Main
   end
 
   def card_back(x, y, w, h)
-    rect(x, y, w, h, [0, 28, 28])
-    border(x, y, w, h, [0, 160, 160])
-    label(x + w / 2, y + h / 2 + 8, 'S', 20, [180, 0, 0], 1)
+    scene_primitives << { x: x, y: y, w: w, h: h, path: 'sprites/nest/card_back.png' }
   end
 
   def pile(x, y, title, count, top_id = nil, top_foil = false)
