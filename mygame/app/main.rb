@@ -1,9 +1,11 @@
 require 'app/localization.rb'
+require 'app/account.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
 module Main
   include SnakeNestLocalization
+  include SnakeNestAccount
   CARDS = {
     'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
     'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
@@ -59,6 +61,10 @@ module Main
     @in_tick = true
     @card_index = 0
     @tooltip = nil
+    account_update if @account_request
+    if @account_token && @account_refresh_at && !@account_request && Kernel.tick_count >= @account_refresh_at
+      account_send(:refresh)
+    end
     if @transition
       advance_transition
       if @transition && @transition[:elapsed] > TRANSITION_PHASE_TICKS * 2
@@ -90,6 +96,10 @@ module Main
     target.background_color = [0, 0, 0, 255]
     @click = nil unless interactive
     case @screen
+    when :auth_choice then auth_choice_screen
+    when :account_login then account_login_screen
+    when :account_register then account_register_screen
+    when :account_settings then account_settings_screen
     when :menu then menu
     when :play then play_menu
     when :settings then settings_menu
@@ -158,7 +168,8 @@ module Main
     @ready = true
     stored_language = DR.read_file SnakeNestLocalization::LANGUAGE_SAVE
     @language = language_from_save(stored_language)
-    @screen = :menu
+    account_setup
+    @screen = :auth_choice
     @selected = nil
     @drag = nil
     @foils = STARTER.dup
@@ -325,7 +336,7 @@ module Main
   def settings_menu
     frame('SETTINGS', 'SOUND AND ACCOUNT')
     switch_screen(:sound_settings) if button(440, 430, 400, 55, 'SOUND')
-    button(440, 345, 400, 55, 'ACCOUNT - NOT READY', false)
+    account_open(:account_settings) if button(440, 345, 400, 55, 'ACCOUNT')
     switch_screen(:menu) if button(520, 240, 240, 50, 'BACK')
   end
 

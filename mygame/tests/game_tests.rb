@@ -590,6 +590,7 @@ end
 def test_transition_three_phases_and_locked_input args, assert
   game = new_game
   game.tick args
+  game.instance_variable_set(:@screen, :menu)
   game.instance_variable_set(:@in_tick, true)
   game.switch_screen(:play)
   assert.equal! :menu, game.instance_variable_get(:@screen)
@@ -962,4 +963,44 @@ def test_sound_settings_round_trip_and_independent_gain args, assert
   game.tick args
   game.instance_variable_set(:@screen, :sound_settings)
   game.tick args
+end
+
+def test_account_entry_and_json args, assert
+  game = new_game
+  game.tick args
+  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
+  assert.equal! '"a\\"b\\\\c"', game.account_json_string('a"b\\c')
+  game.instance_variable_set(:@screen, :account_login)
+  game.tick args
+  game.instance_variable_set(:@screen, :account_register)
+  game.tick args
+end
+
+def test_account_profile_response args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.account_response(:get, { 'id' => 'id', 'email' => 'a@example.invalid', 'username' => 'snake_x' })
+  assert.equal! :menu, game.instance_variable_get(:@screen)
+  assert.equal! 'snake_x', game.instance_variable_get(:@account_fields)[:username]
+  game.instance_variable_set(:@screen, :account_settings)
+  game.tick args
+end
+
+def test_account_email_change_keeps_confirmed_address args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_confirmed_email, 'old@example.invalid')
+  game.instance_variable_get(:@account_fields)[:email] = 'new@example.invalid'
+  game.account_response(:email, { 'message' => 'pending' })
+  assert.equal! 'old@example.invalid', game.instance_variable_get(:@account_fields)[:email]
+end
+
+def test_account_refresh_updates_session_without_changing_screen args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.account_response(:refresh, { 'access_token' => 'new_access', 'refresh_token' => 'new_refresh', 'expires_in' => 3600 })
+  assert.equal! 'new_access', game.instance_variable_get(:@account_token)
+  assert.equal! :battle, game.instance_variable_get(:@screen)
 end

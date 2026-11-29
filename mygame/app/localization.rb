@@ -3,6 +3,15 @@ module SnakeNestLocalization
   LANGUAGE_SAVE = 'snake_nest_language.txt'
   RU = {
     'A CARD DUEL IN THE DARK' => 'КАРТОЧНАЯ ДУЭЛЬ ВО ТЬМЕ', 'THE NEST IS LISTENING' => 'ГНЕЗДО СЛУШАЕТ',
+    'ACCOUNT' => 'АККАУНТ', 'SIGN IN OR CREATE ACCOUNT' => 'ВОЙТИ ИЛИ СОЗДАТЬ АККАУНТ',
+    'SIGN IN' => 'ВОЙТИ', 'CREATE ACCOUNT' => 'СОЗДАТЬ АККАУНТ', 'SIGN OUT' => 'ВЫЙТИ',
+    'EMAIL AND PASSWORD' => 'ПОЧТА И ПАРОЛЬ', 'EMAIL ONLY' => 'ТОЛЬКО ПОЧТА',
+    'EMAIL' => 'ПОЧТА', 'PASSWORD' => 'ПАРОЛЬ', 'USERNAME' => 'ИМЯ ПОЛЬЗОВАТЕЛЯ', 'SAVE' => 'СОХРАНИТЬ',
+    'ACCOUNT DETAILS' => 'ДАННЫЕ АККАУНТА', 'Connecting...' => 'Подключение...',
+    'If registration is available, check your email.' => 'Если регистрация доступна, проверь почту.',
+    'Account request failed. Please retry.' => 'Ошибка аккаунта. Повтори попытку.',
+    'Username changed.' => 'Имя изменено.', 'Password changed.' => 'Пароль изменён.',
+    'Confirm your email change by email.' => 'Подтверди смену адреса по почте.',
     'SETTINGS' => 'НАСТРОЙКИ', 'SOUND AND ACCOUNT' => 'ЗВУК И АККАУНТ',
     'SOUND' => 'ЗВУК', 'ACCOUNT - NOT READY' => 'АККАУНТ — В РАЗРАБОТКЕ',
     'MUSIC AND SOUND EFFECTS' => 'МУЗЫКА И ЗВУКОВЫЕ ЭФФЕКТЫ', 'MUSIC' => 'МУЗЫКА', 'SOUND EFFECTS' => 'ЗВУКОВЫЕ ЭФФЕКТЫ',
