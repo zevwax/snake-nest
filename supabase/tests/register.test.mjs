@@ -24,6 +24,8 @@ test('register sends credentials only to Resend and not to the caller', async ()
   assert.deepEqual(mail.to, ['test@example.invalid']);
   assert.match(mail.text, /Password: [a-f0-9]{48}/);
   assert.match(mail.text, /Username: snake_abc/);
+  assert.match(mail.html, /Password: [a-f0-9]{48}/);
+  assert.match(mail.html, /Email: test@example.invalid/);
   assert.ok(!message.includes(mail.text));
   assert.ok(!message.includes(id));
   assert.equal(calls[3][1].headers['Idempotency-Key'], `snake-nest-signup/${id}`);

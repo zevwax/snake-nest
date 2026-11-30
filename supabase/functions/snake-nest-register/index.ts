@@ -48,10 +48,12 @@ export async function register(request: Request, env: { get(name: string): strin
     const profiles = await profileResponse.json();
     const username = profiles?.[0]?.username;
     if (typeof username !== 'string' || !/^[a-z0-9_]{3,32}$/.test(username)) return json({ error: 'Registration is unavailable' }, 503);
+    const text = `Your Snake Nest account\n\nID: ${user.id}\nUsername: ${username}\nEmail: ${email}\nPassword: ${password}\n\nKeep these credentials private.`;
+    // Include HTML as well as plain text for mail clients that only render HTML.
+    const safe = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
     const sent = await fetcher('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `snake-nest-signup/${user.id}` },
-      body: JSON.stringify({ from: 'Snake Nest <snake.nest@zevwax.com>', to: [email], subject: 'Snake Nest account',
-        text: `Your Snake Nest account\n\nID: ${user.id}\nUsername: ${username}\nEmail: ${email}\nPassword: ${password}\n\nKeep these credentials private.` }),
+      body: JSON.stringify({ from: 'Snake Nest <snake.nest@zevwax.com>', to: [email], subject: 'Snake Nest account', text, html: `<pre>${safe}</pre>` }),
     });
     if (!sent.ok) {
       // A definite provider rejection means no message was accepted; undo the new account.
