@@ -93,6 +93,7 @@ end
 def test_online_request_can_be_created args, assert
   game = new_game
   game.tick args
+  game.instance_variable_set(:@release_latest, 10)
   game.online_start
   assert.equal! :online, game.instance_variable_get(:@screen)
   assert.equal! 'join', game.instance_variable_get(:@net_op)
@@ -1360,4 +1361,84 @@ def test_text_editor_scrolls_and_highlights_selection args, assert
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }
   assert.true! labels[-1][:text].length < 80
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:g] == 95 && p[:b] == 95 }
+end
+
+def test_release_gate_and_banner args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.instance_variable_set(:@release_latest, nil)
+  assert.equal! false, game.online_start
+  game.release_apply({ 'latest_version' => 10, 'download_url' => nil }, false)
+  assert.equal! false, game.release_outdated?
+  assert.true! !!game.release_available?
+  game.release_apply({ 'latest_version' => 11, 'download_url' => 'https://example.invalid/download' }, false)
+  assert.equal! true, game.release_outdated?
+  assert.equal! false, game.online_start
+  game.instance_variable_set(:@screen, :menu)
+  args.outputs[:nest_scene].primitives.clear
+  game.release_banner
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
+  def game.release_apply(data, persist = true); @release_latest = data['latest_version']; end
+  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 12 })
+  assert.equal! 12, game.instance_variable_get(:@release_latest)
+end
+
+def test_playtime_counts_and_checkpoints_per_account args, assert
+  game = new_game
+  game.tick args
+  def game.playtime_read(id); []; end
+  def game.playtime_checkpoint; @checkpoint = @playtime_rows.map { |row| row.dup } if @playtime_rows; end
+  game.instance_variable_set(:@account_id, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+  game.instance_variable_set(:@account_token, 'token')
+  game.playtime_begin(game.instance_variable_get(:@account_id), 100)
+  game.instance_variable_set(:@playtime_next_report, Kernel.tick_count + 10000)
+  game.playtime_tick(101)
+  game.playtime_tick(104)
+  game.playtime_tick(200) # suspension is not counted
+  assert.equal! 4, game.instance_variable_get(:@playtime_current)['elapsed']
+  game.instance_variable_set(:@playtime_server_total, 50)
+  assert.equal! 54, game.playtime_total
+  game.playtime_stop
+  assert.equal! 4, game.instance_variable_get(:@checkpoint)[0]['elapsed']
+  assert.equal! nil, game.instance_variable_get(:@playtime_account)
+end
+
+def test_playtime_lost_response_is_retried_from_journal args, assert
+  game = new_game
+  game.tick args
+  id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  previous = { 'id' => 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'elapsed' => 20, 'ack' => 0 }
+  game.instance_variable_set(:@test_time_rows, [previous])
+  def game.playtime_read(id); @test_time_rows; end
+  def game.playtime_checkpoint; end
+  game.instance_variable_set(:@account_id, id)
+  game.instance_variable_set(:@account_token, 'token')
+  game.playtime_begin(id, 100)
+  game.instance_variable_set(:@playtime_next_report, Kernel.tick_count + 1000)
+  game.instance_variable_set(:@playtime_sent_id, previous['id'])
+  game.instance_variable_set(:@playtime_request, { complete: true, http_response_code: 200, response_data: '{"total_seconds":20,"session_seconds":20}' })
+  game.playtime_tick(100)
+  assert.equal! 20, game.playtime_total
+  assert.equal! 1, game.instance_variable_get(:@playtime_rows).length
+  assert.equal! false, game.instance_variable_get(:@playtime_initial_report)
+end
+
+def test_playtime_journal_uuid_validation args, assert
+  game = new_game
+  assert.equal! 'snake_nest_playtime_aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.json', game.playtime_path('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+  assert.equal! nil, game.playtime_path('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa----')
+  assert.equal! 36, game.playtime_uuid.length
+end
+
+def test_playtime_journal_round_trip args, assert
+  game = new_game
+  id = game.playtime_uuid
+  row = { 'id' => game.playtime_uuid, 'elapsed' => 37, 'ack' => 12 }
+  game.instance_variable_set(:@playtime_account, id)
+  game.instance_variable_set(:@playtime_rows, [row])
+  game.playtime_checkpoint
+  assert.equal! [row], game.playtime_read(id)
+  DR.delete_file(game.playtime_path(id))
 end

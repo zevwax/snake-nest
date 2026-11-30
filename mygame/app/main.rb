@@ -1,5 +1,7 @@
 require 'app/localization.rb'
 require 'app/text_editor.rb'
+require 'app/release.rb'
+require 'app/playtime.rb'
 require 'app/account.rb'
 require 'app/progress_codec.rb'
 require 'app/progress_cloud.rb'
@@ -10,6 +12,8 @@ require 'app/sessions.rb'
 module Main
   include SnakeNestLocalization
   include SnakeNestTextEditor
+  include SnakeNestRelease
+  include SnakeNestPlaytime
   include SnakeNestAccount
   include SnakeNestProgressCodec
   include SnakeNestProgressCloud
@@ -40,7 +44,7 @@ module Main
   RIGHT_PILE_X = 1083
   SAVE = 'snake_nest_save.txt'
   AUDIO_SAVE = 'snake_nest_audio.txt'
-  ONLINE_URL = 'https://ieypkiicvvnmvnvkxlea.supabase.co/rest/v1/rpc/snake_nest_duel'
+  ONLINE_URL = 'https://ieypkiicvvnmvnvkxlea.supabase.co/rest/v1/rpc/snake_nest_duel_v2'
   # Supabase anon key is intentionally public; it cannot access match rows.
   ONLINE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleXBraWljdnZubXZudmt4bGVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTYxOTAsImV4cCI6MjExMDkzMjE5MH0.iyECQR4H2Al_oPG0xgdiGGzulRgcT5L0c9Xh8ZIQaAs'
 
@@ -72,6 +76,8 @@ module Main
     account_update if @account_request
     progress_cloud_poll if @progress_request
     progress_apply_loaded if @progress_needs_apply
+    release_update
+    playtime_tick
     if @account_token && @account_refresh_at && !@account_request && Kernel.tick_count >= @account_refresh_at
       account_send(:refresh)
     end
@@ -201,6 +207,7 @@ module Main
     @language = 'en'
     account_setup
     progress_cloud_reset
+    release_setup
     @screen = :auth_choice
     @difficulty = :normal
     @master_unlocked = false
@@ -377,6 +384,7 @@ module Main
       switch_screen(destination)
     end
     profile_menu
+    release_banner
   end
 
   def settings_menu
@@ -415,8 +423,14 @@ module Main
     if button(470, 390, 340, 60, 'OFFLINE  /  BEGIN A RUN')
       switch_screen(:difficulty)
     end
-    if button(470, 310, 340, 60, 'ONLINE  /  DUEL')
+    if button(470, 310, 340, 60, 'ONLINE  /  DUEL', !!release_available?)
       online_start
+    end
+    if release_outdated?
+      label(640, 292, 'UPDATE REQUIRED FOR ONLINE', 10, [0, 180, 180], 1)
+    elsif !@release_latest
+      status = @release_error ? 'VERSION CHECK FAILED — CHECK CONNECTION' : 'CHECKING FOR UPDATES...'
+      label(640, 292, status, 10, [0, 180, 180], 1)
     end
     switch_screen(:menu) if button(470, 220, 340, 45, 'BACK')
   end
@@ -440,6 +454,7 @@ module Main
   end
 
   def online_start
+    return false unless release_available?
     switch_screen(:online)
     @net_token = nil
     @net_request = nil
@@ -458,14 +473,14 @@ module Main
   end
 
   def online_send(op, lane = nil, index = nil)
-    return if @net_request
+    return if @net_request || !release_available?
     if op == 'join'
       cards = @equipped.map { |i| '"' + @foils[i] + '"' }.join(',')
-      payload = '{"selected":[' + cards + ']}'
+      payload = '{"selected":[' + cards + '],"client_version":' + SnakeNestRelease::CLIENT_VERSION.to_s + '}'
     elsif op == 'history'
-      payload = "{\"token\":\"#{@net_token}\",\"after_id\":#{@net_seq || 0}}"
+      payload = "{\"token\":\"#{@net_token}\",\"after_id\":#{@net_seq || 0},\"client_version\":#{SnakeNestRelease::CLIENT_VERSION}}"
     else
-      payload = "{\"op\":\"#{op}\""
+      payload = "{\"op\":\"#{op}\",\"client_version\":#{SnakeNestRelease::CLIENT_VERSION}"
       payload += ",\"token\":\"#{@net_token}\"" if @net_token
       payload += ",\"lane\":#{lane}" unless lane.nil?
       payload += ",\"card_index\":#{index}" unless index.nil?
@@ -486,6 +501,13 @@ module Main
   end
 
   def online_update
+    if release_outdated?
+      @net_request = nil
+      @net_token = nil
+      @net_leaving = false
+      switch_screen(:play)
+      return
+    end
     if @net_request
       if @net_request[:complete]
         request = @net_request
@@ -547,6 +569,14 @@ module Main
       return
     end
     if data['error']
+      if data['error'] == 'Update required'
+        latest = data['latest_version']
+        release_apply({ 'latest_version' => latest.to_i, 'download_url' => nil }) if latest.is_a?(Numeric)
+        @release_next_check = 0
+        @net_token = nil
+        @net_leaving = false
+        switch_screen(:play)
+      end
       @net_message = data['error'].to_s
       if data['error'] == 'Session expired' || data['error'] == 'Invalid session'
         @net_token = nil

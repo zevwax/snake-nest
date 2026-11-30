@@ -246,6 +246,7 @@ module SnakeNestAccount
     frame('ACCOUNT', 'ACCOUNT DETAILS')
     account_text_input
     label(115, 625, "ID: #{@account_id}", 11)
+    label(1160, 625, playtime_label, 10, [0, 190, 190], 2)
     account_field(115, 500, 'USERNAME', :username, 800)
     account_send(:username, @account_fields[:username]) if button(935, 492, 220, 44, 'SAVE', !@account_request)
     account_field(115, 380, 'EMAIL', :email, 800)

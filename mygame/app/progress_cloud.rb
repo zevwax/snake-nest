@@ -272,6 +272,7 @@ module SnakeNestProgressCloud
     return unless progress_snapshot_json == @progress_saved_json
     action = @progress_pending_action
     @progress_pending_action = nil
+    playtime_stop
     if action == :quit
       DR.request_quit
     elsif action == :sign_out || action == :switch_account
