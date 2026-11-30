@@ -1004,3 +1004,62 @@ def test_account_refresh_updates_session_without_changing_screen args, assert
   assert.equal! 'new_access', game.instance_variable_get(:@account_token)
   assert.equal! :battle, game.instance_variable_get(:@screen)
 end
+
+def test_four_locations_win_and_endless args, assert
+  game = new_game
+  def game.save_collection; end
+  game.tick args
+  game.instance_variable_set(:@difficulty, :hard)
+  game.start_run
+  game.instance_variable_set(:@run_earned_foils, ['alpha'])
+  initial = game.instance_variable_get(:@foils).length
+  3.times do |i|
+    game.instance_variable_set(:@shop_after_boss, true)
+    game.leave_shop
+    assert.equal! i + 2, game.instance_variable_get(:@location_number)
+    assert.equal! :map, game.instance_variable_get(:@screen)
+    assert.equal! false, game.instance_variable_get(:@master_unlocked)
+  end
+  game.instance_variable_set(:@shop_after_boss, true)
+  game.leave_shop
+  assert.equal! :run_victory, game.instance_variable_get(:@screen)
+  assert.equal! true, game.instance_variable_get(:@master_unlocked)
+  assert.equal! initial + 1, game.instance_variable_get(:@foils).length
+  game.continue_endless
+  assert.equal! true, game.instance_variable_get(:@run_endless)
+  assert.equal! 5, game.instance_variable_get(:@location_number)
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  game.leave_shop
+  assert.equal! 6, game.instance_variable_get(:@location_number)
+  assert.equal! :map, game.instance_variable_get(:@screen)
+end
+
+def test_difficulty_changes_battle_health_and_master_is_locked args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@difficulty, :master)
+  game.start_run
+  assert.equal! :normal, game.instance_variable_get(:@run_difficulty)
+  [:easy, :normal, :hard, :master].each do |difficulty|
+    game.instance_variable_set(:@run_difficulty, difficulty)
+    game.start_battle
+    assert.equal! Main::DIFFICULTIES[difficulty][:player_hp], game.instance_variable_get(:@player_hp)
+    assert.equal! Main::DIFFICULTIES[difficulty][:enemy_hp], game.instance_variable_get(:@enemy_hp)
+  end
+end
+
+def test_account_progress_codec_round_trip args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@difficulty, :hard)
+  game.instance_variable_set(:@master_unlocked, true)
+  game.start_run
+  game.instance_variable_set(:@message, "quote \" slash \\ line\nnext")
+  raw = game.progress_snapshot_json
+  decoded = game.progress_parse_snapshot(DR.parse_json(raw))
+  assert.equal! game.instance_variable_get(:@run_deck), decoded[:run_deck]
+  assert.equal! game.instance_variable_get(:@map), decoded[:map]
+  assert.equal! :hard, decoded[:difficulty]
+  assert.equal! true, decoded[:master_unlocked]
+  assert.equal! "quote \" slash \\ line\nnext", decoded[:message]
+end

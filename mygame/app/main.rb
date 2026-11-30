@@ -1,11 +1,13 @@
 require 'app/localization.rb'
 require 'app/account.rb'
+require 'app/progress_codec.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
 module Main
   include SnakeNestLocalization
   include SnakeNestAccount
+  include SnakeNestProgressCodec
   CARDS = {
     'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
     'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
@@ -102,6 +104,8 @@ module Main
     when :account_settings then account_settings_screen
     when :menu then menu
     when :play then play_menu
+    when :difficulty then difficulty_screen
+    when :run_victory then run_victory_screen
     when :settings then settings_menu
     when :sound_settings then sound_settings_screen
     when :deck then deck_screen
@@ -170,6 +174,8 @@ module Main
     @language = language_from_save(stored_language)
     account_setup
     @screen = :auth_choice
+    @difficulty = :normal
+    @master_unlocked = false
     @selected = nil
     @drag = nil
     @foils = STARTER.dup
@@ -363,12 +369,30 @@ module Main
     frame('PLAY', 'CHOOSE YOUR PATH')
     label(640, 520, 'A path opens beneath the table.', 22, [0, 210, 210], 1)
     if button(470, 390, 340, 60, 'OFFLINE  /  BEGIN A RUN')
-      start_run
+      switch_screen(:difficulty)
     end
     if button(470, 310, 340, 60, 'ONLINE  /  DUEL')
       online_start
     end
     switch_screen(:menu) if button(470, 220, 340, 45, 'BACK')
+  end
+
+  DIFFICULTIES = {
+    easy: { player_hp: 12, enemy_hp: 7 }, normal: { player_hp: 9, enemy_hp: 9 },
+    hard: { player_hp: 8, enemy_hp: 11 }, master: { player_hp: 7, enemy_hp: 13 }
+  }
+
+  def difficulty_screen
+    frame('DIFFICULTY', 'CHOOSE YOUR CHALLENGE')
+    [:easy, :normal, :hard, :master].each_with_index do |level, index|
+      unlocked = level != :master || @master_unlocked
+      text = level.to_s.upcase
+      text += ' *' if level == (@difficulty || :normal)
+      @difficulty = level if button(195 + index * 225, 410, 210, 55, text, unlocked)
+    end
+    label(640, 340, 'Win on HARD to unlock MASTER.', 13, [0, 180, 180], 1)
+    start_run if button(440, 230, 400, 55, 'BEGIN RUN')
+    switch_screen(:play) if button(520, 140, 240, 45, 'BACK')
   end
 
   def online_start
@@ -1250,6 +1274,7 @@ module Main
   def map_screen
     return unless @map
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/map/bg.png' }
+    label(640, 700, "#{translate('LOCATION')} #{@location_number || 1}#{@run_endless ? ' / ENDLESS' : ' / 4'}", 15, [0, 230, 230], 1)
     MAP_EDGES.each do |from, destinations|
       destinations.each do |to|
         a, b = MAP_NODES[from], MAP_NODES[to]
@@ -1306,6 +1331,11 @@ module Main
   end
 
   def start_run
+    @difficulty ||= :normal
+    @difficulty = :normal if @difficulty == :master && !@master_unlocked
+    @run_difficulty = @difficulty
+    @location_number = 1
+    @run_endless = false
     @run_deck = @equipped.map { |i| { id: @foils[i], foil: true } }
     @encounter = 0
     @boss_battle = false
@@ -1340,8 +1370,9 @@ module Main
     @hand = []
     @draw = @run_deck.shuffle
     @discard = []
-    @player_hp = 9
-    @enemy_hp = 9
+    rules = DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal]
+    @player_hp = rules[:player_hp]
+    @enemy_hp = rules[:enemy_hp]
     @enemy_energy = 2
     @enemy_discard = []
     enemy_pool = @encounter == 1 ? ['snake', 'snake', 'double'] : ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer', 'masochist', 'anteater', 'moon']
@@ -1889,10 +1920,39 @@ module Main
 
   def leave_shop
     if @shop_after_boss
+      if (@location_number || 1) == 4 && !@run_endless
+        @master_unlocked = true if @run_difficulty == :hard
+        @foils.concat(@run_earned_foils || [])
+        @run_earned_foils = []
+        save_collection
+        switch_screen(:run_victory)
+        return
+      end
+      @location_number = (@location_number || 1) + 1
       previous = @map[:bonuses].dup
       new_location(previous)
     end
     switch_screen(:map)
+  end
+
+  def continue_endless
+    @run_endless = true
+    @location_number = 5
+    new_location(@map[:bonuses].dup)
+    switch_screen(:map)
+  end
+
+  def run_victory_screen
+    frame('RUN COMPLETE', 'FOUR LOCATIONS CLEARED')
+    label(640, 550, 'YOU WIN', 28, [0, 255, 255], 1)
+    label(640, 460, 'Found foils have been saved.', 16, [0, 220, 220], 1)
+    label(640, 400, 'MASTER UNLOCKED', 15, [0, 220, 220], 1) if @run_difficulty == :hard
+    continue_endless if button(390, 270, 500, 55, 'CONTINUE ENDLESS')
+    if button(440, 175, 400, 50, 'FINISH RUN')
+      @result_title = 'YOU WIN'
+      @result_text = 'Four locations cleared.'
+      switch_screen(:result)
+    end
   end
 
   def buy_shop_offer(index)
@@ -1973,7 +2033,7 @@ module Main
     @foils.concat(@run_earned_foils)
     @run_earned_foils = []
     save_collection
-    @result_title = 'YOU WIN'
+    @result_title = 'RUN ENDED'
     @result_text = "Reached the river. #{saved} found foil(s) saved."
     switch_screen(:result)
   end
@@ -2025,7 +2085,11 @@ module Main
 
   def result_screen
     frame('THE RUN IS OVER', 'EVERY END IS A BEGINNING')
-    outcome_heading(@result_title == 'YOU WIN')
+    if @result_title == 'RUN ENDED'
+      label(640, 500, 'RUN ENDED', 40, [0, 220, 220], 1)
+    else
+      outcome_heading(@result_title == 'YOU WIN')
+    end
     label(640, 430, @result_text, 18, [0, 170, 170], 1)
     switch_screen(:menu) if button(520, 280, 240, 50, 'MAIN MENU')
   end

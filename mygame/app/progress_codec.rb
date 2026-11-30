@@ -1,0 +1,77 @@
+# Serialize DragonRuby's primitive game state without evaluating saved code.
+# Symbols and hash keys are tagged explicitly so combat state round-trips.
+module SnakeNestProgressCodec
+  PROGRESS_FIELDS = [
+    :foils, :equipped, :suspended_foils, :music_volume, :sfx_volume,
+    :difficulty, :master_unlocked, :run_difficulty, :location_number, :run_endless,
+    :run_deck, :run_earned_foils, :encounter, :boss_battle, :fangs, :map,
+    :player, :enemy, :hand, :draw, :discard, :player_hp, :enemy_hp,
+    :enemy_energy, :enemy_discard, :enemy_draw, :enemy_hand, :turn, :energy,
+    :selected, :message, :animation_queue, :animation, :battle_outcome, :wounds,
+    :dying, :record_wounds, :hp_pulse, :shop_offers, :shop_after_boss,
+    :bonus_type, :bonus_return, :bonus_selected, :bonus_page, :bonus_message,
+    :bonus_choices, :result_title, :result_text, :screen
+  ]
+
+  def progress_encode_value(value, depth = 0)
+    raise 'Progress nesting too deep' if depth > 32
+    if value.nil?
+      '["n"]'
+    elsif value == true || value == false
+      '["b",' + (value ? 'true' : 'false') + ']'
+    elsif value.is_a?(Numeric)
+      '["d",' + value.to_s + ']'
+    elsif value.is_a?(String)
+      '["s",' + account_json_string(value) + ']'
+    elsif value.is_a?(Symbol)
+      '["y",' + account_json_string(value.to_s) + ']'
+    elsif value.is_a?(Array)
+      '["a",[' + value.map { |item| progress_encode_value(item, depth + 1) }.join(',') + ']]'
+    elsif value.is_a?(Hash)
+      pairs = value.map { |key, item| '[' + progress_encode_value(key, depth + 1) + ',' + progress_encode_value(item, depth + 1) + ']' }
+      '["h",[' + pairs.join(',') + ']]'
+    else
+      raise 'Unsupported progress value'
+    end
+  end
+
+  def progress_decode_value(value, depth = 0)
+    raise 'Invalid progress' if depth > 32 || !value.is_a?(Array)
+    type, data = value
+    case type
+    when 'n' then nil
+    when 'b' then (raise 'Invalid boolean' unless data == true || data == false; data)
+    when 'd' then (raise 'Invalid number' unless data.is_a?(Numeric); data)
+    when 's' then (raise 'Invalid string' unless data.is_a?(String); data)
+    when 'y' then (raise 'Invalid symbol' unless data.is_a?(String) && data.length <= 128; data.to_sym)
+    when 'a'
+      raise 'Invalid array' unless data.is_a?(Array) && data.length <= 10000
+      data.map { |item| progress_decode_value(item, depth + 1) }
+    when 'h'
+      raise 'Invalid hash' unless data.is_a?(Array) && data.length <= 10000
+      result = {}
+      data.each do |pair|
+        raise 'Invalid pair' unless pair.is_a?(Array) && pair.length == 2
+        key = progress_decode_value(pair[0], depth + 1)
+        raise 'Invalid key' unless key.is_a?(String) || key.is_a?(Symbol) || key.is_a?(Numeric)
+        result[key] = progress_decode_value(pair[1], depth + 1)
+      end
+      result
+    else raise 'Unknown progress type'
+    end
+  end
+
+  def progress_snapshot_json
+    data = {}
+    PROGRESS_FIELDS.each { |field| data[field] = instance_variable_get("@#{field}") }
+    '{"format":1,"snapshot":' + progress_encode_value(data) + '}'
+  end
+
+  def progress_parse_snapshot(data)
+    raise 'Unsupported progress format' unless data.is_a?(Hash) && data['format'] == 1
+    decoded = progress_decode_value(data['snapshot'])
+    raise 'Invalid snapshot' unless decoded.is_a?(Hash)
+    raise 'Invalid fields' unless decoded.keys.all? { |key| PROGRESS_FIELDS.include?(key) }
+    decoded
+  end
+end

@@ -21,7 +21,11 @@ module SnakeNestAccount
       code = char.ord
       if char == '"' || char == '\\'
         result += '\\' + char
-      elsif code >= 32
+      elsif code < 32
+        hex = code.to_s(16)
+        hex = '0' + hex if hex.length == 1
+        result += '\\u00' + hex
+      else
         result += char
       end
     end
