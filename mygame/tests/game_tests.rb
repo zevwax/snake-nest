@@ -1268,3 +1268,96 @@ def test_profile_menu_offers_requested_actions args, assert
   assert.true! labels.include?('MY PROFILE')
   assert.true! labels.include?('SWITCH PROFILE')
 end
+
+def test_text_editor_clipboard_and_selection args, assert
+  game = new_game
+  game.account_setup
+  def game.editor_clipboard_write(text); @test_clipboard = text; true; end
+  def game.editor_clipboard_read; @test_clipboard; end
+  game.instance_variable_get(:@account_fields)[:username] = 'snake_nest'
+  value = game.editor_begin(:username)
+  value = game.editor_command(value, :select_all, 32)
+  value = game.editor_command(value, :copy, 32)
+  assert.equal! 'snake_nest', game.instance_variable_get(:@test_clipboard)
+  assert.equal! 'snake_nest', value
+  value = game.editor_command(value, :cut, 32)
+  assert.equal! '', value
+  value = game.editor_command(value, :paste, 32)
+  assert.equal! 'snake_nest', value
+  value = game.editor_command(value, :left, 32, true)
+  value = game.editor_command(value, :left, 32, true)
+  value = game.editor_command(value, :cut, 32)
+  assert.equal! 'st', game.instance_variable_get(:@test_clipboard)
+  assert.equal! 'snake_ne', value
+  value = game.editor_command(value, :home, 32)
+  value = game.editor_command(value, :paste, 32)
+  assert.equal! 'stsnake_ne', value
+  value = game.editor_command(value, :delete, 32)
+  assert.equal! 'stnake_ne', value
+end
+
+def test_text_editor_clipboard_limits_and_failure args, assert
+  game = new_game
+  game.account_setup
+  game.instance_variable_get(:@account_fields)[:email] = 'abcdef'
+  value = game.editor_begin(:email)
+  game.editor_command(value, :select_all, 254)
+  def game.editor_clipboard_write(text); false; end
+  assert.equal! 'abcdef', game.editor_command(value, :cut, 254)
+  assert.equal! [0, 6], game.editor_range
+  def game.editor_clipboard_read; "hi\nthere"; end
+  assert.equal! 'hit', game.editor_command(value, :paste, 3)
+  assert.equal! [3, 3], game.editor_range
+end
+
+def test_text_editor_key_shortcuts args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.instance_variable_set(:@account_focus, :email)
+  game.instance_variable_get(:@account_fields)[:email] = 'test@example.invalid'
+  def game.editor_clipboard_write(text); @test_clipboard = text; true; end
+  def game.editor_clipboard_read; @test_clipboard; end
+  args.inputs.keyboard.key_down.control = true
+  args.inputs.keyboard.key_down.a = true
+  game.account_text_input
+  args.inputs.keyboard.key_down.clear
+  args.inputs.keyboard.key_held.control = true
+  args.inputs.keyboard.key_down.x = true
+  game.account_text_input
+  assert.equal! '', game.instance_variable_get(:@account_fields)[:email]
+  args.inputs.keyboard.key_down.clear
+  args.inputs.keyboard.key_down.v = true
+  game.account_text_input
+  assert.equal! 'test@example.invalid', game.instance_variable_get(:@account_fields)[:email]
+  args.inputs.keyboard.clear
+end
+
+def test_text_editor_unicode_and_selection_navigation args, assert
+  game = new_game
+  game.account_setup
+  game.instance_variable_get(:@account_fields)[:password] = 'тест'
+  value = game.editor_begin(:password)
+  value = game.editor_command(value, :left, 128, true)
+  value = game.editor_command(value, :left, 128, true)
+  value = game.editor_replace(value, '💠', 128)
+  assert.equal! 'те💠', value
+  assert.equal! [3, 3], game.editor_range
+  value = game.editor_command(value, :backspace, 128)
+  assert.equal! 'те', value
+end
+
+def test_text_editor_scrolls_and_highlights_selection args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_get(:@account_fields)[:email] = 'a' * 80
+  game.instance_variable_set(:@account_focus, :email)
+  game.editor_begin(:email)
+  game.editor_command('a' * 80, :select_all, 254)
+  args.outputs[:nest_scene].primitives.clear
+  game.editor_draw(:email, 100, 100, 300, 56, 36)
+  assert.true! game.instance_variable_get(:@editor_view_start) > 0
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }
+  assert.true! labels[-1][:text].length < 80
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:g] == 95 && p[:b] == 95 }
+end

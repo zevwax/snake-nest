@@ -1,0 +1,212 @@
+# Single-line account fields share one selection and the operating-system clipboard.
+module SnakeNestTextEditor
+  # DragonRuby's mruby indexes strings by byte; do not split UTF-8 glyphs.
+  def editor_chars(text)
+    bytes = text.to_s.bytes
+    result = []
+    i = 0
+    while i < bytes.length
+      lead = bytes[i]
+      count = if lead < 128 then 1
+              elsif lead >= 194 && lead <= 223 then 2
+              elsif lead >= 224 && lead <= 239 then 3
+              elsif lead >= 240 && lead <= 244 then 4
+              else 0
+              end
+      valid = count > 0 && i + count <= bytes.length
+      if valid && count > 1
+        (1...count).each { |n| valid = false unless bytes[i + n] >= 128 && bytes[i + n] <= 191 }
+      end
+      if valid
+        result << text[i, count]
+        i += count
+      else
+        i += 1
+      end
+    end
+    result
+  end
+
+  def editor_begin(field)
+    value = @account_fields[field] || ''
+    length = editor_chars(value).length
+    if @editor_field != field
+      @editor_field = field
+      @editor_caret = length
+      @editor_anchor = @editor_caret
+      @editor_view_start = 0
+      @editor_drag = false
+    end
+    @editor_caret = [[@editor_caret || length, 0].max, length].min
+    @editor_anchor = [[@editor_anchor || @editor_caret, 0].max, length].min
+    value
+  end
+
+  def editor_range
+    [@editor_anchor, @editor_caret].minmax
+  end
+
+  def editor_clipboard_read
+    $gtk.ffi_misc.getclipboard
+  end
+
+  def editor_clipboard_write(text)
+    $gtk.ffi_misc.setclipboard(text) == true
+  rescue
+    false
+  end
+
+  def editor_replace(value, text, limit)
+    first, last = editor_range
+    chars = editor_chars(value)
+    room = [limit - (chars.length - (last - first)), 0].max
+    clean = []
+    editor_chars(text.to_s).each do |char|
+      next if char.ord < 32 || char.ord == 127
+      break if clean.length >= room
+      clean << char
+    end
+    value = chars[0...first].join + clean.join + chars[last..-1].to_a.join
+    @editor_caret = first + clean.length
+    @editor_anchor = @editor_caret
+    value
+  end
+
+  def editor_command(value, command, limit, shift = false)
+    first, last = editor_range
+    chars = editor_chars(value)
+    case command
+    when :select_all
+      @editor_anchor = 0
+      @editor_caret = chars.length
+    when :copy, :cut
+      if first != last && editor_clipboard_write(chars[first...last].join) && command == :cut
+        value = editor_replace(value, '', limit)
+      end
+    when :paste
+      begin
+        text = editor_clipboard_read
+        value = editor_replace(value, text, limit) if text.is_a?(String)
+      rescue
+        # If clipboard access fails, leave the field and selection intact.
+      end
+    when :backspace
+      @editor_anchor = first - 1 if first == last && first > 0
+      value = editor_replace(value, '', limit) if @editor_anchor != @editor_caret
+    when :delete
+      @editor_anchor = last + 1 if first == last && last < chars.length
+      value = editor_replace(value, '', limit) if @editor_anchor != @editor_caret
+    when :left, :right, :home, :end
+      pos = if command == :home
+              0
+            elsif command == :end
+              chars.length
+            elsif !shift && first != last
+              command == :left ? first : last
+            else
+              @editor_caret + (command == :left ? -1 : 1)
+            end
+      @editor_caret = [[pos, 0].max, chars.length].min
+      @editor_anchor = @editor_caret unless shift
+    end
+    value
+  end
+
+  def editor_update
+    return if @account_request || !@account_focus
+    value = editor_begin(@account_focus)
+    limit = @account_focus == :email ? 254 : (@account_focus == :username ? 32 : 128)
+    keys = @args.inputs.keyboard
+    down = keys.key_down
+    shortcut = down.control || keys.key_held.control || down.meta || keys.key_held.meta
+    shift = down.shift || keys.key_held.shift
+    if shortcut
+      command = if down.a then :select_all
+                elsif down.c then :copy
+                elsif down.x then :cut
+                elsif down.v then :paste
+                end
+      value = editor_command(value, command, limit) if command
+    else
+      command = if down.backspace then :backspace
+                elsif down.delete then :delete
+                elsif down.left then :left
+                elsif down.right then :right
+                elsif down.home then :home
+                elsif down.end then :end
+                end
+      value = editor_command(value, command, limit, shift) if command
+      @args.inputs.text.each { |text| value = editor_replace(value, text, limit) }
+    end
+    @account_fields[@account_focus] = value
+  end
+
+  def editor_width(text, size)
+    return 0 if text.empty?
+    DR.calcstringbox(text, size_px: size, font: SnakeNestLocalization::FONT)[0]
+  end
+
+  # Horizontal scrolling keeps the caret visible without dropping text.
+  def editor_draw(field, x, y, width, height, size)
+    value = @account_fields[field] || ''
+    chars = editor_chars(value)
+    focused = @account_focus == field
+    editor_begin(field) if focused
+    start = focused ? [[@editor_view_start || 0, 0].max, chars.length].min : 0
+    caret = focused ? @editor_caret : 0
+    start = caret if focused && start > caret
+    start += 1 while focused && start < caret && editor_width(chars[start...caret].join, size) > width - 22
+    finish = start
+    finish += 1 while finish < chars.length && editor_width(chars[start..finish].join, size) <= width - 22
+    @editor_view_start = start if focused
+
+    if !@account_request && hit?(x, y, width, height)
+      @account_focus = field
+      editor_begin(field)
+      # Recompute from the displayed segment, then pick the closest glyph boundary.
+      mouse_x = @args.inputs.mouse.x - (x + 10)
+      cursor = start
+      (start...finish).each do |i|
+        midpoint = (editor_width(chars[start...i].join, size) + editor_width(chars[start..i].join, size)) / 2.0
+        break if mouse_x < midpoint
+        cursor = i + 1
+      end
+      @editor_caret = cursor
+      @editor_anchor = cursor
+      @editor_drag = true
+      focused = true
+    elsif focused && @editor_drag && @args.inputs.mouse.key_held.left
+      mouse_x = @args.inputs.mouse.x - (x + 10)
+      cursor = start
+      (start...finish).each do |i|
+        midpoint = (editor_width(chars[start...i].join, size) + editor_width(chars[start..i].join, size)) / 2.0
+        break if mouse_x < midpoint
+        cursor = i + 1
+      end
+      cursor = [@editor_caret + 1, chars.length].min if mouse_x >= width - 20
+      cursor = [@editor_caret - 1, 0].max if mouse_x < 0
+      @editor_caret = cursor
+    elsif focused && !@args.inputs.mouse.key_held.left
+      @editor_drag = false
+    end
+
+    rect(x, y, width, height, [0, 25, 25])
+    border(x, y, width, height, focused ? [0, 255, 255] : [0, 110, 110])
+    if focused
+      first, last = editor_range
+      left = [[first, start].max, finish].min
+      right = [[last, start].max, finish].min
+      if right > left
+        sel_x = x + 10 + editor_width(chars[start...left].join, size)
+        sel_w = editor_width(chars[left...right].join, size)
+        rect(sel_x, y + 5, sel_w, height - 10, [0, 95, 95])
+      end
+    end
+    scene_primitives << { x: x + 10, y: y + (height + size) / 2, text: chars[start...finish].join,
+      font: SnakeNestLocalization::FONT, size_px: size, r: 0, g: 220, b: 220, primitive_marker: :label }
+    if focused && Kernel.tick_count % 60 < 30
+      caret_x = x + 10 + editor_width(chars[start...@editor_caret].join, size)
+      rect(caret_x, y + 6, 2, height - 12, [0, 255, 255])
+    end
+  end
+end

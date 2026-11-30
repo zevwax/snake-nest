@@ -4,6 +4,8 @@ module SnakeNestAccount
 
   def account_setup
     @account_fields = { email: '', password: '', username: '' }
+    @editor_field = nil
+    @editor_drag = false
     @account_focus = :email
     @account_message = ''
     @account_token = nil
@@ -191,6 +193,7 @@ module SnakeNestAccount
   def account_open(screen)
     @account_message = ''
     @account_focus = screen == :account_login ? :username : :email
+    @editor_field = nil
     DR.start_text_input if screen == :account_login || screen == :account_register || screen == :account_settings
     DR.stop_text_input if screen == :auth_choice
     switch_screen(screen)
@@ -198,44 +201,18 @@ module SnakeNestAccount
   end
 
   def account_text_input
-    return if @account_request || !@account_focus
-    value = @account_fields[@account_focus] || ''
-    if @args.inputs.keyboard.key_down.backspace && !value.empty?
-      value = value[0...-1]
-    end
-    @args.inputs.text.each do |input|
-      input.chars.each do |char|
-        # Account identifiers and generated passwords are ASCII.
-        limit = @account_focus == :email ? 254 : (@account_focus == :username ? 32 : 128)
-        value += char if char.ord >= 33 && char.ord <= 126 && value.length < limit
-      end
-    end
-    @account_fields[@account_focus] = value
+    editor_update
   end
 
   def account_field(x, y, name, field, width = 820)
-    rect(x, y - 8, width, 73, [0, 25, 25])
-    border(x, y - 8, width, 73, @account_focus == field ? [0, 255, 255] : [0, 110, 110])
     label(x, y + 99, name, 12)
-    # Display the complete value over up to three lines.
-    shown = @account_fields[field] || ''
-    3.times do |line|
-      part = shown[line * 43, 43]
-      label(x + 10, y + 58 - line * 22, part, 11) if part && !part.empty?
-    end
-    @account_focus = field if hit?(x, y - 8, width, 73)
+    editor_draw(field, x, y - 8, width, 73, 33)
   end
 
   # Authentication forms intentionally contain only the requested fields and actions.
   def auth_inline_field(y, name, field)
     label(380, y + 50, name, 13, [0, 190, 190], 2)
-    rect(410, y, 500, 56, [0, 25, 25])
-    border(410, y, 500, 56, @account_focus == field ? [0, 255, 255] : [0, 110, 110])
-    value = @account_fields[field] || ''
-    # Keep the active end visible while editing long credentials.
-    shown = value.length > 38 ? value[-38, 38] : value
-    label(420, y + 48, shown, 12)
-    @account_focus = field if hit?(410, y, 500, 56)
+    editor_draw(field, 410, y, 500, 56, 36)
   end
 
   def auth_link(x, y, text)

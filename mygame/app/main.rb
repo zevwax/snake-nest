@@ -1,4 +1,5 @@
 require 'app/localization.rb'
+require 'app/text_editor.rb'
 require 'app/account.rb'
 require 'app/progress_codec.rb'
 require 'app/progress_cloud.rb'
@@ -8,6 +9,7 @@ require 'app/sessions.rb'
 # The game uses DragonRuby's full 1280x720 logical canvas.
 module Main
   include SnakeNestLocalization
+  include SnakeNestTextEditor
   include SnakeNestAccount
   include SnakeNestProgressCodec
   include SnakeNestProgressCloud
