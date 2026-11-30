@@ -9,6 +9,10 @@ module SnakeNestProgressCloud
     @progress_pending_json = nil
     @progress_error = nil
     @progress_conflict = false
+    @progress_dirty = false
+    @progress_next_save = 0
+    @progress_loaded_state = nil
+    @progress_needs_apply = false
   end
 
   def progress_cloud_request(op, snapshot = nil)
@@ -45,6 +49,7 @@ module SnakeNestProgressCloud
         end
       else
         @progress_error = 'Progress could not be saved or loaded.'
+        @progress_conflict = true if op == :save
       end
     elsif Kernel.tick_count - @progress_started > 1200
       @progress_request = nil
@@ -61,11 +66,13 @@ module SnakeNestProgressCloud
       @progress_loaded = true
       @progress_conflict = false
       @progress_loaded_state = data['state']
+      @progress_needs_apply = true
     elsif op == :save
       if data['ok'] == true
         @progress_revision = data['revision'].to_i
         @progress_saved_json = @progress_pending_json
         @progress_pending_json = nil
+        @progress_cache_last = nil
       elsif data['ok'] == false
         @progress_conflict = true
         @progress_error = 'Progress changed on another device. Reload before saving.'
@@ -74,6 +81,198 @@ module SnakeNestProgressCloud
       end
     else
       raise 'Unknown progress operation'
+    end
+  end
+end
+
+module SnakeNestProgressCloud
+  PROGRESS_SCREENS = [:menu, :play, :difficulty, :run_victory, :deck, :battle,
+    :map, :shop, :bonus, :encounter_result, :result, :online, :online_battle, :online_result]
+
+  def progress_cache_path
+    id = @account_id.to_s
+    return nil unless id.length == 36 && id.chars.all? { |c| ('0'..'9').include?(c) || ('a'..'f').include?(c) || c == '-' }
+    "snake_nest_progress_#{id}.json"
+  end
+
+  def progress_cache_write(snapshot, dirty)
+    path = progress_cache_path
+    return unless path
+    DR.write_file(path, '{"revision":' + @progress_revision.to_s + ',"dirty":' + (dirty ? 'true' : 'false') + ',"state":' + snapshot + '}')
+  end
+
+  def progress_cache_read
+    path = progress_cache_path
+    return nil unless path
+    raw = DR.read_file(path)
+    return nil unless raw && !raw.empty?
+    data = DR.parse_json(raw)
+    raise 'Invalid local progress' unless data.is_a?(Hash) && data['revision'].is_a?(Numeric) && data['state'].is_a?(Hash)
+    data
+  end
+
+  def progress_defaults
+    SnakeNestProgressCodec::PROGRESS_FIELDS.each { |field| instance_variable_set("@#{field}", nil) }
+    @foils = Main::STARTER.dup
+    @equipped = [0, 1, 2, 3]
+    @suspended_foils = []
+    @difficulty = :normal
+    @master_unlocked = false
+    @music_volume = 25
+    @sfx_volume = 100
+    @screen = :menu
+    @drag = nil
+    @transition = nil
+  end
+
+  def progress_validate_snapshot(data)
+    snapshot = progress_parse_snapshot(data)
+    foils = snapshot[:foils]
+    indices = snapshot[:equipped]
+    raise 'Invalid collection' unless foils.is_a?(Array) && !foils.empty? && foils.length <= 10000 && foils.all? { |id| Main::CARDS[id] }
+    raise 'Invalid deck' unless indices.is_a?(Array) && !indices.empty? && indices.length <= 8 && indices.uniq.length == indices.length && indices.all? { |i| i.is_a?(Integer) && i >= 0 && i < foils.length }
+    raise 'Invalid audio' unless [:music_volume, :sfx_volume].all? { |key| snapshot[key].is_a?(Integer) && snapshot[key].between?(0, 100) }
+    raise 'Invalid difficulty' unless [:easy, :normal, :hard, :master].include?(snapshot[:difficulty]) && [true, false].include?(snapshot[:master_unlocked])
+    raise 'Invalid screen' unless PROGRESS_SCREENS.include?(snapshot[:screen])
+    snapshot
+  end
+
+  def progress_apply_loaded
+    @progress_needs_apply = false
+    cache = progress_cache_read
+    remote = @progress_loaded_state
+    same_copy = cache && remote && progress_parse_snapshot(cache['state']) == progress_parse_snapshot(remote)
+    if cache && cache['dirty'] == true && cache['revision'].to_i != @progress_revision && !same_copy
+      @progress_loaded = false
+      @progress_conflict = true
+      @progress_error = 'Progress changed on another device. Local changes are not overwritten.'
+      return false
+    end
+    use_cache = cache && cache['dirty'] == true && cache['revision'].to_i == @progress_revision && !same_copy
+    source = use_cache ? cache['state'] : remote
+    decoded = source ? progress_validate_snapshot(source) : nil
+    progress_defaults
+    decoded.each { |field, value| instance_variable_set("@#{field}", value) } if decoded
+    if [:online, :online_battle].include?(@screen)
+      @net_next_poll = Kernel.tick_count
+      @net_history_retry = Kernel.tick_count
+      @net_request = nil
+    end
+    @progress_saved_json = use_cache ? nil : progress_snapshot_json
+    @progress_dirty = !!use_cache
+    @progress_next_save = Kernel.tick_count
+    @progress_loaded = true
+    @progress_error = nil
+    @progress_cache_last = nil
+    progress_cache_write(progress_snapshot_json, @progress_dirty)
+    DR.stop_text_input
+    true
+  rescue
+    @progress_loaded = false
+    @progress_error = 'Invalid saved progress. No data was overwritten.'
+    false
+  end
+
+  def progress_autosave
+    return unless @progress_loaded && @account_id && @account_token
+    progress_cloud_poll if @progress_request
+    if @progress_needs_apply
+      progress_apply_loaded
+      return
+    end
+    return if @progress_conflict || @progress_error
+    snapshot = progress_snapshot_json
+    if snapshot != @progress_cache_last && (Kernel.tick_count >= (@progress_cache_next || 0) || @progress_dirty || @progress_pending_action)
+      progress_cache_write(snapshot, snapshot != @progress_saved_json)
+      @progress_cache_last = snapshot
+      @progress_cache_next = Kernel.tick_count + 30
+    end
+    return if @progress_request || snapshot == @progress_saved_json
+    return if !@progress_dirty && Kernel.tick_count < @progress_next_save
+    progress_cache_write(snapshot, true)
+    @progress_cache_last = snapshot
+    if progress_cloud_request(:save, snapshot)
+      @progress_dirty = false
+      @progress_next_save = Kernel.tick_count + 120
+    end
+  rescue
+    @progress_error = 'Progress could not be encoded. No data was overwritten.'
+  end
+end
+
+module SnakeNestProgressCloud
+  def progress_loading_screen
+    frame('ACCOUNT', 'LOADING PROGRESS')
+    if @progress_conflict
+      paragraph(160, 545, 'Progress differs on this device and the server. Choose which copy to keep.', 14, 960)
+      if button(180, 310, 430, 55, 'USE SERVER')
+        begin
+          progress_validate_snapshot(@progress_loaded_state) if @progress_loaded_state
+          path = progress_cache_path
+          DR.write_file(path, '') if path
+          @progress_conflict = false
+          @progress_loaded = true
+          @progress_needs_apply = true
+        rescue
+          @progress_error = 'Invalid server progress. Local data was kept.'
+        end
+      end
+      if button(670, 310, 430, 55, 'USE DEVICE')
+        cache = progress_cache_read
+        if cache && cache['state']
+          decoded = progress_validate_snapshot(cache['state'])
+          raw = '{"format":1,"snapshot":' + progress_encode_value(decoded) + '}'
+          progress_cache_write(raw, true)
+          @progress_conflict = false
+          @progress_loaded = true
+          @progress_needs_apply = true
+        end
+      end
+    elsif @progress_error
+      paragraph(180, 520, @progress_error, 14, 920)
+      progress_cloud_request(:load) if button(430, 310, 420, 55, 'RETRY', !@progress_request)
+    else
+      label(640, 470, 'Loading account progress...', 18, [0, 220, 220], 1)
+    end
+    if !@progress_request && button(490, 100, 300, 50, 'BACK TO ACCOUNTS')
+      account_setup
+      progress_cloud_reset
+      @progress_pending_action = nil
+      @transition = nil
+      @screen = :accounts
+      DR.stop_text_input
+    end
+  end
+
+  def progress_begin_recovery
+    @progress_loaded = false
+    @progress_conflict = false
+    @progress_error = nil
+    @transition = nil
+    @screen = :account_loading
+    progress_cloud_request(:load)
+  end
+end
+
+module SnakeNestProgressCloud
+  def progress_finish_pending_action
+    return unless @progress_pending_action && @progress_loaded && !@progress_request && !@progress_error && !@progress_conflict
+    return unless progress_snapshot_json == @progress_saved_json
+    action = @progress_pending_action
+    @progress_pending_action = nil
+    if action == :quit
+      DR.request_quit
+    elsif action == :sign_out || action == :switch_account
+      if action == :sign_out
+        session_forget(@account_id)
+        # Local logout revokes this session without invalidating other devices.
+        DR.http_post_body("#{SnakeNestAccount::AUTH_ROOT}/auth/v1/logout?scope=local", '{}', account_headers(@account_token) + ['Content-Length: 2']) if @account_token
+      end
+      account_setup
+      progress_cloud_reset
+      @transition = nil
+      @screen = action == :switch_account ? :accounts : :auth_choice
+      DR.stop_text_input
     end
   end
 end

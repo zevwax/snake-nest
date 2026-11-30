@@ -4,3 +4,6 @@
 /mygame/snake_nest_save.txt
 /mygame/snake_nest_audio.txt
 /mygame/snake_nest_language.txt
+
+/mygame/snake_nest_progress_*.json
+/mygame/snake_nest_sessions.json

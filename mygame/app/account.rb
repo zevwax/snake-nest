@@ -46,7 +46,7 @@ module SnakeNestAccount
       url = "#{AUTH_ROOT}/auth/v1/token?grant_type=password"
       body = '{"email":' + account_json_string(@account_fields[:email].strip) + ',"password":' + account_json_string(@account_fields[:password]) + '}'
       token = nil
-    elsif action == :refresh
+    elsif action == :refresh || action == :resume
       return unless @account_refresh_token
       url = "#{AUTH_ROOT}/auth/v1/token?grant_type=refresh_token"
       body = '{"refresh_token":' + account_json_string(@account_refresh_token) + '}'
@@ -81,8 +81,14 @@ module SnakeNestAccount
         end
       else
         if action == :refresh
+          # Preserve the latest in-memory state before dropping expired credentials.
+          progress_cache_write(progress_snapshot_json, true) if @progress_loaded && @account_id
           account_setup
-          account_open(:auth_choice)
+          progress_cloud_reset
+          @progress_pending_action = nil
+          @transition = nil
+          @screen = :auth_choice
+          DR.stop_text_input
         end
         @account_message = 'Account request failed. Please retry.'
       end
@@ -98,7 +104,7 @@ module SnakeNestAccount
     case action
     when :register
       @account_message = 'If registration is available, check your email.'
-    when :login, :refresh
+    when :login, :refresh, :resume
       token = data['access_token']
       refresh = data['refresh_token']
       if token && !token.empty? && refresh && !refresh.empty?
@@ -106,7 +112,8 @@ module SnakeNestAccount
         @account_refresh_token = refresh
         duration = (data['expires_in'] || 3600).to_i
         @account_refresh_at = Kernel.tick_count + [duration - 120, 60].max * 60
-        if action == :login
+        session_remember if action == :refresh || action == :resume
+        if action == :login || action == :resume
           account_send(:get)
         else
           @account_message = ''
@@ -121,9 +128,13 @@ module SnakeNestAccount
         @account_fields[:email] = data['email']
         @account_fields[:username] = data['username']
         @account_message = ''
+        session_remember
         if action == :get
           DR.stop_text_input
-          switch_screen(:menu)
+          progress_cloud_reset
+          @transition = nil
+          @screen = :account_loading
+          progress_cloud_request(:load)
         end
       else
         @account_token = nil
@@ -180,9 +191,10 @@ module SnakeNestAccount
 
   def auth_choice_screen
     frame('ACCOUNT', 'SIGN IN OR CREATE ACCOUNT')
-    account_open(:account_login) if button(420, 420, 440, 58, 'SIGN IN')
-    account_open(:account_register) if button(420, 330, 440, 58, 'CREATE ACCOUNT')
-    switch_screen(:quit) if button(500, 200, 280, 50, 'EXIT')
+    account_open(:accounts) if button(420, 470, 440, 58, 'CHOOSE ACCOUNT', !sessions_read.empty?)
+    account_open(:account_login) if button(420, 385, 440, 58, 'SIGN IN')
+    account_open(:account_register) if button(420, 300, 440, 58, 'CREATE ACCOUNT')
+    switch_screen(:quit) if button(500, 190, 280, 50, 'EXIT')
     set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 590, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
   end
 
@@ -216,13 +228,17 @@ module SnakeNestAccount
     account_field(115, 260, 'PASSWORD', :password, 800)
     account_send(:password, @account_fields[:password]) if button(935, 252, 220, 44, 'SAVE', !@account_request)
     paragraph(120, 220, @account_message, 9, 1000)
-    if button(340, 95, 250, 45, 'BACK', !@account_request)
+    if button(160, 95, 230, 45, 'BACK', !@account_request)
       DR.stop_text_input
       switch_screen(:settings)
     end
-    if button(690, 95, 250, 45, 'SIGN OUT', !@account_request)
-      account_setup
-      account_open(:auth_choice)
+    if button(440, 95, 400, 45, 'SWITCH ACCOUNT', !@account_request)
+      @progress_pending_action = :switch_account
+      @progress_dirty = true
+    end
+    if button(890, 95, 230, 45, 'SIGN OUT', !@account_request)
+      @progress_pending_action = :sign_out
+      @progress_dirty = true
     end
   end
 end

@@ -982,6 +982,9 @@ def test_account_profile_response args, assert
   game.tick args
   game.instance_variable_set(:@in_tick, false)
   game.account_response(:get, { 'id' => 'id', 'email' => 'a@example.invalid', 'username' => 'snake_x' })
+  assert.equal! :account_loading, game.instance_variable_get(:@screen)
+  game.progress_cloud_response(:load, { 'revision' => 0, 'state' => nil })
+  assert.equal! true, game.progress_apply_loaded
   assert.equal! :menu, game.instance_variable_get(:@screen)
   assert.equal! 'snake_x', game.instance_variable_get(:@account_fields)[:username]
   game.instance_variable_set(:@screen, :account_settings)
@@ -1079,4 +1082,61 @@ def test_progress_cloud_revision_and_conflicts args, assert
   game.progress_cloud_response(:save, { 'ok' => false, 'revision' => 4 })
   assert.equal! true, game.instance_variable_get(:@progress_conflict)
   assert.equal! 3, game.instance_variable_get(:@progress_revision)
+end
+
+def test_progress_switch_resets_private_state args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, ['alpha', 'alpha'])
+  game.instance_variable_set(:@music_volume, 75)
+  game.instance_variable_set(:@master_unlocked, true)
+  game.progress_cloud_reset
+  game.progress_cloud_response(:load, { 'revision' => 0, 'state' => nil })
+  assert.equal! true, game.progress_apply_loaded
+  assert.equal! Main::STARTER, game.instance_variable_get(:@foils)
+  assert.equal! 25, game.instance_variable_get(:@music_volume)
+  assert.equal! false, game.instance_variable_get(:@master_unlocked)
+end
+
+def test_progress_conflict_keeps_both_copies args, assert
+  game = new_game
+  game.tick args
+  local = DR.parse_json(game.progress_snapshot_json)
+  game.instance_variable_set(:@fake_local, { 'revision' => 1, 'dirty' => true, 'state' => local })
+  def game.progress_cache_read; @fake_local; end
+  game.progress_cloud_reset
+  game.instance_variable_set(:@music_volume, 70)
+  remote = DR.parse_json(game.progress_snapshot_json)
+  game.progress_cloud_response(:load, { 'revision' => 2, 'state' => remote })
+  assert.equal! false, game.progress_apply_loaded
+  assert.equal! true, game.instance_variable_get(:@progress_conflict)
+  assert.equal! 1, game.instance_variable_get(:@fake_local)['revision']
+end
+
+def test_progress_lost_save_response_recognizes_matching_server args, assert
+  game = new_game
+  game.tick args
+  local = DR.parse_json(game.progress_snapshot_json)
+  game.instance_variable_set(:@fake_local, { 'revision' => 1, 'dirty' => true, 'state' => local })
+  def game.progress_cache_read; @fake_local; end
+  game.progress_cloud_reset
+  game.progress_cloud_response(:load, { 'revision' => 2, 'state' => local })
+  assert.equal! true, game.progress_apply_loaded
+  assert.equal! false, game.instance_variable_get(:@progress_conflict)
+  assert.equal! false, game.instance_variable_get(:@progress_dirty)
+end
+
+def test_fast_progress_load_cancels_login_transition args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, true)
+  game.instance_variable_set(:@transition, { to: :account_login, elapsed: 5 })
+  # Avoid network side effects while checking the asynchronous transition.
+  def game.progress_cloud_request(op, snapshot = nil); true; end
+  game.account_response(:get, { 'id' => 'id', 'email' => 'a@example.invalid', 'username' => 'snake_x' })
+  assert.equal! :account_loading, game.instance_variable_get(:@screen)
+  assert.equal! nil, game.instance_variable_get(:@transition)
+  game.progress_cloud_response(:load, { 'revision' => 0, 'state' => nil })
+  assert.equal! true, game.progress_apply_loaded
+  assert.equal! :menu, game.instance_variable_get(:@screen)
 end

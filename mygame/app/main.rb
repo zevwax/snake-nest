@@ -1,6 +1,8 @@
 require 'app/localization.rb'
 require 'app/account.rb'
 require 'app/progress_codec.rb'
+require 'app/progress_cloud.rb'
+require 'app/sessions.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
@@ -8,6 +10,8 @@ module Main
   include SnakeNestLocalization
   include SnakeNestAccount
   include SnakeNestProgressCodec
+  include SnakeNestProgressCloud
+  include SnakeNestSessions
   CARDS = {
     'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
     'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
@@ -64,8 +68,22 @@ module Main
     @card_index = 0
     @tooltip = nil
     account_update if @account_request
+    progress_cloud_poll if @progress_request
+    progress_apply_loaded if @progress_needs_apply
     if @account_token && @account_refresh_at && !@account_request && Kernel.tick_count >= @account_refresh_at
       account_send(:refresh)
+    end
+    if @progress_loaded && @progress_error
+      progress_begin_recovery unless @progress_request
+    end
+    if @progress_pending_action && @progress_loaded && !@progress_error
+      @click = nil
+      render_scene(false)
+      progress_autosave
+      progress_finish_pending_action
+      present_scene
+      @in_tick = false
+      return
     end
     if @transition
       advance_transition
@@ -83,6 +101,7 @@ module Main
       online_update if @screen == :online || @screen == :online_battle
       render_scene(true) unless @transition
     end
+    progress_autosave if @progress_loaded
     present_scene
     @in_tick = false
   end
@@ -99,9 +118,11 @@ module Main
     @click = nil unless interactive
     case @screen
     when :auth_choice then auth_choice_screen
+    when :accounts then sessions_screen
     when :account_login then account_login_screen
     when :account_register then account_register_screen
     when :account_settings then account_settings_screen
+    when :account_loading then progress_loading_screen
     when :menu then menu
     when :play then play_menu
     when :difficulty then difficulty_screen
@@ -124,6 +145,11 @@ module Main
   end
 
   def switch_screen(destination)
+    if destination == :quit && @progress_loaded && @account_id
+      @progress_pending_action = :quit
+      @progress_dirty = true
+      return
+    end
     return if destination == @screen || @transition
     unless @in_tick
       @screen = destination
@@ -173,6 +199,7 @@ module Main
     stored_language = DR.read_file SnakeNestLocalization::LANGUAGE_SAVE
     @language = language_from_save(stored_language)
     account_setup
+    progress_cloud_reset
     @screen = :auth_choice
     @difficulty = :normal
     @master_unlocked = false
@@ -181,9 +208,9 @@ module Main
     @foils = STARTER.dup
     @equipped = [0, 1, 2, 3]
     @suspended_foils = []
-    @music_volume, @sfx_volume = decode_audio_settings(DR.read_file(AUDIO_SAVE))
+    @music_volume, @sfx_volume = [25, 100]
     @sfx_seq = 0
-    load_collection
+    # Legacy shared files are deliberately not imported into an arbitrary account.
     DR.set_window_size 1280, 720
   end
 
@@ -221,7 +248,7 @@ module Main
   end
 
   def save_collection
-    DR.write_file SAVE, "SNAKE1|#{@foils.join(',')}|#{@equipped.join(',')}|#{(@suspended_foils || []).join(',')}"
+    @progress_dirty = true
   end
 
   def decode_audio_settings(raw)
@@ -234,7 +261,7 @@ module Main
   end
 
   def persist_audio_settings
-    DR.write_file AUDIO_SAVE, "SNAKEAUDIO1|#{@music_volume}|#{@sfx_volume}"
+    @progress_dirty = true
   end
 
   def change_volume(channel, amount)
