@@ -196,8 +196,7 @@ module Main
 
   def setup
     @ready = true
-    stored_language = DR.read_file SnakeNestLocalization::LANGUAGE_SAVE
-    @language = language_from_save(stored_language)
+    @language = 'en'
     account_setup
     progress_cloud_reset
     @screen = :auth_choice
@@ -1134,7 +1133,7 @@ module Main
       lane = online_lane(view, wound[:lane])
       x = board_lane_x(lane) + 40 + (index % 3) * 14
       y = wound[:target] == :enemy ? 435 : 265
-      if step && step[:type] == :wound && step[:wound].equal?(wound)
+      if index == 0 && step && step[:type] == :wound
         t = step[:elapsed].to_f / step[:duration]
         t = 1.0 - (1.0 - t) ** 2
         x += (640 - x) * t
@@ -1760,7 +1759,7 @@ module Main
     @wounds.each_with_index do |wound, index|
       x = board_lane_x(wound[:lane]) + 40 + (index % 3) * 14
       y = wound[:target] == :enemy ? 435 : 265
-      if @animation && @animation[:type] == :wound && @animation[:wound].equal?(wound)
+      if index == 0 && @animation && @animation[:type] == :wound
         t = @animation[:elapsed].to_f / @animation[:duration]
         t = 1.0 - (1.0 - t) ** 2
         overkill = wound[:target] == :enemy && @enemy_hp <= 0

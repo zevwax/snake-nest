@@ -1,6 +1,5 @@
 module SnakeNestLocalization
   FONT = 'fonts/RedMage-Regular.ttf'
-  LANGUAGE_SAVE = 'snake_nest_language.txt'
   RU = {
     'A CARD DUEL IN THE DARK' => 'КАРТОЧНАЯ ДУЭЛЬ ВО ТЬМЕ', 'THE NEST IS LISTENING' => 'ГНЕЗДО СЛУШАЕТ',
     'ACCOUNT' => 'АККАУНТ', 'SIGN IN OR CREATE ACCOUNT' => 'ВОЙТИ ИЛИ СОЗДАТЬ АККАУНТ',
@@ -11,6 +10,8 @@ module SnakeNestLocalization
     'ACCOUNTS' => 'АККАУНТЫ', 'CHOOSE AN ACCOUNT' => 'ВЫБЕРИ АККАУНТ', 'CHOOSE ACCOUNT' => 'ВЫБРАТЬ АККАУНТ',
     'ADD ACCOUNT' => 'ДОБАВИТЬ АККАУНТ', 'SWITCH ACCOUNT' => 'СМЕНИТЬ АККАУНТ', 'LOADING PROGRESS' => 'ЗАГРУЗКА ПРОГРЕССА',
     'Loading account progress...' => 'Загрузка прогресса аккаунта...', 'USE SERVER' => 'ДАННЫЕ СЕРВЕРА', 'USE DEVICE' => 'ДАННЫЕ УСТРОЙСТВА',
+    'BACK TO ACCOUNTS' => 'К АККАУНТАМ', 'RETRY' => 'ПОВТОРИТЬ',
+    'Invalid server progress. Local data was kept.' => 'Серверный прогресс повреждён. Локальная копия сохранена.',
     'Progress differs on this device and the server. Choose which copy to keep.' => 'Прогресс на устройстве и сервере отличается. Выбери, какую копию сохранить.',
     'Progress could not be saved or loaded.' => 'Не удалось сохранить или загрузить прогресс.',
     'Progress request timed out. Reload before saving.' => 'Сервер не ответил. Загрузите прогресс перед сохранением.',
@@ -111,7 +112,7 @@ module SnakeNestLocalization
   end
 
   def persist_language(language)
-    DR.write_file LANGUAGE_SAVE, language
+    @progress_dirty = true if @progress_loaded
   end
 
   def set_language(language)

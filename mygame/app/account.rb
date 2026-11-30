@@ -142,6 +142,7 @@ module SnakeNestAccount
       end
     when :username
       @account_fields[:username] = data['username']
+      session_remember
       @account_message = 'Username changed.'
     when :password
       @account_fields[:password] = @account_pending_value

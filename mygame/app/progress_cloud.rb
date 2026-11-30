@@ -120,6 +120,7 @@ module SnakeNestProgressCloud
     @master_unlocked = false
     @music_volume = 25
     @sfx_volume = 100
+    @language = 'en'
     @screen = :menu
     @drag = nil
     @transition = nil
@@ -133,6 +134,7 @@ module SnakeNestProgressCloud
     raise 'Invalid deck' unless indices.is_a?(Array) && !indices.empty? && indices.length <= 8 && indices.uniq.length == indices.length && indices.all? { |i| i.is_a?(Integer) && i >= 0 && i < foils.length }
     raise 'Invalid audio' unless [:music_volume, :sfx_volume].all? { |key| snapshot[key].is_a?(Integer) && snapshot[key].between?(0, 100) }
     raise 'Invalid difficulty' unless [:easy, :normal, :hard, :master].include?(snapshot[:difficulty]) && [true, false].include?(snapshot[:master_unlocked])
+    raise 'Invalid language' if snapshot.key?(:language) && !['en', 'ru'].include?(snapshot[:language])
     raise 'Invalid screen' unless PROGRESS_SCREENS.include?(snapshot[:screen])
     snapshot
   end
@@ -245,6 +247,9 @@ module SnakeNestProgressCloud
   end
 
   def progress_begin_recovery
+    # A save may fail between cache intervals while gameplay continues. Preserve
+    # the latest state before changing screens or fetching the server copy.
+    progress_cache_write(progress_snapshot_json, true) if @progress_loaded && @account_id
     @progress_loaded = false
     @progress_conflict = false
     @progress_error = nil

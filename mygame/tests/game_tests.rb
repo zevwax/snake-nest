@@ -1140,3 +1140,63 @@ def test_fast_progress_load_cancels_login_transition args, assert
   assert.equal! true, game.progress_apply_loaded
   assert.equal! :menu, game.instance_variable_get(:@screen)
 end
+
+def test_battle_progress_restores_state_and_account_language args, assert
+  source = new_game
+  source.tick args
+  source.instance_variable_set(:@language, 'ru')
+  source.start_run
+  source.start_battle
+  source.instance_variable_set(:@screen, :battle)
+  source.instance_variable_set(:@transition, nil)
+  source.instance_variable_set(:@energy, 1)
+  source.instance_variable_set(:@fangs, 7)
+  source.instance_variable_set(:@wounds, [{ lane: 1, target: :enemy }, { lane: 1, target: :enemy }])
+  source.instance_variable_set(:@animation, { type: :wound, wound: source.instance_variable_get(:@wounds)[0], elapsed: 5, duration: 18 })
+  source.instance_variable_set(:@animation_queue, [{ type: :wound, wound: source.instance_variable_get(:@wounds)[1], duration: 18 }])
+  saved = DR.parse_json(source.progress_snapshot_json)
+  target = new_game
+  target.tick args
+  def target.progress_cache_read; nil; end
+  target.progress_cloud_response(:load, { 'revision' => 4, 'state' => saved })
+  assert.equal! true, target.progress_apply_loaded
+  assert.equal! :battle, target.instance_variable_get(:@screen)
+  assert.equal! 'ru', target.instance_variable_get(:@language)
+  assert.equal! 7, target.instance_variable_get(:@fangs)
+  assert.equal! 1, target.instance_variable_get(:@energy)
+  assert.equal! source.instance_variable_get(:@player), target.instance_variable_get(:@player)
+  assert.equal! source.instance_variable_get(:@hand), target.instance_variable_get(:@hand)
+  assert.equal! source.instance_variable_get(:@animation), target.instance_variable_get(:@animation)
+  target.tick args
+  assert.equal! 6, target.instance_variable_get(:@animation)[:elapsed]
+end
+
+def test_account_language_isolated_for_new_account args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'ru')
+  def game.progress_cache_read; nil; end
+  game.progress_cloud_response(:load, { 'revision' => 0, 'state' => nil })
+  assert.equal! true, game.progress_apply_loaded
+  assert.equal! 'en', game.instance_variable_get(:@language)
+  game.set_language('ru')
+  assert.equal! true, game.instance_variable_get(:@progress_dirty)
+end
+
+def test_recovery_caches_latest_state_before_leaving_battle args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@account_id, 'account')
+  game.instance_variable_set(:@progress_loaded, true)
+  game.instance_variable_set(:@fangs, 9)
+  def game.progress_cache_write(snapshot, dirty); @captured_recovery = [DR.parse_json(snapshot), dirty]; end
+  def game.progress_cloud_request(op, snapshot = nil); true; end
+  game.progress_begin_recovery
+  captured = game.instance_variable_get(:@captured_recovery)
+  restored = game.progress_parse_snapshot(captured[0])
+  assert.equal! true, captured[1]
+  assert.equal! :battle, restored[:screen]
+  assert.equal! 9, restored[:fangs]
+  assert.equal! :account_loading, game.instance_variable_get(:@screen)
+end
