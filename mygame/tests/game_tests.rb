@@ -1,4 +1,5 @@
 require 'app/main.rb'
+require 'app/progress_cloud.rb'
 
 def new_game
   Object.new.extend Main
@@ -1062,4 +1063,20 @@ def test_account_progress_codec_round_trip args, assert
   assert.equal! :hard, decoded[:difficulty]
   assert.equal! true, decoded[:master_unlocked]
   assert.equal! "quote \" slash \\ line\nnext", decoded[:message]
+end
+
+def test_progress_cloud_revision_and_conflicts args, assert
+  game = new_game
+  game.extend SnakeNestProgressCloud
+  game.progress_cloud_reset
+  game.progress_cloud_response(:load, { 'revision' => 2, 'state' => { 'format' => 1 } })
+  assert.equal! true, game.instance_variable_get(:@progress_loaded)
+  assert.equal! 2, game.instance_variable_get(:@progress_revision)
+  game.instance_variable_set(:@progress_pending_json, '{"format":1}')
+  game.progress_cloud_response(:save, { 'ok' => true, 'revision' => 3 })
+  assert.equal! 3, game.instance_variable_get(:@progress_revision)
+  assert.equal! '{"format":1}', game.instance_variable_get(:@progress_saved_json)
+  game.progress_cloud_response(:save, { 'ok' => false, 'revision' => 4 })
+  assert.equal! true, game.instance_variable_get(:@progress_conflict)
+  assert.equal! 3, game.instance_variable_get(:@progress_revision)
 end
