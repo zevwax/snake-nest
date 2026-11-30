@@ -24,7 +24,7 @@ export async function register(request: Request, env: { get(name: string): strin
     return json({ error: 'Invalid email' }, 400);
   }
   const auth = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' };
-  const neutral = { message: 'If registration is available for this email, check your inbox.' };
+  const neutral = { sent: false, message: 'Registration could not be completed. If you have an account, sign in.' };
   try {
     const budget = await fetcher(`${base}/rest/v1/rpc/snake_nest_reserve_registration`, {
       method: 'POST', headers: auth, body: JSON.stringify({ email_address: email }),
@@ -60,7 +60,7 @@ export async function register(request: Request, env: { get(name: string): strin
       await fetcher(`${base}/auth/v1/admin/users/${encodeURIComponent(user.id)}`, { method: 'DELETE', headers: auth });
       return json({ error: 'Registration is unavailable' }, 503);
     }
-    return json(neutral);
+    return json({ sent: true, message: 'Check your email for your account details.' });
   } catch {
     // On ambiguous network failures do not delete: a message may have been accepted.
     return json({ error: 'Registration is unavailable' }, 503);

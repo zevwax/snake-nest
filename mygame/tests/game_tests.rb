@@ -1200,3 +1200,71 @@ def test_recovery_caches_latest_state_before_leaving_battle args, assert
   assert.equal! 9, restored[:fangs]
   assert.equal! :account_loading, game.instance_variable_get(:@screen)
 end
+
+def test_signup_and_login_forms_and_success_transition args, assert
+  game = new_game
+  def game.sessions_read; []; end
+  game.tick args
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  assert.true! labels.include?('Email:')
+  assert.true! labels.include?('SIGN UP')
+  assert.true! labels.include?('Have an account? Sign in')
+  assert.equal! false, labels.include?('CHOOSE ACCOUNT')
+  game.instance_variable_set(:@in_tick, false)
+  game.account_response(:register, { 'sent' => false })
+  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
+  game.account_response(:register, { 'sent' => true })
+  assert.equal! :account_login, game.instance_variable_get(:@screen)
+  assert.equal! :username, game.instance_variable_get(:@account_focus)
+  args.outputs[:nest_scene].primitives.clear
+  game.tick args
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  assert.true! labels.include?('Username:')
+  assert.true! labels.include?('Password:')
+  assert.true! labels.include?('SIGN IN')
+  assert.true! labels.include?("Don't have an account? Sign up")
+end
+
+def test_startup_resumes_remembered_profile args, assert
+  game = new_game
+  def game.sessions_read; [{ 'id' => 'one', 'email' => 'e', 'username' => 'snake', 'refresh' => 'token' }]; end
+  def game.session_resume(row); @resumed_test_row = row; end
+  game.tick args
+  assert.equal! :account_loading, game.instance_variable_get(:@screen)
+  assert.equal! 'one', game.instance_variable_get(:@resumed_test_row)['id']
+end
+
+def test_login_opens_menu_and_preserves_suspended_run args, assert
+  source = new_game
+  source.tick args
+  source.start_run
+  source.instance_variable_set(:@screen, :map)
+  source.instance_variable_set(:@transition, nil)
+  saved = DR.parse_json(source.progress_snapshot_json)
+  target = new_game
+  target.tick args
+  def target.progress_cache_read; nil; end
+  target.instance_variable_set(:@progress_enter_menu, true)
+  target.progress_cloud_response(:load, { 'revision' => 2, 'state' => saved })
+  assert.equal! true, target.progress_apply_loaded
+  assert.equal! :menu, target.instance_variable_get(:@screen)
+  assert.equal! :map, target.instance_variable_get(:@resume_screen)
+  assert.equal! source.instance_variable_get(:@run_deck), target.instance_variable_get(:@run_deck)
+  restored = target.progress_parse_snapshot(DR.parse_json(target.progress_snapshot_json))
+  assert.equal! :map, restored[:resume_screen]
+end
+
+def test_profile_menu_offers_requested_actions args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_get(:@account_fields)[:username] = 'snake_test'
+  game.instance_variable_set(:@profile_menu_open, true)
+  game.instance_variable_set(:@screen, :menu)
+  args.outputs[:nest_scene].primitives.clear
+  game.tick args
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  assert.true! labels.include?('snake_test')
+  assert.true! labels.include?('MY PROFILE')
+  assert.true! labels.include?('SWITCH PROFILE')
+end

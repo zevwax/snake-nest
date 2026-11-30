@@ -20,6 +20,7 @@ test('register sends credentials only to Resend and not to the caller', async ()
   const response = await register(request({ email: ' Test@example.invalid ' }), env, fetcher);
   assert.equal(response.status, 200);
   const message = await response.text();
+  assert.equal(JSON.parse(message).sent, true);
   const mail = JSON.parse(calls[3][1].body);
   assert.deepEqual(mail.to, ['test@example.invalid']);
   assert.match(mail.text, /Password: [a-f0-9]{48}/);
@@ -40,6 +41,7 @@ test('blocked reservations do not create accounts or send email', async () => {
   let calls = 0;
   const response = await register(request({ email: 'a@example.invalid' }), env, async () => { calls++; return ok(false); });
   assert.equal(response.status, 200);
+  assert.equal((await response.json()).sent, false);
   assert.equal(calls, 1);
 });
 

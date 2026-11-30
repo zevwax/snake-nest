@@ -136,6 +136,7 @@ module SnakeNestProgressCloud
     raise 'Invalid difficulty' unless [:easy, :normal, :hard, :master].include?(snapshot[:difficulty]) && [true, false].include?(snapshot[:master_unlocked])
     raise 'Invalid language' if snapshot.key?(:language) && !['en', 'ru'].include?(snapshot[:language])
     raise 'Invalid screen' unless PROGRESS_SCREENS.include?(snapshot[:screen])
+    raise 'Invalid resume screen' unless snapshot[:resume_screen].nil? || PROGRESS_SCREENS.include?(snapshot[:resume_screen])
     snapshot
   end
 
@@ -155,7 +156,13 @@ module SnakeNestProgressCloud
     decoded = source ? progress_validate_snapshot(source) : nil
     progress_defaults
     decoded.each { |field, value| instance_variable_set("@#{field}", value) } if decoded
-    if [:online, :online_battle].include?(@screen)
+    if @progress_enter_menu
+      resumable = [:battle, :map, :shop, :bonus, :encounter_result, :run_victory, :result, :online, :online_battle, :online_result]
+      @resume_screen = @screen if resumable.include?(@screen)
+      @screen = :menu
+      @progress_enter_menu = false
+    end
+    if [:online, :online_battle].include?(@screen) || [:online, :online_battle].include?(@resume_screen)
       @net_next_poll = Kernel.tick_count
       @net_history_retry = Kernel.tick_count
       @net_request = nil
@@ -236,7 +243,7 @@ module SnakeNestProgressCloud
     else
       label(640, 470, 'Loading account progress...', 18, [0, 220, 220], 1)
     end
-    if !@progress_request && button(490, 100, 300, 50, 'BACK TO ACCOUNTS')
+    if !@progress_request && !@account_request && button(490, 100, 300, 50, 'BACK TO ACCOUNTS')
       account_setup
       progress_cloud_reset
       @progress_pending_action = nil
@@ -273,11 +280,17 @@ module SnakeNestProgressCloud
         # Local logout revokes this session without invalidating other devices.
         DR.http_post_body("#{SnakeNestAccount::AUTH_ROOT}/auth/v1/logout?scope=local", '{}', account_headers(@account_token) + ['Content-Length: 2']) if @account_token
       end
+      @previous_account_id = @account_id if action == :switch_account
       account_setup
       progress_cloud_reset
       @transition = nil
-      @screen = action == :switch_account ? :accounts : :auth_choice
-      DR.stop_text_input
+      @screen = action == :switch_account ? :accounts : :account_login
+      if action == :sign_out
+        @account_focus = :username
+        DR.start_text_input
+      else
+        DR.stop_text_input
+      end
     end
   end
 end

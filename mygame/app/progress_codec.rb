@@ -10,7 +10,7 @@ module SnakeNestProgressCodec
     :selected, :message, :animation_queue, :animation, :battle_outcome, :wounds,
     :dying, :record_wounds, :hp_pulse, :shop_offers, :shop_after_boss,
     :bonus_type, :bonus_return, :bonus_selected, :bonus_page, :bonus_message,
-    :bonus_choices, :result_title, :result_text, :screen,
+    :bonus_choices, :result_title, :result_text, :screen, :resume_screen,
     :net_token, :net_view, :net_visual, :net_history_due, :net_history_retry,
     :net_leaving, :net_message, :net_next_poll, :net_op, :net_selected, :net_seq,
     :net_events, :net_steps, :net_animation, :net_wounds
@@ -68,7 +68,7 @@ module SnakeNestProgressCodec
     data = {}
     PROGRESS_FIELDS.each { |field| data[field] = instance_variable_get("@#{field}") }
     screen = @transition && @transition[:to] != :quit ? @transition[:to] : @screen
-    screen = :menu if [:auth_choice, :account_login, :account_register, :account_settings, :account_loading, :settings, :sound_settings].include?(screen)
+    screen = :menu if [:auth_choice, :accounts, :account_login, :account_register, :account_settings, :account_loading, :settings, :sound_settings].include?(screen)
     data[:screen] = screen
     '{"format":1,"snapshot":' + progress_encode_value(data) + '}'
   end

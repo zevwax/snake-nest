@@ -43,8 +43,8 @@ module SnakeNestAccount
       body = '{"email":' + account_json_string(@account_fields[:email].strip) + '}'
       token = nil
     elsif action == :login
-      url = "#{AUTH_ROOT}/auth/v1/token?grant_type=password"
-      body = '{"email":' + account_json_string(@account_fields[:email].strip) + ',"password":' + account_json_string(@account_fields[:password]) + '}'
+      url = "#{AUTH_ROOT}/functions/v1/snake-nest-login"
+      body = '{"username":' + account_json_string(@account_fields[:username].strip) + ',"password":' + account_json_string(@account_fields[:password]) + '}'
       token = nil
     elsif action == :refresh || action == :resume
       return unless @account_refresh_token
@@ -77,10 +77,21 @@ module SnakeNestAccount
           data = DR.parse_json(request[:response_data].to_s)
           account_response(action, data)
         rescue
+          if action == :resume || action == :get
+            @transition = nil
+            @screen = :account_login
+            @account_focus = :username
+            DR.start_text_input
+          end
           @account_message = 'Invalid server response. Please retry.'
         end
       else
-        if action == :refresh
+        if action == :resume || action == :get
+          @transition = nil
+          @screen = :account_login
+          @account_focus = :username
+          DR.start_text_input
+        elsif action == :refresh
           # Preserve the latest in-memory state before dropping expired credentials.
           progress_cache_write(progress_snapshot_json, true) if @progress_loaded && @account_id
           account_setup
@@ -96,6 +107,12 @@ module SnakeNestAccount
       @account_request = nil
       # Do not spin in a retry loop when a refresh request times out.
       @account_refresh_at = Kernel.tick_count + 3600 if @account_action == :refresh
+      if @account_action == :resume || @account_action == :get
+        @transition = nil
+        @screen = :account_login
+        @account_focus = :username
+        DR.start_text_input
+      end
       @account_message = 'Connection timed out. Check your internet and retry.'
     end
   end
@@ -103,7 +120,12 @@ module SnakeNestAccount
   def account_response(action, data)
     case action
     when :register
-      @account_message = 'If registration is available, check your email.'
+      if data['sent'] == true
+        account_open(:account_login)
+        @account_message = 'Check your email for your account details.'
+      else
+        @account_message = 'Registration could not be completed. If you have an account, sign in.'
+      end
     when :login, :refresh, :resume
       token = data['access_token']
       refresh = data['refresh_token']
@@ -119,6 +141,12 @@ module SnakeNestAccount
           @account_message = ''
         end
       else
+        if action == :resume
+          @transition = nil
+          @screen = :account_login
+          @account_focus = :username
+          DR.start_text_input
+        end
         @account_message = 'Account request failed. Please retry.'
       end
     when :get, :profile
@@ -132,12 +160,19 @@ module SnakeNestAccount
         if action == :get
           DR.stop_text_input
           progress_cloud_reset
+          @progress_enter_menu = true
           @transition = nil
           @screen = :account_loading
           progress_cloud_request(:load)
         end
       else
         @account_token = nil
+        if action == :get
+          @transition = nil
+          @screen = :account_login
+          @account_focus = :username
+          DR.start_text_input
+        end
         @account_message = 'Account request failed. Please retry.'
       end
     when :username
@@ -155,7 +190,7 @@ module SnakeNestAccount
 
   def account_open(screen)
     @account_message = ''
-    @account_focus = :email
+    @account_focus = screen == :account_login ? :username : :email
     DR.start_text_input if screen == :account_login || screen == :account_register || screen == :account_settings
     DR.stop_text_input if screen == :auth_choice
     switch_screen(screen)
@@ -171,7 +206,8 @@ module SnakeNestAccount
     @args.inputs.text.each do |input|
       input.chars.each do |char|
         # Account identifiers and generated passwords are ASCII.
-        value += char if char.ord >= 33 && char.ord <= 126 && value.length < 128
+        limit = @account_focus == :email ? 254 : (@account_focus == :username ? 32 : 128)
+        value += char if char.ord >= 33 && char.ord <= 126 && value.length < limit
       end
     end
     @account_fields[@account_focus] = value
@@ -190,32 +226,43 @@ module SnakeNestAccount
     @account_focus = field if hit?(x, y - 8, width, 73)
   end
 
+  # Authentication forms intentionally contain only the requested fields and actions.
+  def auth_inline_field(y, name, field)
+    label(380, y + 50, name, 13, [0, 190, 190], 2)
+    rect(410, y, 500, 56, [0, 25, 25])
+    border(410, y, 500, 56, @account_focus == field ? [0, 255, 255] : [0, 110, 110])
+    value = @account_fields[field] || ''
+    # Keep the active end visible while editing long credentials.
+    shown = value.length > 38 ? value[-38, 38] : value
+    label(420, y + 48, shown, 12)
+    @account_focus = field if hit?(410, y, 500, 56)
+  end
+
+  def auth_link(x, y, text)
+    scene_primitives << { x: x, y: y, text: translate(text), font: SnakeNestLocalization::FONT,
+      size_px: 14, r: 0, g: 85, b: 85, alignment_enum: 1, primitive_marker: :label }
+    hit?(x - 180, y - 22, 360, 30)
+  end
+
   def auth_choice_screen
-    frame('ACCOUNT', 'SIGN IN OR CREATE ACCOUNT')
-    account_open(:accounts) if button(420, 470, 440, 58, 'CHOOSE ACCOUNT', !sessions_read.empty?)
-    account_open(:account_login) if button(420, 385, 440, 58, 'SIGN IN')
-    account_open(:account_register) if button(420, 300, 440, 58, 'CREATE ACCOUNT')
-    switch_screen(:quit) if button(500, 190, 280, 50, 'EXIT')
-    set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 590, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
+    account_register_screen
   end
 
   def account_login_screen
-    frame('SIGN IN', 'EMAIL AND PASSWORD')
     account_text_input
-    account_field(200, 510, 'EMAIL', :email, 880)
-    account_field(200, 385, 'PASSWORD', :password, 880)
-    account_send(:login) if button(400, 230, 480, 50, 'SIGN IN', !@account_request)
-    account_open(:auth_choice) if button(480, 140, 320, 45, 'BACK', !@account_request)
-    paragraph(180, 105, @account_message, 10, 930)
+    auth_inline_field(440, 'Username:', :username)
+    auth_inline_field(350, 'Password:', :password)
+    account_send(:login) if button(480, 250, 320, 55, 'SIGN IN', !@account_request)
+    account_open(:account_register) if !@account_request && auth_link(640, 210, "Don't have an account? Sign up")
+    paragraph(180, 160, @account_message, 9, 920) unless @account_message.to_s.empty?
   end
 
   def account_register_screen
-    frame('CREATE ACCOUNT', 'EMAIL ONLY')
     account_text_input
-    account_field(200, 490, 'EMAIL', :email, 880)
-    account_send(:register) if button(400, 340, 480, 50, 'CREATE ACCOUNT', !@account_request)
-    account_open(:auth_choice) if button(480, 240, 320, 45, 'BACK', !@account_request)
-    paragraph(180, 180, @account_message, 10, 930)
+    auth_inline_field(420, 'Email:', :email)
+    account_send(:register) if button(480, 320, 320, 55, 'SIGN UP', !@account_request)
+    account_open(:account_login) if !@account_request && auth_link(640, 280, 'Have an account? Sign in')
+    paragraph(180, 225, @account_message, 9, 920) unless @account_message.to_s.empty?
   end
 
   def account_settings_screen
@@ -231,7 +278,7 @@ module SnakeNestAccount
     paragraph(120, 220, @account_message, 9, 1000)
     if button(160, 95, 230, 45, 'BACK', !@account_request)
       DR.stop_text_input
-      switch_screen(:settings)
+      switch_screen(@profile_return || :menu)
     end
     if button(440, 95, 400, 45, 'SWITCH ACCOUNT', !@account_request)
       @progress_pending_action = :switch_account

@@ -47,6 +47,33 @@ module SnakeNestSessions
     account_send(:resume)
   end
 
+  def profile_menu
+    return unless @account_id
+    # A small head-and-shoulders icon and the username are one hit target.
+    rect(1152, 655, 56, 56, [0, 25, 25])
+    border(1152, 655, 56, 56, [0, 190, 190])
+    rect(1171, 683, 18, 18, [0, 190, 190])
+    rect(1163, 662, 34, 16, [0, 190, 190])
+    username = (@account_fields[:username] || '').to_s
+    size = 24
+    size -= 1 while size > 9 && DR.calcstringbox(username, size_px: size, font: SnakeNestLocalization::FONT)[0] > 230
+    scene_primitives << { x: 1180, y: 649, text: username, font: SnakeNestLocalization::FONT,
+      size_px: size, r: 0, g: 190, b: 190, alignment_enum: 1, primitive_marker: :label }
+    @profile_menu_open = !@profile_menu_open if hit?(1060, 610, 220, 103)
+    if @profile_menu_open
+      if button(880, 530, 360, 48, 'MY PROFILE')
+        @profile_menu_open = false
+        @profile_return = :menu
+        account_open(:account_settings)
+      end
+      if button(880, 470, 360, 48, 'SWITCH PROFILE')
+        @profile_menu_open = false
+        @progress_pending_action = :switch_account
+        @progress_dirty = true
+      end
+    end
+  end
+
   def sessions_screen
     frame('ACCOUNTS', 'CHOOSE AN ACCOUNT')
     rows = sessions_read
@@ -55,14 +82,26 @@ module SnakeNestSessions
     @sessions_page = [[page, 0].max, max_page].min
     rows[@sessions_page * 3, 3].to_a.each_with_index do |row, i|
       y = 490 - i * 90
-      if button(290, y, 700, 55, row['username'], !@account_request)
-        session_resume(row)
-      end
+      rect(290, y, 700, 55, [0, 25, 25])
+      border(290, y, 700, 55, [0, 145, 145])
+      name = row['username']
+      size = 54
+      size -= 1 while size > 12 && DR.calcstringbox(name, size_px: size, font: SnakeNestLocalization::FONT)[0] > 660
+      scene_primitives << { x: 640, y: y + 50, text: name, font: SnakeNestLocalization::FONT,
+        size_px: size, r: 0, g: 190, b: 190, alignment_enum: 1, primitive_marker: :label }
+      session_resume(row) if !@account_request && hit?(290, y, 700, 55)
     end
     @sessions_page -= 1 if button(230, 130, 140, 45, 'PREV', @sessions_page > 0 && !@account_request)
     @sessions_page += 1 if button(910, 130, 140, 45, 'NEXT', @sessions_page < max_page && !@account_request)
-    account_open(:account_login) if button(400, 220, 480, 50, 'ADD ACCOUNT', !@account_request)
-    account_open(:auth_choice) if button(520, 60, 240, 45, 'BACK', !@account_request)
+    account_open(:account_login) if button(400, 220, 480, 50, '+ ADD PROFILE', !@account_request)
+    if button(520, 60, 240, 45, 'BACK', !@account_request)
+      previous = rows.find { |row| row['id'] == @previous_account_id }
+      if previous
+        session_resume(previous)
+      else
+        account_open(:account_login)
+      end
+    end
     paragraph(110, 55, @account_message, 9, 1060) unless @account_message.to_s.empty?
   end
 end

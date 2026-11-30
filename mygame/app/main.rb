@@ -211,6 +211,13 @@ module Main
     @sfx_seq = 0
     # Legacy shared files are deliberately not imported into an arbitrary account.
     DR.set_window_size 1280, 720
+    remembered = sessions_read
+    if remembered.empty?
+      DR.start_text_input
+    else
+      @screen = :account_loading
+      session_resume(remembered[0])
+    end
   end
 
   # The temporarily disabled Fetch cards are hidden but preserved in saves.
@@ -362,13 +369,22 @@ module Main
     switch_screen(:settings) if button(520, 140, 240, 46, 'SETTINGS')
     switch_screen(:quit) if button(520, 85, 240, 46, 'EXIT')
     label(640, 42, 'THE NEST IS LISTENING', 13, [0, 180, 180], 1)
-    set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 660, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
+    if @resume_screen && button(520, 305, 240, 46, 'CONTINUE')
+      destination = @resume_screen
+      @resume_screen = nil
+      switch_screen(destination)
+    end
+    profile_menu
   end
 
   def settings_menu
     frame('SETTINGS', 'SOUND AND ACCOUNT')
     switch_screen(:sound_settings) if button(440, 430, 400, 55, 'SOUND')
-    account_open(:account_settings) if button(440, 345, 400, 55, 'ACCOUNT')
+    if button(440, 345, 400, 55, 'ACCOUNT')
+      @profile_return = :settings
+      account_open(:account_settings)
+    end
+    set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 600, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
     switch_screen(:menu) if button(520, 240, 240, 50, 'BACK')
   end
 
@@ -1357,6 +1373,7 @@ module Main
   end
 
   def start_run
+    @resume_screen = nil
     @difficulty ||= :normal
     @difficulty = :normal if @difficulty == :master && !@master_unlocked
     @run_difficulty = @difficulty

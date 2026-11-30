@@ -16,7 +16,7 @@
 # devid=your_itchio_username
 # devtitle=Your Itch.io Display Name
 # gameid=your_itchio_game_id
-# gametitle=Your Game Title
+gametitle=Snake Nest
 # version=0.1
 # icon=metadata/icon.png
 
