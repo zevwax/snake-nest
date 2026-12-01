@@ -11,3 +11,6 @@
 /mygame/snake_nest_sessions.json
 /web/download/*
 !/web/download/.gitkeep
+
+__pycache__/
+*.pyc
