@@ -9,3 +9,5 @@
 /mygame/snake_nest_playtime_*.json
 /mygame/snake_nest_release.json
 /mygame/snake_nest_sessions.json
+/web/download/*
+!/web/download/.gitkeep
