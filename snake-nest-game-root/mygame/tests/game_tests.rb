@@ -1372,7 +1372,7 @@ def test_release_gate_and_banner args, assert
   game.release_apply({ 'latest_version' => 10, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 11, 'download_url' => 'https://example.invalid/download' }, false)
+  game.release_apply({ 'latest_version' => 11, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
@@ -1380,9 +1380,11 @@ def test_release_gate_and_banner args, assert
   game.release_banner
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
-  def game.release_apply(data, persist = true); @release_latest = data['latest_version']; end
+  assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
+  def game.release_apply(data, persist = true); super(data, false); end
   game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 12 })
   assert.equal! 12, game.instance_variable_get(:@release_latest)
+  assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
 end
 
 def test_playtime_counts_and_checkpoints_per_account args, assert

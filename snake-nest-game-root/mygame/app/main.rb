@@ -571,7 +571,7 @@ module Main
     if data['error']
       if data['error'] == 'Update required'
         latest = data['latest_version']
-        release_apply({ 'latest_version' => latest.to_i, 'download_url' => nil }) if latest.is_a?(Numeric)
+        release_apply({ 'latest_version' => latest.to_i, 'download_url' => @release_url }) if latest.is_a?(Numeric)
         @release_next_check = 0
         @net_token = nil
         @net_leaving = false
