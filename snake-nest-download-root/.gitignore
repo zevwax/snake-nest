@@ -1,0 +1,4 @@
+/download/*
+!/download/.gitkeep
+/content/*
+!/content/.gitkeep

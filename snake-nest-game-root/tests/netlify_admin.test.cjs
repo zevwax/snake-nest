@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const api = require('../snake-nest-db-root/netlify/functions/api.js');
+const api = require('../../snake-nest-db-root/netlify/functions/api.js');
 process.env.SNAKE_ADMIN_KEY = 'test-long-admin-key-12345678901234567890';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
 const req = (path,method='GET',body,headers={}) => ({path:'/api/'+path,httpMethod:method,body:body&&JSON.stringify(body),headers:{host:'snake-nest-db.netlify.app',...headers}});
