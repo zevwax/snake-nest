@@ -14,3 +14,7 @@
 
 __pycache__/
 *.pyc
+/snake-nest-download-root/download/*
+!/snake-nest-download-root/download/.gitkeep
+/snake-nest-download-root/content/*
+!/snake-nest-download-root/content/.gitkeep
