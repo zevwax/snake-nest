@@ -55,23 +55,70 @@ module SnakeNestSessions
     rect(1171, 683, 18, 18, [0, 190, 190])
     rect(1163, 662, 34, 16, [0, 190, 190])
     username = (@account_fields[:username] || '').to_s
-    size = 24
-    size -= 1 while size > 9 && DR.calcstringbox(username, size_px: size, font: SnakeNestLocalization::FONT)[0] > 230
-    scene_primitives << { x: 1180, y: 649, text: username, font: SnakeNestLocalization::FONT,
-      size_px: size, r: 0, g: 190, b: 190, alignment_enum: 1, primitive_marker: :label }
+    unless pixel_grid_text(:nest_profile_text, username, 1180, 625, 230, [0, 190, 190])
+      # User-generated names can contain glyphs outside the supplied WIP atlas.
+      size = 24
+      size -= 1 while size > 9 && DR.calcstringbox(username, size_px: size, font: SnakeNestLocalization::FONT)[0] > 230
+      scene_primitives << { x: 1180, y: 649, text: username, font: SnakeNestLocalization::FONT,
+        size_px: size, r: 0, g: 190, b: 190, alignment_enum: 1, primitive_marker: :label }
+    end
     @profile_menu_open = !@profile_menu_open if hit?(1060, 610, 220, 103)
     if @profile_menu_open
-      if button(880, 530, 360, 48, 'MY PROFILE')
+      if profile_pixel_button(880, 530, 360, 48, 'MY PROFILE')
         @profile_menu_open = false
         @profile_return = :menu
         account_open(:account_settings)
       end
-      if button(880, 470, 360, 48, 'SWITCH PROFILE')
+      if profile_pixel_button(880, 470, 360, 48, 'SWITCH PROFILE')
         @profile_menu_open = false
         @progress_pending_action = :switch_account
         @progress_dirty = true
       end
+      rows = sessions_read
+      last_page = [((rows.length - 1) / 5).to_i, 0].max
+      @profile_page = [[@profile_page || 0, 0].max, last_page].min
+      visible_rows = rows[@profile_page * 5, 5].to_a
+      visible_rows.each_with_index do |row, index|
+        if profile_pixel_button(880, 425 - index * 42, 360, 38, row['username'], true)
+          @profile_menu_open = false
+          if row['id'] != @account_id
+            @pending_profile_id = row['id']
+            @progress_pending_action = :switch_to_profile
+            @progress_dirty = true
+          end
+        end
+      end
+      next_y = 421 - visible_rows.length * 42
+      if last_page > 0
+        @profile_page -= 1 if profile_pixel_button(880, next_y, 170, 38, 'PREV') && @profile_page > 0
+        @profile_page += 1 if profile_pixel_button(1070, next_y, 170, 38, 'NEXT') && @profile_page < last_page
+        next_y -= 42
+      end
+      if profile_pixel_button(880, next_y, 360, 38, '+ ADD PROFILE')
+        @profile_menu_open = false
+        @progress_pending_action = :add_profile
+        @progress_dirty = true
+      end
     end
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_profile_text, scale_quality_enum: 0 }
+  end
+
+  def profile_pixel_button(x, y, w, h, text, raw = false)
+    hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
+    color = hover ? [0, 255, 255] : [0, 145, 145]
+    rect(x, y, w, h, [0, 25, 25])
+    border(x, y, w, h, color)
+    display = raw ? text : translate(text)
+    unless pixel_grid_text(:nest_profile_text, display, x + w / 2, y + 14, w - 4, color)
+      if raw
+        size = 33
+        size -= 1 while size > 9 && DR.calcstringbox(display, size_px: size, font: SnakeNestLocalization::FONT)[0] > w - 12
+        scene_primitives << { x: x + w / 2, y: y + h / 2 + 16, text: display, font: SnakeNestLocalization::FONT, size_px: size, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
+      else
+        label(x + w / 2, y + h / 2 + 26, text, 21, color, 1)
+      end
+    end
+    hit?(x, y, w, h)
   end
 
   def sessions_screen

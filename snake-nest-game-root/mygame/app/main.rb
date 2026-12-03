@@ -373,14 +373,17 @@ module Main
   # then stretched together with it. A glyph pixel follows the same sampling
   # as a background pixel even though the 1280×720 scale is non-integer.
   def menu_pixel_text(text, center_x, bottom_y, max_width, color = [0, 220, 220])
-    translated = translate(text)
-    target = @args.outputs[:nest_menu_text]
+    ok = pixel_grid_text(:nest_menu_text, translate(text), center_x, bottom_y, max_width, color)
+    label(center_x, bottom_y + 34, text, 12, color, 1) unless ok
+  end
+
+  def pixel_grid_text(target_name, text, center_x, bottom_y, max_width, color)
+    target = @args.outputs[target_name]
     target.w = 509
     target.h = 286
     target.background_color = [0, 0, 0, 0]
-    ok = card_pixel_text(target.primitives, translated, (center_x * 509.0 / 1280).to_i,
+    card_pixel_text(target.primitives, text, (center_x * 509.0 / 1280).to_i,
       (bottom_y * 286.0 / 720).to_i, (max_width * 509.0 / 1280).to_i, 1, color)
-    label(center_x, bottom_y + 34, text, 12, color, 1) unless ok
   end
 
   def menu_nav_button(x, y, w, h, text)

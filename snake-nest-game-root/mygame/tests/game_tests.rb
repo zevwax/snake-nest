@@ -1333,10 +1333,93 @@ def test_profile_menu_offers_requested_actions args, assert
   game.instance_variable_set(:@screen, :menu)
   args.outputs[:nest_scene].primitives.clear
   game.tick args
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
-  assert.true! labels.include?('snake_test')
-  assert.true! labels.include?('MY PROFILE')
-  assert.true! labels.include?('SWITCH PROFILE')
+  glyphs = args.outputs[:nest_profile_text].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.true! glyphs.length >= 'snake_testMY PROFILESWITCH PROFILE'.length
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_profile_text && p[:scale_quality_enum] == 0 }
+end
+
+def test_profile_dropdown_switches_only_after_save_and_refresh args, assert
+  game = new_game
+  game.tick args
+  def game.sessions_read
+    [{ 'id' => 'old', 'email' => 'old@example.test', 'username' => 'old', 'refresh' => 'old-token' },
+     { 'id' => 'other', 'email' => 'new@example.test', 'username' => 'other', 'refresh' => 'other-token' }]
+  end
+  def game.profile_pixel_button(x, y, w, h, text, raw = false)
+    (@profile_buttons ||= []) << [text, raw]
+    text == 'other'
+  end
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@account_id, 'old')
+  game.instance_variable_set(:@profile_menu_open, true)
+  game.profile_menu
+  assert.equal! :switch_to_profile, game.instance_variable_get(:@progress_pending_action)
+  assert.equal! 'other', game.instance_variable_get(:@pending_profile_id)
+  assert.equal! '+ ADD PROFILE', game.instance_variable_get(:@profile_buttons)[-1][0]
+  def game.progress_snapshot_json; 'saved'; end
+  def game.playtime_stop; @stopped_test_playtime = true; end
+  def game.session_resume(row); @resumed_test_row = row; end
+  game.instance_variable_set(:@progress_loaded, true)
+  game.instance_variable_set(:@progress_saved_json, 'unsaved')
+  game.instance_variable_set(:@progress_request, nil)
+  game.instance_variable_set(:@progress_error, nil)
+  game.instance_variable_set(:@progress_conflict, false)
+  game.progress_finish_pending_action
+  assert.equal! nil, game.instance_variable_get(:@resumed_test_row)
+  game.instance_variable_set(:@progress_saved_json, 'saved')
+  game.instance_variable_set(:@account_request, { complete: false })
+  game.progress_finish_pending_action
+  assert.equal! nil, game.instance_variable_get(:@resumed_test_row)
+  game.instance_variable_set(:@account_request, nil)
+  game.progress_finish_pending_action
+  assert.equal! true, game.instance_variable_get(:@stopped_test_playtime)
+  assert.equal! 'other', game.instance_variable_get(:@resumed_test_row)['id']
+  assert.equal! :account_loading, game.instance_variable_get(:@screen)
+end
+
+def test_profile_dropdown_paginates_without_losing_add_button args, assert
+  game = new_game
+  game.tick args
+  def game.sessions_read
+    (1..7).map { |i| { 'id' => i.to_s, 'username' => 'user' + i.to_s, 'email' => '', 'refresh' => 'token' } }
+  end
+  def game.profile_pixel_button(x, y, w, h, text, raw = false)
+    (@profile_buttons ||= []) << text
+    text == 'NEXT' && !@clicked_next && (@clicked_next = true)
+  end
+  game.instance_variable_set(:@account_id, '1')
+  game.instance_variable_set(:@profile_menu_open, true)
+  game.profile_menu
+  assert.equal! 1, game.instance_variable_get(:@profile_page)
+  assert.equal! '+ ADD PROFILE', game.instance_variable_get(:@profile_buttons)[-1]
+  game.instance_variable_set(:@profile_buttons, [])
+  game.profile_menu
+  buttons = game.instance_variable_get(:@profile_buttons)
+  assert.true! buttons.include?('user6') && buttons.include?('user7')
+  assert.true! !buttons.include?('user1')
+  assert.equal! '+ ADD PROFILE', buttons[-1]
+end
+
+def test_profile_dropdown_add_preserves_current_session args, assert
+  game = new_game
+  game.tick args
+  def game.sessions_read; []; end
+  def game.profile_pixel_button(x, y, w, h, text, raw = false); text == '+ ADD PROFILE'; end
+  def game.progress_snapshot_json; 'saved'; end
+  def game.playtime_stop; end
+  game.instance_variable_set(:@account_id, 'old')
+  game.instance_variable_set(:@profile_menu_open, true)
+  game.profile_menu
+  assert.equal! :add_profile, game.instance_variable_get(:@progress_pending_action)
+  game.instance_variable_set(:@progress_loaded, true)
+  game.instance_variable_set(:@progress_saved_json, 'saved')
+  game.instance_variable_set(:@progress_request, nil)
+  game.instance_variable_set(:@account_request, nil)
+  game.instance_variable_set(:@progress_error, nil)
+  game.instance_variable_set(:@progress_conflict, false)
+  game.progress_finish_pending_action
+  assert.equal! 'old', game.instance_variable_get(:@previous_account_id)
+  assert.equal! :account_login, game.instance_variable_get(:@screen)
 end
 
 def test_text_editor_clipboard_and_selection args, assert
