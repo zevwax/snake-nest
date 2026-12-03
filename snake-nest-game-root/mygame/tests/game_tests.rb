@@ -1510,9 +1510,24 @@ def test_text_editor_scrolls_and_highlights_selection args, assert
   args.outputs[:nest_scene].primitives.clear
   game.editor_draw(:email, 100, 100, 300, 56, 36)
   assert.true! game.instance_variable_get(:@editor_view_start) > 0
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }
-  assert.true! labels[-1][:text].length < 80
+  glyphs = args.outputs[:nest_editor_email].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.true! glyphs.length > 0 && glyphs.length < 80
+  assert.true! glyphs.all? { |p| p[:w] == 6 && p[:h] == 8 }
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:g] == 95 && p[:b] == 95 }
+end
+
+def test_text_editor_uses_one_font_for_unsupported_unicode args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_focus, :username)
+  game.instance_variable_get(:@account_fields)[:username] = 'тест💠abc'
+  game.editor_begin(:username)
+  args.outputs[:nest_scene].primitives.clear
+  game.editor_draw(:username, 100, 100, 300, 56, 36)
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }
+  assert.true! labels.any? { |p| p[:text] == 'тест💠abc' && p[:font] == SnakeNestLocalization::FONT }
+  assert.true! !args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_editor_username }
+  assert.equal! false, game.instance_variable_get(:@editor_pixel_mode)
 end
 
 def test_release_gate_and_banner args, assert

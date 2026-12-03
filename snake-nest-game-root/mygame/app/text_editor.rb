@@ -143,6 +143,7 @@ module SnakeNestTextEditor
 
   def editor_width(text, size)
     return 0 if text.empty?
+    return editor_chars(text).length * 6 * 1280.0 / 509 if @editor_pixel_mode
     DR.calcstringbox(text, size_px: size, font: SnakeNestLocalization::FONT)[0]
   end
 
@@ -150,6 +151,9 @@ module SnakeNestTextEditor
   def editor_draw(field, x, y, width, height, size)
     value = @account_fields[field] || ''
     chars = editor_chars(value)
+    # Keep text, caret, hit testing and selection on the same font metrics.
+    # An unsupported glyph makes the entire field use the previous font.
+    @editor_pixel_mode = chars.all? { |char| card_glyph_position(char) }
     focused = @account_focus == field
     editor_begin(field) if focused
     start = focused ? [[@editor_view_start || 0, 0].max, chars.length].min : 0
@@ -202,11 +206,20 @@ module SnakeNestTextEditor
         rect(sel_x, y + 5, sel_w, height - 10, [0, 95, 95])
       end
     end
-    scene_primitives << { x: x + 10, y: y + (height + size) / 2, text: chars[start...finish].join,
-      font: SnakeNestLocalization::FONT, size_px: size, r: 0, g: 220, b: 220, primitive_marker: :label }
+    visible = chars[start...finish].join
+    if @editor_pixel_mode
+      target = "nest_editor_#{field}".to_sym
+      pixel_grid_text(target, visible, x + 10 + editor_width(visible, size) / 2.0,
+        y + (height - 8 * 720.0 / 286) / 2.0, width - 22, [0, 220, 220])
+      scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: target, scale_quality_enum: 0 }
+    else
+      scene_primitives << { x: x + 10, y: y + (height + size) / 2, text: visible,
+        font: SnakeNestLocalization::FONT, size_px: size, r: 0, g: 220, b: 220, primitive_marker: :label }
+    end
     if focused && Kernel.tick_count % 60 < 30
       caret_x = x + 10 + editor_width(chars[start...@editor_caret].join, size)
       rect(caret_x, y + 6, 2, height - 12, [0, 255, 255])
     end
+    @editor_pixel_mode = false
   end
 end
