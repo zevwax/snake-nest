@@ -1047,6 +1047,27 @@ def test_account_entry_and_json args, assert
   game.tick args
 end
 
+def test_account_settings_use_pixel_grid_and_keep_fields_editable args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :account_settings)
+  game.instance_variable_set(:@account_id, '12345678-1234-1234-1234-123456789abc')
+  fields = game.instance_variable_get(:@account_fields)
+  fields[:username] = 'snake'
+  fields[:email] = 'snake@example.test'
+  fields[:password] = 'Pass-123'
+  args.outputs[:nest_scene].primitives.clear
+  args.outputs[:nest_settings_text].primitives.clear
+  game.account_settings_screen
+  glyphs = args.outputs[:nest_settings_text].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.true! glyphs.length > 50
+  assert.true! glyphs.all? { |p| p[:w] == 6 && p[:h] == 8 }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_settings_text }
+  assert.equal! 'snake', fields[:username]
+  assert.equal! 'snake@example.test', fields[:email]
+  assert.equal! 'Pass-123', fields[:password]
+end
+
 def test_account_profile_response args, assert
   game = new_game
   game.tick args

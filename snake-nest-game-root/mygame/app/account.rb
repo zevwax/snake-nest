@@ -205,7 +205,7 @@ module SnakeNestAccount
   end
 
   def account_field(x, y, name, field, width = 820)
-    label(x, y + 99, name, 12)
+    account_grid_label(name, x, y + 78, 0, 800)
     editor_draw(field, x, y - 8, width, 73, 33)
   end
 
@@ -219,19 +219,19 @@ module SnakeNestAccount
     editor_draw(field, 410, y, 500, 56, 36)
   end
 
-  def auth_submit_button(x, y, w, h, text, enabled)
+  def auth_submit_button(x, y, w, h, text, enabled, target = :nest_auth_text)
     hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     rect(x, y, w, h, [0, 25, 25])
     border(x, y, w, h, color)
-    unless pixel_grid_text(:nest_auth_text, translate(text), x + w / 2, y + 17, w - 4, color)
+    unless pixel_grid_text(target, translate(text), x + w / 2, y + (h - 8 * 720.0 / 286) / 2.0, w - 4, color)
       label(x + w / 2, y + h / 2 + 26, text, 21, color, 1)
     end
     enabled && hit?(x, y, w, h)
   end
 
-  def auth_present_text
-    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_auth_text, scale_quality_enum: 0 }
+  def auth_present_text(target = :nest_auth_text)
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: target, scale_quality_enum: 0 }
   end
 
   def auth_link(x, y, text)
@@ -263,29 +263,43 @@ module SnakeNestAccount
     auth_present_text
   end
 
+  def account_grid_label(text, x, bottom, align = 0, max_width = 800, color = [0, 220, 220])
+    value = translate(text)
+    width = editor_chars(value).length * 6 * 1280.0 / 509
+    center = align == 2 ? x - width / 2 : (align == 1 ? x : x + width / 2)
+    unless pixel_grid_text(:nest_settings_text, value, center, bottom, max_width, color)
+      label(x, bottom + 26, text, 10, color, align)
+    end
+  end
+
   def account_settings_screen
-    frame('ACCOUNT', 'ACCOUNT DETAILS')
+    rect(0, 0, 1280, 720, [0, 9, 9])
+    rect(0, 660, 1280, 60, [0, 20, 20])
+    rect(0, 658, 1280, 2, [0, 135, 135])
+    account_grid_label('ACCOUNT', 190, 680, 0, 450, [0, 255, 255])
+    account_grid_label('ACCOUNT DETAILS', 700, 680, 0, 560, [0, 150, 150])
     account_text_input
-    label(115, 625, "ID: #{@account_id}", 11)
-    label(1160, 625, playtime_label, 10, [0, 190, 190], 2)
+    account_grid_label("ID: #{@account_id}", 115, 600, 0, 700)
+    account_grid_label(playtime_label, 1160, 600, 2, 320, [0, 190, 190])
     account_field(115, 500, 'USERNAME', :username, 800)
-    account_send(:username, @account_fields[:username]) if button(935, 492, 220, 44, 'SAVE', !@account_request)
+    account_send(:username, @account_fields[:username]) if auth_submit_button(935, 492, 220, 44, 'SAVE', !@account_request, :nest_settings_text)
     account_field(115, 380, 'EMAIL', :email, 800)
-    account_send(:email, @account_fields[:email].strip) if button(935, 372, 220, 44, 'SAVE', !@account_request)
+    account_send(:email, @account_fields[:email].strip) if auth_submit_button(935, 372, 220, 44, 'SAVE', !@account_request, :nest_settings_text)
     account_field(115, 260, 'PASSWORD', :password, 800)
-    account_send(:password, @account_fields[:password]) if button(935, 252, 220, 44, 'SAVE', !@account_request)
+    account_send(:password, @account_fields[:password]) if auth_submit_button(935, 252, 220, 44, 'SAVE', !@account_request, :nest_settings_text)
     paragraph(120, 220, @account_message, 9, 1000)
-    if button(160, 95, 230, 45, 'BACK', !@account_request)
+    if auth_submit_button(160, 95, 230, 45, 'BACK', !@account_request, :nest_settings_text)
       DR.stop_text_input
       switch_screen(@profile_return || :menu)
     end
-    if button(440, 95, 400, 45, 'SWITCH ACCOUNT', !@account_request)
+    if auth_submit_button(440, 95, 400, 45, 'SWITCH ACCOUNT', !@account_request, :nest_settings_text)
       @progress_pending_action = :switch_account
       @progress_dirty = true
     end
-    if button(890, 95, 230, 45, 'SIGN OUT', !@account_request)
+    if auth_submit_button(890, 95, 230, 45, 'SIGN OUT', !@account_request, :nest_settings_text)
       @progress_pending_action = :sign_out
       @progress_dirty = true
     end
+    auth_present_text(:nest_settings_text)
   end
 end
