@@ -1867,7 +1867,7 @@ module Main
     # The supplied infographic symbols mark cost, damage and health.
     p << { x: 2, y: 302, w: 54, h: 54, path: 'sprites/nest/infographics/Scale.png', r: 0, g: 210, b: 210 }
     p << { x: 29, y: 339, text: data[:cost].to_s, font: SnakeNestLocalization::FONT, size_px: 24 * TEXT_SCALE, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
-    p << { x: 5, y: 5, w: 54, h: 48, path: 'sprites/nest/infographics/Mouth.png', r: 0, g: 220, b: 220 }
+    p << { x: 5, y: 5, w: 54, h: 48, path: 'sprites/nest/infographics/Drop.png', r: 0, g: 220, b: 220 }
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
     p << { x: 32, y: 48, text: translate(attack_text.to_s), font: SnakeNestLocalization::FONT, size_px: (data[:atk_label] ? 11 : 22) * TEXT_SCALE, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
