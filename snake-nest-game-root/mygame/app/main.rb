@@ -238,7 +238,7 @@ module Main
     suspended = (parts[3] || '').split(',')
     return nil if cards.length < 1 || cards.any? { |id| !CARDS[id] && id != 'fetch' }
     return nil if suspended.any? { |id| id != 'fetch' }
-    return nil if indices.empty? || indices.length > 8 || indices.uniq.length != indices.length || indices.any? { |i| i < 0 || i >= cards.length }
+    return nil if indices.length > 8 || indices.uniq.length != indices.length || indices.any? { |i| i < 0 || i >= cards.length }
     active = []
     equipped = []
     cards.each_with_index do |id, old_index|
@@ -250,7 +250,7 @@ module Main
       end
     end
     return nil if active.empty?
-    equipped = [0] if equipped.empty?
+    equipped = [0] if equipped.empty? && !indices.empty?
     { foils: active, equipped: equipped, suspended: suspended }
   end
 
@@ -359,7 +359,7 @@ module Main
     rect(0, 0, 1280, 720, [0, 9, 9])
     rect(0, 660, 1280, 60, [0, 20, 20])
     label(190, 704, title, 26, [0, 255, 255])
-    label(700, 704, subtitle, 14, [0, 150, 150])
+    label(700, 704, subtitle, 14, [0, 150, 150]) unless subtitle.to_s.empty?
     rect(0, 658, 1280, 2, [0, 135, 135])
   end
 
@@ -397,12 +397,10 @@ module Main
 
   def menu
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: menu_background(Kernel.tick_count), scale_quality_enum: 0 }
-    menu_pixel_text('A CARD DUEL IN THE DARK', 640, 645, 1200)
     switch_screen(:play) if menu_nav_button(520, 250, 240, 46, 'PLAY')
     switch_screen(:deck) if menu_nav_button(520, 195, 240, 46, 'DECK')
     switch_screen(:settings) if menu_nav_button(520, 140, 240, 46, 'SETTINGS')
     switch_screen(:quit) if menu_nav_button(520, 85, 240, 46, 'EXIT')
-    menu_pixel_text('THE NEST IS LISTENING', 640, 8, 1200)
     if @resume_screen && menu_nav_button(520, 305, 240, 46, 'CONTINUE')
       destination = @resume_screen
       @resume_screen = nil
@@ -446,12 +444,13 @@ module Main
   def play_menu
     frame('PLAY', 'CHOOSE YOUR PATH')
     label(640, 520, 'A path opens beneath the table.', 22, [0, 210, 210], 1)
-    if button(470, 390, 340, 60, 'OFFLINE  /  BEGIN A RUN')
+    if button(470, 390, 340, 60, 'OFFLINE  /  BEGIN A RUN', !@equipped.empty?)
       switch_screen(:difficulty)
     end
-    if button(470, 310, 340, 60, 'ONLINE  /  DUEL', !!release_available?)
+    if button(470, 310, 340, 60, 'ONLINE  /  DUEL', !!release_available? && !@equipped.empty?)
       online_start
     end
+    label(640, 180, 'At least one card must remain in the run deck.', 12, [0, 150, 150], 1) if @equipped.empty?
     if release_outdated?
       label(640, 292, 'UPDATE REQUIRED FOR ONLINE', 10, [0, 180, 180], 1)
     elsif !@release_latest
@@ -475,11 +474,12 @@ module Main
       @difficulty = level if button(195 + index * 225, 410, 210, 55, text, unlocked)
     end
     label(640, 340, 'Win on HARD to unlock MASTER.', 13, [0, 180, 180], 1)
-    start_run if button(440, 230, 400, 55, 'BEGIN RUN')
+    start_run if button(440, 230, 400, 55, 'BEGIN RUN', !@equipped.empty?)
     switch_screen(:play) if button(520, 140, 240, 45, 'BACK')
   end
 
   def online_start
+    return false if @equipped.empty?
     return false unless release_available?
     switch_screen(:online)
     @net_token = nil
@@ -831,7 +831,7 @@ module Main
         save_collection
       end
     when :equipped
-      if up.y >= 380 && up.y < 560 && up.x >= 185 && up.x < 1090 && @equipped.length > 1
+      if up.y >= 380 && up.y < 560 && up.x >= 185 && up.x < 1090
         @equipped.delete(d[:index])
         save_collection
       end
@@ -1304,7 +1304,7 @@ module Main
   end
 
   def deck_screen
-    frame('YOUR DECK', 'DRAG FOILS BETWEEN RESERVE AND RUN')
+    frame('YOUR DECK', '')
     label(190, 632, "RESERVE  /  #{@foils.length - @equipped.length}", 17)
     label(190, 324, "RUN DECK  /  #{@equipped.length} OF 8", 17)
     rect(185, 306, 910, 1, [0, 85, 85])
@@ -1327,7 +1327,7 @@ module Main
       card(x, 105, @foils[idx], true, false, 100, 180) unless drag_origin?(:equipped, idx)
     end
     finish_card_drag
-    label(190, 70, 'At least one card must remain in the run deck.', 14, [0, 150, 150])
+    label(190, 70, 'At least one card must remain in the run deck.', 14, [0, 150, 150]) if @equipped.empty?
     switch_screen(:menu) if button(910, 28, 175, 40, 'BACK')
   end
 
@@ -1447,6 +1447,7 @@ module Main
   end
 
   def start_run
+    return false if @equipped.empty?
     @resume_screen = nil
     @difficulty ||= :normal
     @difficulty = :normal if @difficulty == :master && !@master_unlocked
@@ -1930,18 +1931,19 @@ module Main
     frame = hp ? 2 : 1
     p << { x: 0, y: 0, w: 240, h: 360, path: "sprites/nest/card_layout/frame_#{frame}.png" }
 
-    # Render the title separately so it rotates with the complete card face.
-    name_target = @args.outputs["nest_card_name_#{@card_index}".to_sym]
-    name_target.w = 200
-    name_target.h = 32
-    name_target.background_color = [0, 0, 0, 0]
-    name = translate(data[:name])
-    unless card_pixel_text(name_target.primitives, name, 100, 4, 195, 3, [0, 0, 0])
-      name_size = 28
-      name_size -= 1 while name_size > 8 && DR.calcstringbox(name, size_px: name_size, font: SnakeNestLocalization::FONT)[0] > 195
-      name_target.primitives << { x: 100, y: 28, text: name, font: SnakeNestLocalization::FONT, size_px: name_size, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
+    # Six separate, rotated glyphs occupy the six 6×5 slots of the
+    # supplied 43×67 card template, reading upwards from the bottom slot.
+    editor_chars(translate(data[:name]))[0, 6].to_a.each_with_index do |char, index|
+      source = card_glyph_position(char) || card_glyph_position('?')
+      glyph_w = 5 * 360.0 / 67
+      glyph_h = 6 * 240.0 / 43
+      center_x = 4 * 240.0 / 43
+      center_y = (20.5 + index * 6) * 360.0 / 67
+      p << { x: center_x - glyph_w / 2, y: center_y - glyph_h / 2,
+        w: glyph_w, h: glyph_h, angle: 90, path: 'sprites/nest/fonts/dinowyde_wip.png',
+        source_x: source[0], source_y: 384 - source[1] - 8, source_w: 6, source_h: 8,
+        r: 0, g: 0, b: 0, scale_quality_enum: 0 }
     end
-    p << { x: -72, y: 160, w: 200, h: 32, path: "nest_card_name_#{@card_index}".to_sym, angle: 90 }
 
     sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : data[:sigil]
     unless sigils.empty? || sigils == 'NONE'

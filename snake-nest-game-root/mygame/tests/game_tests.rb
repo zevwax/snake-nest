@@ -177,6 +177,19 @@ def test_menu_text_uses_background_pixel_grid args, assert
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_menu_text && p[:scale_quality_enum] == 0 }
 end
 
+def test_main_menu_omits_slogans args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@account_id, nil)
+  def game.menu_pixel_text(text, *args); (@seen_menu_text ||= []) << text; end
+  game.menu
+  shown = game.instance_variable_get(:@seen_menu_text)
+  assert.true! !shown.include?('A CARD DUEL IN THE DARK')
+  assert.true! !shown.include?('THE NEST IS LISTENING')
+  assert.true! shown.include?('PLAY')
+end
+
 def test_menu_animation_uses_existing_frame_names args, assert
   game = new_game
   assert.equal! 'sprites/nest/menu_00.png', game.menu_background(5)
@@ -374,6 +387,59 @@ def test_online_journal_replays_without_skipping_or_duplicate_events args, asser
   assert.equal! 8, game.instance_variable_get(:@net_visual)['enemy']['hp']
   assert.equal! 1, game.instance_variable_get(:@net_visual)['turn']
   assert.equal! false, game.online_animating?
+end
+
+def test_six_card_name_glyphs_follow_template_slots args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_card_0].primitives.clear
+  game.card(100, 100, 'snake', false, false, 101, 141)
+  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:angle] == 90 }
+  assert.equal! 6, glyphs.length
+  expected = game.editor_chars('DEAD M').map { |c| game.card_glyph_position(c)[0] }
+  assert.equal! expected, glyphs.map { |glyph| glyph[:source_x] }
+  assert.true! glyphs.each_cons(2).all? { |a, b| b[:y] > a[:y] }
+  game.instance_variable_set(:@language, 'ru')
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_card_0].primitives.clear
+  game.card(100, 100, 'double', false, false, 101, 141)
+  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:angle] == 90 }
+  assert.equal! 6, glyphs.length
+  assert.equal! game.editor_chars('РАЗДВО').map { |c| game.card_glyph_position(c)[0] }, glyphs.map { |p| p[:source_x] }
+end
+
+def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :deck)
+  game.instance_variable_set(:@click, nil)
+  game.instance_variable_set(:@foils, ['snake'])
+  game.instance_variable_set(:@equipped, [0])
+  args.outputs[:nest_scene].primitives.clear
+  game.deck_screen
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  assert.true! !labels.include?('At least one card must remain in the run deck.')
+  assert.true! !labels.include?('DRAG FOILS BETWEEN RESERVE AND RUN')
+  mouse = args.inputs.mouse
+  mouse.buttons.left.down = TestClick.new(200, 150)
+  game.begin_card_drag(:equipped, 0, 'snake', 190, 105, 100, 180, true)
+  mouse.buttons.left.down = nil
+  mouse.buttons.left.up = TestClick.new(200, 400)
+  game.finish_card_drag
+  mouse.buttons.left.up = nil
+  assert.equal! [], game.instance_variable_get(:@equipped)
+  args.outputs[:nest_scene].primitives.clear
+  game.deck_screen
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  assert.true! labels.include?('At least one card must remain in the run deck.')
+  assert.equal! false, game.start_run
+  game.instance_variable_set(:@release_latest, 10)
+  assert.equal! false, game.online_start
+  restored = game.progress_validate_snapshot(DR.parse_json(game.progress_snapshot_json))
+  assert.equal! [], restored[:equipped]
+  assert.equal! [], game.decode_collection('SNAKE1|snake||')[:equipped]
 end
 
 def test_starting_deck_uses_only_equipped_cards args, assert
@@ -953,8 +1019,8 @@ def test_localization_and_custom_font args, assert
   assert.equal! SnakeNestLocalization::FONT, label[:font]
   game.instance_variable_set(:@card_index, 0)
   game.card(100, 100, 'alpha', false, false, 100, 140)
-  glyphs = args.outputs[:nest_card_name_1].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.true! glyphs.length >= 5
+  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:angle] == 90 && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.equal! 5, glyphs.length
   assert.true! glyphs.any? { |p| p[:source_x] == 96 && p[:source_y] == 248 }
   assert.equal! false, game.set_language('invalid')
   assert.equal! 'en', game.language_from_save(nil)
@@ -981,7 +1047,7 @@ def test_threefold_text_and_temporary_card_removal args, assert
   assert.true! glyphs.any? { |p| p[:source_x] == 24 && p[:source_y] == 344 }
   assert.true! glyphs.any? { |p| p[:source_x] == 36 && p[:source_y] == 352 }
   assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/card_layout/frame_1.png' }
-  assert.true! args.outputs[:nest_card_name_1].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.equal! 5, args.outputs[:nest_card_0].primitives.count { |p| p.is_a?(Hash) && p[:angle] == 90 }
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_card_0].primitives.clear
   game.card(100, 100, 'alpha', true, true, 101, 141, 5)
