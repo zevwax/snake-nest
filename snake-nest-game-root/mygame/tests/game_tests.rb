@@ -1660,10 +1660,10 @@ def test_release_gate_and_banner args, assert
   game.instance_variable_set(:@in_tick, false)
   game.instance_variable_set(:@release_latest, nil)
   assert.equal! false, game.online_start
-  game.release_apply({ 'latest_version' => 10, 'download_url' => nil }, false)
+  game.release_apply({ 'latest_version' => 12, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 11, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
+  game.release_apply({ 'latest_version' => 13, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
@@ -1673,8 +1673,8 @@ def test_release_gate_and_banner args, assert
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
-  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 12 })
-  assert.equal! 12, game.instance_variable_get(:@release_latest)
+  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 14 })
+  assert.equal! 14, game.instance_variable_get(:@release_latest)
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
 end
 
@@ -1751,5 +1751,5 @@ def test_build_stamp_is_last_even_over_transition args, assert
   assert.equal! 255, output[-3][:a], 'stamp remains over fully black transition'
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! 10, SnakeNestRelease::CLIENT_VERSION, 'display text does not publish an online release'
+  assert.equal! 12, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
 end

@@ -1,6 +1,6 @@
 module SnakeNestRelease
-  # Only change this after the user accepts the current version.
-  CLIENT_VERSION = 10
+  # Change this and the database latest_version together when the user requests V NNNN.
+  CLIENT_VERSION = 12
 
   def release_setup
     @release_latest = nil

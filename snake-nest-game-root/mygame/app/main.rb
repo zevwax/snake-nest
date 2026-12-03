@@ -62,9 +62,6 @@ module Main
   MAP_MOVE_TICKS = 42
   MAP_HOLD_TICKS = 18
 
-  # User-requested display label; independent of the published online release gate.
-  DISPLAY_VERSION = '0012'
-
   TRANSITION_PHASE_TICKS = 15 # 250 ms at DragonRuby's fixed 60 Hz
 
   def tick args
@@ -199,7 +196,7 @@ module Main
 
   def build_stamp(now = Time.now)
     utc = now.utc
-    "V #{DISPLAY_VERSION}  #{utc.year.to_s.rjust(4, '0')}-#{utc.month.to_s.rjust(2, '0')}-#{utc.day.to_s.rjust(2, '0')} #{utc.hour.to_s.rjust(2, '0')}:#{utc.min.to_s.rjust(2, '0')}:#{utc.sec.to_s.rjust(2, '0')} UTC"
+    "V #{SnakeNestRelease::CLIENT_VERSION.to_s.rjust(4, '0')}  #{utc.year.to_s.rjust(4, '0')}-#{utc.month.to_s.rjust(2, '0')}-#{utc.day.to_s.rjust(2, '0')} #{utc.hour.to_s.rjust(2, '0')}:#{utc.min.to_s.rjust(2, '0')}:#{utc.sec.to_s.rjust(2, '0')} UTC"
   end
 
   def present_scene
