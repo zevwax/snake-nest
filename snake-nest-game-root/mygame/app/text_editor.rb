@@ -63,6 +63,13 @@ module SnakeNestTextEditor
     clean = []
     editor_chars(text.to_s).each do |char|
       next if char.ord < 32 || char.ord == 127
+      if @editor_field == :username
+        byte = char.bytes
+        next unless byte.length == 1
+        code = byte[0]
+        char = (code + 32).chr if code >= 65 && code <= 90
+        next unless (char >= 'a' && char <= 'z') || (char >= '0' && char <= '9') || char == '_'
+      end
       break if clean.length >= room
       clean << char
     end

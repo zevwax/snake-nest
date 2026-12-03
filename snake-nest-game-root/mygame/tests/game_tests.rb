@@ -420,7 +420,7 @@ def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
   args.outputs[:nest_scene].primitives.clear
   game.deck_screen
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
-  assert.true! !labels.include?('At least one card must remain in the run deck.')
+  assert.true! !labels.include?('Select at least one voucher for the run deck.')
   assert.true! !labels.include?('DRAG FOILS BETWEEN RESERVE AND RUN')
   mouse = args.inputs.mouse
   mouse.buttons.left.down = TestClick.new(200, 150)
@@ -433,7 +433,7 @@ def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
   args.outputs[:nest_scene].primitives.clear
   game.deck_screen
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
-  assert.true! labels.include?('At least one card must remain in the run deck.')
+  assert.true! labels.include?('Select at least one voucher for the run deck.')
   assert.equal! false, game.start_run
   game.instance_variable_set(:@release_latest, 10)
   assert.equal! false, game.online_start
@@ -1752,4 +1752,34 @@ def test_build_stamp_is_last_even_over_transition args, assert
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
   assert.equal! 12, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
+end
+
+def test_voucher_reward_gives_normal_card_and_is_staged args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@run_deck, [])
+  game.instance_variable_set(:@run_earned_foils, [])
+  game.instance_variable_set(:@bonus_type, :treasure)
+  game.instance_variable_set(:@bonus_choices, ['snake', 'alpha'])
+  game.instance_variable_set(:@bonus_return, :map)
+  assert.true! game.choose_bonus_card(0)
+  assert.equal! 'snake', game.card_id(game.instance_variable_get(:@run_deck)[0])
+  assert.equal! ['snake'], game.instance_variable_get(:@run_earned_foils)
+  args.outputs[:nest_scene].primitives.clear
+  game.instance_variable_set(:@card_index, 0)
+  game.card(100, 100, 'snake', true, false, 100, 180, nil, false)
+  image = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == :nest_card_0 }
+  assert.equal! [255, 255, 255], [image[:r], image[:g], image[:b]], 'voucher produces an ordinary card'
+end
+
+def test_username_input_and_paste_are_lowercase_ascii_only args, assert
+  game = new_game
+  game.account_setup
+  game.editor_begin(:username)
+  assert.equal! 'user_1234', game.editor_replace('', 'User_1234 !Ж💠', 32)
+  game.editor_command('user_1234', :select_all, 32)
+  def game.editor_clipboard_read; 'NEW_Name-5'; end
+  assert.equal! 'new_name5', game.editor_command('user_1234', :paste, 32)
+  game.editor_begin(:password)
+  assert.equal! 'Ab!Ж', game.editor_replace('', 'Ab!Ж', 128)
 end

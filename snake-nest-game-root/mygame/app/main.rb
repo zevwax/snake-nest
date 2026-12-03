@@ -459,7 +459,7 @@ module Main
     if button(470, 310, 340, 60, 'ONLINE  /  DUEL', !!release_available? && !@equipped.empty?)
       online_start
     end
-    label(640, 180, 'At least one card must remain in the run deck.', 12, [0, 150, 150], 1) if @equipped.empty?
+    label(640, 180, 'Select at least one voucher for the run deck.', 12, [0, 150, 150], 1) if @equipped.empty?
     if release_outdated?
       label(640, 292, 'UPDATE REQUIRED FOR ONLINE', 10, [0, 180, 180], 1)
     elsif !@release_latest
@@ -1336,7 +1336,7 @@ module Main
       card(x, 105, @foils[idx], true, false, 100, 180) unless drag_origin?(:equipped, idx)
     end
     finish_card_drag
-    label(190, 70, 'At least one card must remain in the run deck.', 14, [0, 150, 150]) if @equipped.empty?
+    label(190, 70, 'Select at least one voucher for the run deck.', 14, [0, 150, 150]) if @equipped.empty?
     switch_screen(:menu) if button(910, 28, 175, 40, 'BACK')
   end
 
@@ -1988,12 +1988,8 @@ module Main
     tilt[2] += ((hovered ? 1.0 : 0.0) - tilt[2]) * 0.20
     # Project a planar card in three dimensions. Subdividing the texture keeps
     # perspective interpolation smooth instead of folding along one diagonal.
-    if foil
-      reflect = (tilt[0] * 0.65 + tilt[1] * 0.35)
-      tint = reflect >= 0 ? [185 + (70 * reflect).to_i, 210, 255] : [230, 210 + (45 * -reflect).to_i, 255]
-    else
-      tint = [255, 255, 255]
-    end
+    # Vouchers generate ordinary cards; the legacy foil flag is retained only for save compatibility.
+    tint = [255, 255, 255]
     if tilt[2] < 0.001
       scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, r: tint[0], g: tint[1], b: tint[2] }
     else
@@ -2070,7 +2066,7 @@ module Main
   end
 
   BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', river: 'RIVER', treasure: 'TREASURE' }
-  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this run.', sacrifice: "Transfer one card's sigils to another.", river: 'End the run and save found foils.', treasure: 'Choose one of two foil cards.' }
+  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this run.', sacrifice: "Transfer one card's sigils to another.", river: 'End the run and save found vouchers.', treasure: 'Choose one of two vouchers.' }
   SHOP_PRICES = { cards: 2, merge: 4, remove: 2, sacrifice: 4, river: 3, treasure: 8 }
 
   def enter_map_node(node)
@@ -2119,7 +2115,7 @@ module Main
   def run_victory_screen
     frame('RUN COMPLETE', 'FOUR LOCATIONS CLEARED')
     label(640, 550, 'YOU WIN', 28, [0, 255, 255], 1)
-    label(640, 460, 'Found foils have been saved.', 16, [0, 220, 220], 1)
+    label(640, 460, 'Found vouchers have been saved.', 16, [0, 220, 220], 1)
     label(640, 400, 'MASTER UNLOCKED', 15, [0, 220, 220], 1) if @run_difficulty == :hard
     continue_endless if button(390, 270, 500, 55, 'CONTINUE ENDLESS')
     if button(440, 175, 400, 50, 'FINISH RUN')
@@ -2208,7 +2204,7 @@ module Main
     @run_earned_foils = []
     save_collection
     @result_title = 'RUN ENDED'
-    @result_text = "Reached the river. #{saved} found foil(s) saved."
+    @result_text = "Reached the river. #{saved} found voucher(s) saved."
     switch_screen(:result)
   end
 
@@ -2237,8 +2233,8 @@ module Main
         choose_bonus_card(index) if button(x, 265, 120, 40, 'CHOOSE')
       end if @bonus_choices
     elsif @bonus_type == :river
-      label(640, 470, "Found foils to save: #{@run_earned_foils.length}", 20, [0, 220, 220], 1)
-      finish_run_at_river if button(450, 320, 380, 50, 'END RUN AND SAVE FOILS')
+      label(640, 470, "Found vouchers to save: #{@run_earned_foils.length}", 20, [0, 220, 220], 1)
+      finish_run_at_river if button(450, 320, 380, 50, 'END RUN AND SAVE VOUCHERS')
       complete_bonus if button(520, 240, 240, 45, 'CONTINUE RUN')
     else
       pages = [((@run_deck.length - 1) / 8).to_i, 0].max
