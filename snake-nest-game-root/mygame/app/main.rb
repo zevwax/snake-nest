@@ -1860,7 +1860,8 @@ module Main
     name_target.h = 32
     name_target.background_color = [0, 0, 0, 0]
     name = translate(data[:name])
-    name_size = 24 * TEXT_SCALE
+    # The rotated name texture is 32 pixels high; prevent tall glyph clipping.
+    name_size = 28
     name_size -= 1 while name_size > 8 && DR.calcstringbox(name, size_px: name_size, font: SnakeNestLocalization::FONT)[0] > 195
     name_target.primitives << { x: 100, y: 28, text: name, font: SnakeNestLocalization::FONT, size_px: name_size, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
     p << { x: -72, y: 160, w: 200, h: 32, path: "nest_card_name_#{@card_index}".to_sym, angle: 90 }
@@ -1868,14 +1869,14 @@ module Main
     sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : data[:sigil]
     unless sigils.empty?
       sigil_text = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
-      sigil_size = 19 * TEXT_SCALE
+      sigil_size = 18
       sigil_size -= 1 while sigil_size > 8 && DR.calcstringbox(sigil_text, size_px: sigil_size, font: SnakeNestLocalization::FONT)[0] > 140
       p << { x: 122, y: 94, text: sigil_text, font: SnakeNestLocalization::FONT, size_px: sigil_size, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
     end
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
     health_text = hp ? hp.to_s : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6')
-    [[data[:cost].to_s, 42, 341, 24 * TEXT_SCALE], [translate(attack_text.to_s), 42, 57, 22 * TEXT_SCALE], [health_text, 198, 57, 19 * TEXT_SCALE]].each do |value, vx, vy, max_size|
+    [[data[:cost].to_s, 42, 341, 32], [translate(attack_text.to_s), 42, 57, 32], [health_text, 198, 57, 32]].each do |value, vx, vy, max_size|
       size = max_size
       size -= 1 while size > 8 && DR.calcstringbox(value, size_px: size, font: SnakeNestLocalization::FONT)[0] > 54
       p << { x: vx, y: vy, text: value, font: SnakeNestLocalization::FONT, size_px: size, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
