@@ -1276,8 +1276,9 @@ def test_signup_and_login_forms_and_success_transition args, assert
   def game.sessions_read; []; end
   game.tick args
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
-  assert.true! labels.include?('Email:')
-  assert.true! labels.include?('SIGN UP')
+  glyphs = args.outputs[:nest_auth_text].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.true! glyphs.length >= 'Email:SIGN UP'.length
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_auth_text }
   assert.true! labels.include?('Have an account? Sign in')
   assert.equal! false, labels.include?('CHOOSE ACCOUNT')
   game.instance_variable_set(:@in_tick, false)
@@ -1289,9 +1290,9 @@ def test_signup_and_login_forms_and_success_transition args, assert
   args.outputs[:nest_scene].primitives.clear
   game.tick args
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
-  assert.true! labels.include?('Username:')
-  assert.true! labels.include?('Password:')
-  assert.true! labels.include?('SIGN IN')
+  glyphs = args.outputs[:nest_auth_text].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.true! glyphs.length >= 'Username:Password:SIGN IN'.length
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_auth_text }
   assert.true! labels.include?("Don't have an account? Sign up")
 end
 

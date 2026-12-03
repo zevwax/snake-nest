@@ -211,8 +211,27 @@ module SnakeNestAccount
 
   # Authentication forms intentionally contain only the requested fields and actions.
   def auth_inline_field(y, name, field)
-    label(380, y + 50, name, 13, [0, 190, 190], 2)
+    caption = translate(name)
+    width = editor_chars(caption).length * 6 * 1280.0 / 509
+    unless pixel_grid_text(:nest_auth_text, caption, 380 - width / 2, y + 18, 360, [0, 190, 190])
+      label(380, y + 50, name, 13, [0, 190, 190], 2)
+    end
     editor_draw(field, 410, y, 500, 56, 36)
+  end
+
+  def auth_submit_button(x, y, w, h, text, enabled)
+    hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
+    color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
+    rect(x, y, w, h, [0, 25, 25])
+    border(x, y, w, h, color)
+    unless pixel_grid_text(:nest_auth_text, translate(text), x + w / 2, y + 17, w - 4, color)
+      label(x + w / 2, y + h / 2 + 26, text, 21, color, 1)
+    end
+    enabled && hit?(x, y, w, h)
+  end
+
+  def auth_present_text
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_auth_text, scale_quality_enum: 0 }
   end
 
   def auth_link(x, y, text)
@@ -229,17 +248,19 @@ module SnakeNestAccount
     account_text_input
     auth_inline_field(440, 'Username:', :username)
     auth_inline_field(350, 'Password:', :password)
-    account_send(:login) if button(480, 250, 320, 55, 'SIGN IN', !@account_request)
+    account_send(:login) if auth_submit_button(480, 250, 320, 55, 'SIGN IN', !@account_request)
     account_open(:account_register) if !@account_request && auth_link(640, 210, "Don't have an account? Sign up")
     paragraph(180, 160, @account_message, 9, 920) unless @account_message.to_s.empty?
+    auth_present_text
   end
 
   def account_register_screen
     account_text_input
     auth_inline_field(420, 'Email:', :email)
-    account_send(:register) if button(480, 320, 320, 55, 'SIGN UP', !@account_request)
+    account_send(:register) if auth_submit_button(480, 320, 320, 55, 'SIGN UP', !@account_request)
     account_open(:account_login) if !@account_request && auth_link(640, 280, 'Have an account? Sign in')
     paragraph(180, 225, @account_message, 9, 920) unless @account_message.to_s.empty?
+    auth_present_text
   end
 
   def account_settings_screen
