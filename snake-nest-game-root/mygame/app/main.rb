@@ -62,6 +62,9 @@ module Main
   MAP_MOVE_TICKS = 42
   MAP_HOLD_TICKS = 18
 
+  # User-requested display label; independent of the published online release gate.
+  DISPLAY_VERSION = '0012'
+
   TRANSITION_PHASE_TICKS = 15 # 250 ms at DragonRuby's fixed 60 Hz
 
   def tick args
@@ -194,12 +197,22 @@ module Main
     end
   end
 
+  def build_stamp(now = Time.now)
+    utc = now.utc
+    "V #{DISPLAY_VERSION}  #{utc.year.to_s.rjust(4, '0')}-#{utc.month.to_s.rjust(2, '0')}-#{utc.day.to_s.rjust(2, '0')} #{utc.hour.to_s.rjust(2, '0')}:#{utc.min.to_s.rjust(2, '0')}:#{utc.sec.to_s.rjust(2, '0')} UTC"
+  end
+
   def present_scene
     @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
     alpha = transition_alpha
     if alpha > 0
       @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :solid, r: 0, g: 0, b: 0, a: alpha }
     end
+    # The stamp is composited last, including over fully opaque transitions.
+    stamp = build_stamp
+    pixel_grid_text(:nest_build_stamp, stamp, 245, 8, 480, [0, 255, 255])
+    @args.outputs.primitives << { x: 0, y: 0, w: 490, h: 32, path: :solid, r: 0, g: 0, b: 0, a: 255 }
+    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_build_stamp, scale_quality_enum: 0 }
   end
 
   def setup

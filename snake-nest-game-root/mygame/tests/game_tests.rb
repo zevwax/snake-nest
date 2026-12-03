@@ -1735,3 +1735,21 @@ def test_playtime_journal_round_trip args, assert
   assert.equal! [row], game.playtime_read(id)
   DR.delete_file(game.playtime_path(id))
 end
+
+def test_build_stamp_is_last_even_over_transition args, assert
+  game = new_game
+  game.tick args
+  assert.equal! 'V 0012  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
+  assert.equal! 'V 0012  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
+  args.outputs.primitives.clear
+  args.outputs[:nest_build_stamp].primitives.clear
+  game.instance_variable_set(:@transition, { to: :play, elapsed: 15 })
+  game.present_scene
+  output = args.outputs.primitives
+  assert.equal! :nest_build_stamp, output[-1][:path]
+  assert.equal! :solid, output[-2][:path]
+  assert.equal! 255, output[-3][:a], 'stamp remains over fully black transition'
+  glyphs = args.outputs[:nest_build_stamp].primitives
+  assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.equal! 10, SnakeNestRelease::CLIENT_VERSION, 'display text does not publish an online release'
+end
