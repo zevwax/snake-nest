@@ -118,6 +118,16 @@ def test_card_hover_eases_and_returns args, assert
   assert.true! tilt[2] < before
 end
 
+def test_wrapping_preserves_utf8_codepoints args, assert
+  game = new_game
+  game.tick args
+  text = 'привет💠мир'
+  lines = game.wrap_text(text, 30, 1)
+  assert.equal! text, lines.join
+  assert.equal! game.editor_chars(text), lines
+  assert.equal! 'длинноесловоещё', game.wrap_text('длинноеслово ещё', 30, 45).join.gsub(' ', '')
+end
+
 def test_menu_animation_uses_existing_frame_names args, assert
   game = new_game
   assert.equal! 'sprites/nest/menu_00.png', game.menu_background(5)

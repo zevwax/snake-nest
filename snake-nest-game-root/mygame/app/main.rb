@@ -322,7 +322,7 @@ module Main
         lines << current
         current = ''
       end
-      word.chars.each do |character|
+      editor_chars(word).each do |character|
         candidate = current + character
         if DR.calcstringbox(candidate, size_px: size, font: SnakeNestLocalization::FONT)[0] > width && !current.empty?
           lines << current
