@@ -369,20 +369,43 @@ module Main
     "sprites/nest/menu_0#{frame_number}.png"
   end
 
+  # Menu typography is composited in the source background's 509×286 grid,
+  # then stretched together with it. A glyph pixel follows the same sampling
+  # as a background pixel even though the 1280×720 scale is non-integer.
+  def menu_pixel_text(text, center_x, bottom_y, max_width, color = [0, 220, 220])
+    translated = translate(text)
+    target = @args.outputs[:nest_menu_text]
+    target.w = 509
+    target.h = 286
+    target.background_color = [0, 0, 0, 0]
+    ok = card_pixel_text(target.primitives, translated, (center_x * 509.0 / 1280).to_i,
+      (bottom_y * 286.0 / 720).to_i, (max_width * 509.0 / 1280).to_i, 1, color)
+    label(center_x, bottom_y + 34, text, 12, color, 1) unless ok
+  end
+
+  def menu_nav_button(x, y, w, h, text)
+    hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
+    color = hover ? [0, 255, 255] : [0, 145, 145]
+    rect(x, y, w, h, [0, 25, 25])
+    border(x, y, w, h, color)
+    menu_pixel_text(text, x + w / 2, y + 13, w - 4, color)
+    hit?(x, y, w, h)
+  end
+
   def menu
-    # The source GIF has two 200 ms frames. Preserve its original RGB colours.
-    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: menu_background(Kernel.tick_count) }
-    label(640, 690, 'A CARD DUEL IN THE DARK', 15, [0, 220, 220], 1)
-    switch_screen(:play) if button(520, 250, 240, 46, 'PLAY')
-    switch_screen(:deck) if button(520, 195, 240, 46, 'DECK')
-    switch_screen(:settings) if button(520, 140, 240, 46, 'SETTINGS')
-    switch_screen(:quit) if button(520, 85, 240, 46, 'EXIT')
-    label(640, 42, 'THE NEST IS LISTENING', 13, [0, 180, 180], 1)
-    if @resume_screen && button(520, 305, 240, 46, 'CONTINUE')
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: menu_background(Kernel.tick_count), scale_quality_enum: 0 }
+    menu_pixel_text('A CARD DUEL IN THE DARK', 640, 645, 1200)
+    switch_screen(:play) if menu_nav_button(520, 250, 240, 46, 'PLAY')
+    switch_screen(:deck) if menu_nav_button(520, 195, 240, 46, 'DECK')
+    switch_screen(:settings) if menu_nav_button(520, 140, 240, 46, 'SETTINGS')
+    switch_screen(:quit) if menu_nav_button(520, 85, 240, 46, 'EXIT')
+    menu_pixel_text('THE NEST IS LISTENING', 640, 8, 1200)
+    if @resume_screen && menu_nav_button(520, 305, 240, 46, 'CONTINUE')
       destination = @resume_screen
       @resume_screen = nil
       switch_screen(destination)
     end
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
     profile_menu
     release_banner
   end

@@ -160,6 +160,23 @@ def test_tooltip_shows_transferred_sigils_instead_of_old_effect args, assert
   assert.true! !labels.include?('Adjacent allies')
 end
 
+def test_menu_text_uses_background_pixel_grid args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@language, 'ru')
+  args.outputs[:nest_scene].primitives.clear
+  args.outputs[:nest_menu_text].primitives.clear
+  game.menu
+  target = args.outputs[:nest_menu_text]
+  assert.equal! 509, target.w
+  assert.equal! 286, target.h
+  glyphs = target.primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.true! glyphs.length > 20
+  assert.true! glyphs.all? { |p| p[:w] == 6 && p[:h] == 8 && p[:scale_quality_enum] == 0 }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_menu_text && p[:scale_quality_enum] == 0 }
+end
+
 def test_menu_animation_uses_existing_frame_names args, assert
   game = new_game
   assert.equal! 'sprites/nest/menu_00.png', game.menu_background(5)
