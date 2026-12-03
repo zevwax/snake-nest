@@ -1867,7 +1867,7 @@ module Main
     p << { x: -72, y: 160, w: 200, h: 32, path: "nest_card_name_#{@card_index}".to_sym, angle: 90 }
 
     sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : data[:sigil]
-    unless sigils.empty?
+    unless sigils.empty? || sigils == 'NONE'
       sigil_text = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
       sigil_size = 18
       sigil_size -= 1 while sigil_size > 8 && DR.calcstringbox(sigil_text, size_px: sigil_size, font: SnakeNestLocalization::FONT)[0] > 140

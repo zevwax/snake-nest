@@ -927,6 +927,10 @@ def test_threefold_text_and_temporary_card_removal args, assert
   game.card(100, 100, 'alpha', true, true, 101, 141, 5)
   assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/card_layout/frame_2.png' }
   assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:text] == '5' }
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_card_0].primitives.clear
+  game.card(100, 100, 'snake', false, false, 101, 141)
+  assert.true! !args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:text] == 'NONE' }
   saved = game.decode_collection('SNAKE1|snake,fetch,alpha,fetch,double,snake|1,2,4|fetch')
   assert.equal! ['snake', 'alpha', 'double', 'snake'], saved[:foils]
   assert.equal! [1, 2], saved[:equipped]
