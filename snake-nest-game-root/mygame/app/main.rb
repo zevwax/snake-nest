@@ -462,6 +462,7 @@ module Main
       online_start
     end
     label(640, 180, 'Select at least one voucher for the run deck.', 12, [0, 150, 150], 1) if @equipped.empty?
+    label(640, 150, @net_message, 9, [0, 180, 180], 1) if @net_search_error && !@net_searching
     if release_outdated?
       label(640, 292, 'UPDATE REQUIRED FOR ONLINE', 10, [0, 180, 180], 1)
     elsif !@release_latest
@@ -494,6 +495,7 @@ module Main
     return false unless release_available?
     return false if @net_searching
     @net_searching = true
+    @net_search_error = false
     @net_token = nil
     @net_request = nil
     @net_view = nil
@@ -558,6 +560,7 @@ module Main
             online_response(operation, data)
           rescue
             @net_message = 'Invalid server response. Please retry.'
+            online_search_failed if operation == 'join'
           end
         else
           @net_message = 'Connection failed. Check your internet and retry.'
@@ -565,6 +568,7 @@ module Main
             @net_history_due = true
             @net_history_retry = Kernel.tick_count + 120
           end
+          online_search_failed if operation == 'join'
           online_abandon if operation == 'leave'
         end
       elsif Kernel.tick_count - @net_started > 1200
@@ -575,6 +579,7 @@ module Main
           @net_history_due = true
           @net_history_retry = Kernel.tick_count + 120
         end
+        online_search_failed if operation == 'join'
         online_abandon if operation == 'leave'
       end
     end
@@ -594,6 +599,12 @@ module Main
     elsif @net_token && !@net_request && (!@net_view || @net_view['status'] != 'finished') && Kernel.tick_count >= (@net_next_poll || 0)
       online_send('poll')
     end
+  end
+
+  def online_search_failed
+    @net_searching = false
+    @net_leaving = false
+    @net_search_error = true
   end
 
   # If a leave cannot reach the server, its heartbeat expiry forfeits the match.
@@ -620,6 +631,7 @@ module Main
         switch_screen(:play) if @screen == :online || @screen == :online_battle
       end
       @net_message = data['error'].to_s
+      online_search_failed if operation == 'join'
       if data['error'] == 'Session expired' || data['error'] == 'Invalid session'
         @net_token = nil
         @net_view = nil

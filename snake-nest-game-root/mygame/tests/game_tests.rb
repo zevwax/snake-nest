@@ -1823,3 +1823,15 @@ def test_background_search_does_not_save_a_lost_run args, assert
   game.online_response('join', { 'status' => 'matched', 'token' => 'a' * 64 })
   assert.equal! ['snake'], game.instance_variable_get(:@foils)
 end
+
+def test_background_search_error_does_not_leave_fake_search args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@net_searching, true)
+  game.online_response('join', { 'error' => 'Invalid deck' })
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  assert.equal! false, game.instance_variable_get(:@net_searching)
+  assert.equal! true, game.instance_variable_get(:@net_search_error)
+  assert.equal! 'Invalid deck', game.instance_variable_get(:@net_message)
+end

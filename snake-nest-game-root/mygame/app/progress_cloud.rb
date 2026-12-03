@@ -162,7 +162,12 @@ module SnakeNestProgressCloud
       @screen = :menu
       @progress_enter_menu = false
     end
-    if [:online, :online_battle].include?(@screen) || [:online, :online_battle].include?(@resume_screen)
+    if @net_searching && !@net_token
+      @net_searching = false
+      @net_search_error = true
+      @net_message = 'Search interrupted. Please retry.'
+    end
+    if @net_searching || [:online, :online_battle].include?(@screen) || [:online, :online_battle].include?(@resume_screen)
       @net_next_poll = Kernel.tick_count
       @net_history_retry = Kernel.tick_count
       @net_request = nil
