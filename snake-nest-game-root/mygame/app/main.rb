@@ -1833,6 +1833,40 @@ module Main
     switch_screen(:result)
   end
 
+  # Dinowyde's source sheet is a 6×8 Unicode grid. Restrict the WIP atlas
+  # to the complete Latin and Cyrillic cells used on card faces.
+  def card_glyph_position(char)
+    b = char.bytes
+    code = if b.length == 1
+             b[0]
+           elsif b.length == 2
+             ((b[0] & 31) << 6) | (b[1] & 63)
+           else
+             -1
+           end
+    if code >= 32 && code <= 126
+      [(code % 16) * 6, (code / 16).to_i * 8]
+    elsif code >= 0x400 && code <= 0x45f
+      [96 + (code % 16) * 6, 120 + ((code - 0x400) / 16).to_i * 8]
+    end
+  end
+
+  def card_pixel_text(primitives, text, center_x, y, max_width, max_scale, color)
+    chars = editor_chars(text)
+    return false unless chars.all? { |c| card_glyph_position(c) }
+    return true if chars.empty?
+    scale = [max_scale, (max_width / (chars.length * 6)).to_i].min
+    return false if scale < 1
+    x = center_x - chars.length * 6 * scale / 2
+    chars.each_with_index do |char, index|
+      source = card_glyph_position(char)
+      primitives << { x: x + index * 6 * scale, y: y, w: 6 * scale, h: 8 * scale,
+        path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0], source_y: 384 - source[1] - 8, source_w: 6, source_h: 8,
+        r: color[0], g: color[1], b: color[2], scale_quality_enum: 0 }
+    end
+    true
+  end
+
   # Composite each card to a texture so art, frame and live stats tilt together.
   # The small perspective deformation is driven by mouse position, then eased
   # back to flat when the pointer leaves. Hit testing stays on the original slot.
@@ -1860,26 +1894,29 @@ module Main
     name_target.h = 32
     name_target.background_color = [0, 0, 0, 0]
     name = translate(data[:name])
-    # The rotated name texture is 32 pixels high; prevent tall glyph clipping.
-    name_size = 28
-    name_size -= 1 while name_size > 8 && DR.calcstringbox(name, size_px: name_size, font: SnakeNestLocalization::FONT)[0] > 195
-    name_target.primitives << { x: 100, y: 28, text: name, font: SnakeNestLocalization::FONT, size_px: name_size, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
+    unless card_pixel_text(name_target.primitives, name, 100, 4, 195, 3, [0, 0, 0])
+      name_size = 28
+      name_size -= 1 while name_size > 8 && DR.calcstringbox(name, size_px: name_size, font: SnakeNestLocalization::FONT)[0] > 195
+      name_target.primitives << { x: 100, y: 28, text: name, font: SnakeNestLocalization::FONT, size_px: name_size, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
+    end
     p << { x: -72, y: 160, w: 200, h: 32, path: "nest_card_name_#{@card_index}".to_sym, angle: 90 }
 
     sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : data[:sigil]
     unless sigils.empty? || sigils == 'NONE'
       sigil_text = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
-      sigil_size = 18
-      sigil_size -= 1 while sigil_size > 8 && DR.calcstringbox(sigil_text, size_px: sigil_size, font: SnakeNestLocalization::FONT)[0] > 140
-      p << { x: 122, y: 94, text: sigil_text, font: SnakeNestLocalization::FONT, size_px: sigil_size, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
+      unless card_pixel_text(p, sigil_text, 122, 78, 140, 2, [255, 255, 255])
+        p << { x: 122, y: 94, text: sigil_text, font: SnakeNestLocalization::FONT, size_px: 12, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
+      end
     end
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
     health_text = hp ? hp.to_s : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6')
     [[data[:cost].to_s, 42, 341, 32], [translate(attack_text.to_s), 42, 57, 32], [health_text, 198, 57, 32]].each do |value, vx, vy, max_size|
-      size = max_size
-      size -= 1 while size > 8 && DR.calcstringbox(value, size_px: size, font: SnakeNestLocalization::FONT)[0] > 54
-      p << { x: vx, y: vy, text: value, font: SnakeNestLocalization::FONT, size_px: size, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
+      unless card_pixel_text(p, value, vx, vy - 32, 54, 4, [0, 0, 0])
+        size = max_size
+        size -= 1 while size > 8 && DR.calcstringbox(value, size_px: size, font: SnakeNestLocalization::FONT)[0] > 54
+        p << { x: vx, y: vy, text: value, font: SnakeNestLocalization::FONT, size_px: size, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
+      end
     end
     if selected
       p << { x: 0, y: 0, w: 240, h: 360, r: 255, g: 0, b: 0, primitive_marker: :border }

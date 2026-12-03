@@ -128,6 +128,19 @@ def test_wrapping_preserves_utf8_codepoints args, assert
   assert.equal! 'длинноесловоещё', game.wrap_text('длинноеслово ещё', 30, 45).join.gsub(' ', '')
 end
 
+def test_card_pixel_font_mapping_and_fallback args, assert
+  game = new_game
+  assert.equal! [6, 32], game.card_glyph_position('A')
+  assert.equal! [96, 128], game.card_glyph_position('А')
+  assert.equal! [102, 160], game.card_glyph_position('ё')
+  assert.equal! nil, game.card_glyph_position('💠')
+  result = []
+  assert.equal! true, game.card_pixel_text(result, 'AЯё', 60, 0, 120, 3, [255, 255, 255])
+  assert.equal! 3, result.length
+  assert.equal! false, game.card_pixel_text(result, 'A💠', 60, 0, 120, 3, [255, 255, 255])
+  assert.equal! 3, result.length
+end
+
 def test_menu_animation_uses_existing_frame_names args, assert
   game = new_game
   assert.equal! 'sprites/nest/menu_00.png', game.menu_background(5)
@@ -904,9 +917,9 @@ def test_localization_and_custom_font args, assert
   assert.equal! SnakeNestLocalization::FONT, label[:font]
   game.instance_variable_set(:@card_index, 0)
   game.card(100, 100, 'alpha', false, false, 100, 140)
-  card_labels = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }
-  assert.true! card_labels.any? { |p| p[:text] == 'АЛЬФА' }
-  assert.true! card_labels.all? { |p| p[:font] == SnakeNestLocalization::FONT }
+  glyphs = args.outputs[:nest_card_name_1].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.true! glyphs.length >= 5
+  assert.true! glyphs.any? { |p| p[:source_x] == 96 && p[:source_y] == 248 }
   assert.equal! false, game.set_language('invalid')
   assert.equal! 'en', game.language_from_save(nil)
   assert.equal! 'en', game.language_from_save('unexpected')
@@ -928,15 +941,16 @@ def test_threefold_text_and_temporary_card_removal args, assert
   assert.equal! 54, args.outputs[:nest_scene].primitives[-1][:size_px]
   game.instance_variable_set(:@card_index, 0)
   game.card(100, 100, 'alpha', false, false, 101, 141)
-  labels = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }
-  assert.true! labels.any? { |p| p[:text] == 'D6' }
+  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.true! glyphs.any? { |p| p[:source_x] == 24 && p[:source_y] == 344 }
+  assert.true! glyphs.any? { |p| p[:source_x] == 36 && p[:source_y] == 352 }
   assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/card_layout/frame_1.png' }
-  assert.true! args.outputs[:nest_card_name_1].primitives.any? { |p| p.is_a?(Hash) && p[:text] == 'ALPHA' }
+  assert.true! args.outputs[:nest_card_name_1].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_card_0].primitives.clear
   game.card(100, 100, 'alpha', true, true, 101, 141, 5)
   assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/card_layout/frame_2.png' }
-  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:text] == '5' }
+  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:source_x] == 30 && p[:source_y] == 352 }
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_card_0].primitives.clear
   game.card(100, 100, 'snake', false, false, 101, 141)
