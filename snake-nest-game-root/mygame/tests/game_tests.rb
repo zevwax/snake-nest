@@ -1907,3 +1907,48 @@ def test_name_registration_accepts_session_and_assigned_name args, assert
   assert.equal! 'token', game.instance_variable_get(:@account_token)
   assert.equal! :get, game.instance_variable_get(:@sent_action)
 end
+
+def test_password_reminder_requires_two_runs_more_than_fifteen_minutes_and_no_password args, assert
+  game = new_game
+  game.tick args
+  def game.playtime_total; @test_playtime; end
+  game.instance_variable_set(:@account_passwordless, true)
+  game.instance_variable_set(:@completed_runs, 2)
+  game.instance_variable_set(:@test_playtime, 900)
+  args.outputs[:nest_scene].primitives.clear
+  game.password_reminder
+  assert.equal! 0, args.outputs[:nest_scene].primitives.length
+  game.instance_variable_set(:@test_playtime, 901)
+  game.password_reminder
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_menu_text }
+  game.instance_variable_set(:@account_passwordless, false)
+  args.outputs[:nest_scene].primitives.clear
+  game.password_reminder
+  assert.equal! 0, args.outputs[:nest_scene].primitives.length
+end
+
+def test_completed_run_counts_once_and_persists args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@completed_runs, 0)
+  game.instance_variable_set(:@run_counted, false)
+  game.count_completed_run
+  game.count_completed_run
+  assert.equal! 1, game.instance_variable_get(:@completed_runs)
+  assert.equal! true, game.instance_variable_get(:@progress_dirty)
+  snapshot = game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))
+  assert.equal! 1, snapshot[:completed_runs]
+  assert.equal! true, snapshot[:run_counted]
+end
+
+def test_online_match_completion_is_counted_once args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@completed_runs, 0)
+  game.instance_variable_set(:@net_token, 'a' * 64)
+  game.instance_variable_set(:@net_leaving, true)
+  data = { 'status' => 'finished', 'winner' => 0, 'player' => 0 }
+  game.online_response('poll', data)
+  game.online_response('poll', data)
+  assert.equal! 1, game.instance_variable_get(:@completed_runs)
+end

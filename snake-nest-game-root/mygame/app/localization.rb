@@ -9,6 +9,7 @@ module SnakeNestLocalization
     'Have an account? Sign in' => 'Есть аккаунт? Войти', "Don't have an account? Sign up" => 'Нет аккаунта? Регистрация',
     'Check your email for your account details.' => 'Проверь почту: там данные аккаунта.',
     'Registration could not be completed. If you have an account, sign in.' => 'Регистрация не удалась. Если есть аккаунт, войди.',
+    'SET A PASSWORD TO PROTECT YOUR ACCOUNT' => 'УСТАНОВИ ПАРОЛЬ ДЛЯ ЗАЩИТЫ АККАУНТА',
     'MY PROFILE' => 'МОЙ ПРОФИЛЬ', 'SWITCH PROFILE' => 'СМЕНИТЬ ПРОФИЛЬ', '+ ADD PROFILE' => '+ ДОБАВИТЬ ПРОФИЛЬ',
     'CONTINUE' => 'ПРОДОЛЖИТЬ',
     'NEW VERSION AVAILABLE — DOWNLOAD THE LATEST' => 'ДОСТУПНА НОВАЯ ВЕРСИЯ — СКАЧАЙ ОБНОВЛЕНИЕ',

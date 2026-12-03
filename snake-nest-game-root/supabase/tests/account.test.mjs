@@ -9,11 +9,12 @@ test('profile belongs to verified token user', async () => {
   const calls = [];
   const result = await account(req({ action: 'get', id: 'other' }), env, async (url, opts) => {
     calls.push([url, opts]);
-    return url.endsWith('/auth/v1/user') ? ok({ id, email: 'a@example.invalid', created_at: '2026-11-20T14:35:20+02:00' }) : ok([{ username: 'snake_abc' }]);
+    return url.endsWith('/auth/v1/user') ? ok({ id, email: 'a@example.invalid', created_at: '2026-11-20T14:35:20+02:00' }) : ok([{ username: 'snake_abc', passwordless: true }]);
   });
   assert.equal(result.status, 200);
   const profile = await result.json();
   assert.equal(profile.id, id);
+  assert.equal(profile.passwordless, true);
   assert.equal(profile.created_at, '2026-11-20T12:35:20.000Z');
   assert.ok(calls[1][0].includes(id));
   assert.equal(calls[1][1].headers.Authorization, 'Bearer valid.token');

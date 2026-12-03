@@ -12,6 +12,7 @@ module SnakeNestAccount
     @account_refresh_token = nil
     @account_refresh_at = nil
     @account_id = nil
+    @account_passwordless = false
     @account_request = nil
     @account_action = nil
   end
@@ -173,6 +174,7 @@ module SnakeNestAccount
     when :get, :profile
       if data['id'] && data['email'] && data['username']
         @account_id = data['id']
+        @account_passwordless = data['passwordless'] == true
         @account_confirmed_email = data['email']
         @account_fields[:email] = data['email']
         @account_fields[:username] = data['username']
@@ -201,6 +203,7 @@ module SnakeNestAccount
       session_remember
       @account_message = 'Username changed.'
     when :password
+      @account_passwordless = false
       @account_fields[:password] = @account_pending_value
       @account_message = 'Password changed.'
     when :email

@@ -25,18 +25,18 @@ export async function account(request: Request, env: { get(name: string): string
     if (typeof user.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(user.id)) return response({ error: 'Unauthorized' }, 401);
     const profileUrl = `${base}/rest/v1/snake_nest_profiles?id=eq.${encodeURIComponent(user.id)}`;
     if (body.action === 'get') {
-      const profile = await fetcher(`${profileUrl}&select=username`, { headers });
+      const profile = await fetcher(`${profileUrl}&select=username,passwordless`, { headers });
       if (!profile.ok) return response({ error: 'Profile unavailable' }, 503);
       const data = await profile.json();
       if (!data?.[0]?.username) return response({ error: 'Profile unavailable' }, 503);
       // Auth stores the registration instant as timestamptz; expose it in UTC.
       const registered = typeof user.created_at === 'string' ? new Date(user.created_at) : null;
       const created_at = registered && Number.isFinite(registered.getTime()) ? registered.toISOString() : null;
-      return response({ id: user.id, email: user.email, username: data[0].username, created_at });
+      return response({ id: user.id, email: user.email, username: data[0].username, passwordless: data[0].passwordless === true, created_at });
     }
     if (typeof body.value !== 'string') return response({ error: 'Invalid value' }, 400);
     if (body.action === 'username') {
-      if (!/^[a-z0-9_]{3,32}$/.test(body.value)) return response({ error: 'Invalid username' }, 400);
+      if (!/^[a-z0-9_]{1,1024}$/.test(body.value)) return response({ error: 'Invalid username' }, 400);
       const updated = await fetcher(profileUrl, { method: 'PATCH', headers: { ...headers, Prefer: 'return=representation' }, body: JSON.stringify({ username: body.value }) });
       if (!updated.ok) return response({ error: 'Username unavailable' }, 400);
       const rows = await updated.json();

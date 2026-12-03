@@ -426,7 +426,27 @@ module Main
     end
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
     profile_menu
+    password_reminder
     release_banner
+  end
+
+  def password_reminder
+    return unless @account_passwordless && (@completed_runs || 0) >= 2 && (playtime_total || 0) > 900
+    rect(90, 560, 675, 56, [0, 15, 15])
+    border(90, 560, 675, 56, [0, 190, 190])
+    menu_pixel_text('SET A PASSWORD TO PROTECT YOUR ACCOUNT', 427, 577, 660, [0, 220, 220])
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
+    if hit?(90, 560, 675, 56)
+      @profile_return = :menu
+      account_open(:account_settings)
+    end
+  end
+
+  def count_completed_run
+    return if @run_counted
+    @run_counted = true
+    @completed_runs = (@completed_runs || 0) + 1
+    @progress_dirty = true
   end
 
   def settings_menu
@@ -683,6 +703,11 @@ module Main
       if operation == 'play' && @net_view && data['status'] == 'playing' && data['me'] && @net_view['me'] && data['me']['hand'].length < @net_view['me']['hand'].length
         play_card_sound
       end
+      if data['status'] == 'finished' && @net_token && @counted_match_token != @net_token
+        @counted_match_token = @net_token
+        @completed_runs = (@completed_runs || 0) + 1
+        @progress_dirty = true
+      end
       @net_view = data
       @net_history_due = true if @net_token
       @net_selected = nil if operation == 'play' || operation == 'end'
@@ -718,6 +743,7 @@ module Main
     active = [:map, :battle, :shop, :bonus, :encounter_result, :run_victory]
     destination = @transition && @transition[:to]
     return unless active.include?(@screen) || active.include?(destination) || active.include?(@resume_screen)
+    count_completed_run
     @foils.concat(@run_earned_foils || [])
     @run_earned_foils = []
     @resume_screen = nil
@@ -1530,6 +1556,7 @@ module Main
     @resume_screen = nil
     @difficulty ||= :normal
     @difficulty = :normal if @difficulty == :master && !@master_unlocked
+    @run_counted = false
     @run_difficulty = @difficulty
     @location_number = 1
     @run_endless = false
@@ -1950,6 +1977,7 @@ module Main
   end
 
   def lost_battle
+    count_completed_run
     @result_title = 'DEFEAT'
     @result_text = 'The run is over. Temporary cards are lost.'
     switch_screen(:result)
@@ -2189,6 +2217,7 @@ module Main
     label(640, 400, 'MASTER UNLOCKED', 15, [0, 220, 220], 1) if @run_difficulty == :hard
     continue_endless if button(390, 270, 500, 55, 'CONTINUE ENDLESS')
     if button(440, 175, 400, 50, 'FINISH RUN')
+      count_completed_run
       @result_title = 'YOU WIN'
       @result_text = 'Four locations cleared.'
       switch_screen(:result)
@@ -2273,6 +2302,7 @@ module Main
   end
 
   def finish_run_at_river
+    count_completed_run
     saved = @run_earned_foils.length
     @foils.concat(@run_earned_foils)
     @run_earned_foils = []

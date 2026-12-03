@@ -3,7 +3,7 @@
 module SnakeNestProgressCodec
   PROGRESS_FIELDS = [
     :foils, :equipped, :suspended_foils, :music_volume, :sfx_volume, :language,
-    :difficulty, :master_unlocked, :run_difficulty, :location_number, :run_endless,
+    :completed_runs, :run_counted, :counted_match_token, :difficulty, :master_unlocked, :run_difficulty, :location_number, :run_endless,
     :run_deck, :run_earned_foils, :encounter, :boss_battle, :fangs, :map,
     :player, :enemy, :hand, :draw, :discard, :player_hp, :enemy_hp,
     :enemy_energy, :enemy_discard, :enemy_draw, :enemy_hand, :turn, :energy,

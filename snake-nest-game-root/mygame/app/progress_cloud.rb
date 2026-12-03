@@ -116,6 +116,9 @@ module SnakeNestProgressCloud
     @foils = Main::STARTER.dup
     @equipped = [0, 1, 2, 3]
     @suspended_foils = []
+    @completed_runs = 0
+    @run_counted = false
+    @counted_match_token = nil
     @difficulty = :normal
     @master_unlocked = false
     @music_volume = 25
