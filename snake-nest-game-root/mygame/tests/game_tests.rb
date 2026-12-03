@@ -141,6 +141,25 @@ def test_card_pixel_font_mapping_and_fallback args, assert
   assert.equal! 3, result.length
 end
 
+def test_tooltip_shows_transferred_sigils_instead_of_old_effect args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :deck)
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@tooltip, { id: 'snake', x: 10, y: 400, entry: { sigils: ['ALPHA', 'POISON', 'POISON'] } })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_card_tooltip
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }.join(' ')
+  assert.true! labels.include?('ALPHA') && labels.include?('POISON')
+  assert.true! !labels.include?('No sigil')
+  game.instance_variable_set(:@tooltip, { id: 'alpha', x: 10, y: 400, entry: { sigils: [] } })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_card_tooltip
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }.join(' ')
+  assert.true! labels.include?('NO SIGILS')
+  assert.true! !labels.include?('Adjacent allies')
+end
+
 def test_menu_animation_uses_existing_frame_names args, assert
   game = new_game
   assert.equal! 'sprites/nest/menu_00.png', game.menu_background(5)

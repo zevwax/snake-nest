@@ -849,11 +849,27 @@ module Main
   def render_card_tooltip
     tip = @tooltip
     x = [[tip[:x] + 16, 0].max, 840].min
-    y = [[tip[:y] + 170, 180].max, 710].min
-    rect(x, y - 170, 430, 170, [0, 12, 12], 245)
-    border(x, y - 170, 430, 170, [0, 200, 200])
+    entry = tip[:entry]
+    if entry && entry[:sigils]
+      # A merged or sacrificed card may no longer have its original sigils.
+      # Never describe the unmodified card as if it still had its old effect.
+      sigils = entry[:sigils]
+      description = sigils.empty? ? translate('NO SIGILS') :
+        "#{translate('SIGILS')}: #{sigils.map { |sigil| translate(sigil) }.join(' + ')}"
+      if CARDS[tip[:id]][:atk_label]
+        description = "#{translate(CARD_DESCRIPTIONS[tip[:id]])} #{description}"
+      end
+    else
+      description = translate(CARD_DESCRIPTIONS[tip[:id]])
+    end
+    lines = wrap_text(description, 13 * TEXT_SCALE, 410)
+    lines = lines[0, 20] + ['...'] if lines.length > 21
+    height = [[78 + lines.length * 28, 170].max, 690].min
+    y = [[tip[:y] + height, height + 10].max, 710].min
+    rect(x, y - height, 430, height, [0, 12, 12], 245)
+    border(x, y - height, 430, height, [0, 200, 200])
     label(x + 10, y - 5, CARDS[tip[:id]][:name], 17, [0, 255, 255])
-    paragraph(x + 10, y - 53, CARD_DESCRIPTIONS[tip[:id]], 13, 410, [0, 190, 190])
+    lines.each_with_index { |line, index| label(x + 10, y - 53 - index * 28, line, 13, [0, 190, 190]) }
   end
 
   # The server journals every committed state transition. These copies are
@@ -1927,7 +1943,7 @@ module Main
     tilt = hoverable ? (@card_tilts[key] ||= [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0]
     mouse = @args.inputs.mouse
     hovered = hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h
-    @tooltip = { id: id, x: mouse.x, y: mouse.y } if hovered && !@drag
+    @tooltip = { id: id, x: mouse.x, y: mouse.y, entry: entry } if hovered && !@drag
     dx = hovered ? (mouse.x - (x + w / 2.0)) / (w / 2.0) : 0.0
     dy = hovered ? (mouse.y - (y + h / 2.0)) / (h / 2.0) : 0.0
     tilt[0] += (dx - tilt[0]) * 0.20

@@ -93,6 +93,7 @@ module SnakeNestLocalization
     'DEAD MEAT' => 'МЁРТВОЕ МЯСО', 'FORKED' => 'РАЗДВОЕННЫЙ', 'ALPHA' => 'АЛЬФА', 'VENOM' => 'ЛИШЁННЫЙ ОБЪЯТИЙ',
     'SIREN' => 'СИРЕНА', 'THICK SKIN' => 'ТОЛСТАЯ КОЖА', 'COBRA' => 'КОБРА', 'FLYER' => 'ЛЕТУН',
     'MASOCHIST' => 'МАЗОХИСТ', 'ANTEATER' => 'МУРАВЬЕД', 'MOON SNAKE' => 'ЛУННЫЙ ПОЛОЗ',
+    'SIGILS' => 'СИГИЛЫ', 'NO SIGILS' => 'НЕТ СИГИЛОВ',
     'NONE' => 'НЕТ', 'DIAGONAL' => 'ДИАГОНАЛИ', 'POISON' => 'ЯД', 'ARMOR' => 'БРОНЯ', 'WEAKEN' => 'ОСЛАБЛЕНИЕ',
     'FLYING' => 'ПОЛЁТ', 'WOUNDS' => 'РАНЫ', 'ALLIES' => 'СОЮЗНИКИ', 'EMPTY' => 'ПУСТЫЕ', 'FOIL' => 'ФОЙЛ',
     'A simple snake. No sigil.' => 'Простой змей без сигила.', 'Attacks adjacent opposing lanes.' => 'Атакует по диагоналям.',
