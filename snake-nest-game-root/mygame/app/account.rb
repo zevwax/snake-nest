@@ -204,8 +204,9 @@ module SnakeNestAccount
     editor_update
   end
 
-  def account_field(x, y, name, field, width = 820)
-    account_grid_label(name, x, y + 78, 0, 800)
+  def account_field(x, y, name, field, width = 580)
+    # Keep the caption to the left of the field, vertically centered.
+    account_grid_label(translate(name) + ':', x - 20, y + 18, 2, x - 30)
     editor_draw(field, x, y - 8, width, 73, 33)
   end
 
@@ -281,11 +282,11 @@ module SnakeNestAccount
     account_text_input
     account_grid_label("ID: #{@account_id}", 115, 600, 0, 700)
     account_grid_label(playtime_label, 1160, 600, 2, 320, [0, 190, 190])
-    account_field(115, 500, 'USERNAME', :username, 800)
+    account_field(335, 500, 'USERNAME', :username, 580)
     account_send(:username, @account_fields[:username]) if auth_submit_button(935, 492, 220, 44, 'SAVE', !@account_request, :nest_settings_text)
-    account_field(115, 380, 'EMAIL', :email, 800)
+    account_field(335, 380, 'EMAIL', :email, 580)
     account_send(:email, @account_fields[:email].strip) if auth_submit_button(935, 372, 220, 44, 'SAVE', !@account_request, :nest_settings_text)
-    account_field(115, 260, 'PASSWORD', :password, 800)
+    account_field(335, 260, 'PASSWORD', :password, 580)
     account_send(:password, @account_fields[:password]) if auth_submit_button(935, 252, 220, 44, 'SAVE', !@account_request, :nest_settings_text)
     paragraph(120, 220, @account_message, 9, 1000)
     if auth_submit_button(160, 95, 230, 45, 'BACK', !@account_request, :nest_settings_text)

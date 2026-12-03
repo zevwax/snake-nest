@@ -1113,6 +1113,42 @@ def test_account_entry_and_json args, assert
   game.tick args
 end
 
+def test_account_field_captions_are_inline_and_end_in_colon args, assert
+  game = new_game
+  def game.account_grid_label(*items); (@field_labels ||= []) << items; end
+  def game.editor_draw(*items); (@drawn_fields ||= []) << items; end
+  game.instance_variable_set(:@language, 'en')
+  game.account_field(335, 500, 'USERNAME', :username, 580)
+  game.account_field(335, 380, 'EMAIL', :email, 580)
+  game.account_field(335, 260, 'PASSWORD', :password, 580)
+  labels = game.instance_variable_get(:@field_labels)
+  fields = game.instance_variable_get(:@drawn_fields)
+  assert.equal! ['USERNAME:', 'EMAIL:', 'PASSWORD:'], labels.map { |item| item[0] }
+  labels.each_with_index do |caption, index|
+    field = fields[index]
+    assert.true! caption[1] < field[1]
+    assert.equal! 2, caption[3]
+    assert.true! caption[2] >= field[2] && caption[2] < field[2] + field[4]
+  end
+  game.instance_variable_set(:@field_labels, [])
+  game.instance_variable_set(:@language, 'ru')
+  game.account_field(335, 500, 'USERNAME', :username, 580)
+  assert.equal! 'ИМЯ ПОЛЬЗОВАТЕЛЯ:', game.instance_variable_get(:@field_labels)[0][0]
+end
+
+def test_play_menu_omits_decorative_sentences args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :play)
+  game.instance_variable_set(:@click, nil)
+  args.outputs[:nest_scene].primitives.clear
+  game.play_menu
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  assert.true! !labels.include?('CHOOSE YOUR PATH')
+  assert.true! !labels.include?('A path opens beneath the table.')
+  assert.true! labels.include?('PLAY')
+end
+
 def test_account_settings_use_pixel_grid_and_keep_fields_editable args, assert
   game = new_game
   game.tick args

@@ -442,8 +442,7 @@ module Main
   end
 
   def play_menu
-    frame('PLAY', 'CHOOSE YOUR PATH')
-    label(640, 520, 'A path opens beneath the table.', 22, [0, 210, 210], 1)
+    frame('PLAY', '')
     if button(470, 390, 340, 60, 'OFFLINE  /  BEGIN A RUN', !@equipped.empty?)
       switch_screen(:difficulty)
     end
