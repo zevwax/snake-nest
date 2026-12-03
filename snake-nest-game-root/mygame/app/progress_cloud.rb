@@ -86,7 +86,7 @@ module SnakeNestProgressCloud
 end
 
 module SnakeNestProgressCloud
-  PROGRESS_SCREENS = [:menu, :play, :difficulty, :run_victory, :deck, :battle,
+  PROGRESS_SCREENS = [:menu, :play, :voucher_top, :difficulty, :run_victory, :deck, :battle,
     :map, :shop, :bonus, :encounter_result, :result, :online, :online_battle, :online_result]
 
   def progress_cache_path

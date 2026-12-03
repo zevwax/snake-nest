@@ -7,6 +7,7 @@
 
 /mygame/snake_nest_progress_*.json
 /mygame/snake_nest_playtime_*.json
+/mygame/snake_nest_vouchers_*.json
 /mygame/snake_nest_release.json
 /mygame/snake_nest_sessions.json
 /web/download/*

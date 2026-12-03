@@ -2,6 +2,7 @@ require 'app/localization.rb'
 require 'app/text_editor.rb'
 require 'app/release.rb'
 require 'app/playtime.rb'
+require 'app/voucher_top.rb'
 require 'app/account.rb'
 require 'app/progress_codec.rb'
 require 'app/progress_cloud.rb'
@@ -14,6 +15,7 @@ module Main
   include SnakeNestTextEditor
   include SnakeNestRelease
   include SnakeNestPlaytime
+  include SnakeNestVoucherTop
   include SnakeNestAccount
   include SnakeNestProgressCodec
   include SnakeNestProgressCloud
@@ -78,6 +80,8 @@ module Main
     progress_apply_loaded if @progress_needs_apply
     release_update
     playtime_tick
+    voucher_tick
+    voucher_top_tick
     @net_leaving = true if @net_searching && @progress_pending_action
     online_update if @net_searching || @screen == :online || @screen == :online_battle
     if @account_token && @account_refresh_at && !@account_request && Kernel.tick_count >= @account_refresh_at
@@ -134,6 +138,7 @@ module Main
     when :account_loading then progress_loading_screen
     when :menu then menu
     when :play then play_menu
+    when :voucher_top then voucher_top_screen
     when :difficulty then difficulty_screen
     when :run_victory then run_victory_screen
     when :settings then settings_menu
@@ -457,6 +462,9 @@ module Main
     frame('PLAY', '')
     if button(470, 390, 340, 60, 'OFFLINE  /  BEGIN A RUN', !@equipped.empty?)
       switch_screen(:difficulty)
+    end
+    if button(850, 310, 300, 60, 'ONLINE TOP', !!@account_token)
+      voucher_top_open
     end
     if button(470, 310, 340, 60, 'ONLINE  /  DUEL', !!release_available? && !@equipped.empty? && !@net_searching)
       online_start
@@ -2215,6 +2223,10 @@ module Main
     id = @bonus_choices && @bonus_choices[index]
     return false unless id && (@bonus_type == :cards || @bonus_type == :treasure)
     foil = @bonus_type == :treasure
+    if foil && @account_id && !voucher_record(id)
+      @bonus_message = 'Voucher report could not be saved.'
+      return false
+    end
     @run_deck << { id: id, foil: foil }
     @run_earned_foils << id if foil
     @bonus_choices = nil

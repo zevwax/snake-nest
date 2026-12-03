@@ -1835,3 +1835,51 @@ def test_background_search_error_does_not_leave_fake_search args, assert
   assert.equal! true, game.instance_variable_get(:@net_search_error)
   assert.equal! 'Invalid deck', game.instance_variable_get(:@net_message)
 end
+
+def test_voucher_events_are_queued_and_acknowledged_without_losing_new_events args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_id, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+  game.instance_variable_set(:@account_token, 'token')
+  def game.voucher_journal_read; @test_vouchers ||= []; end
+  def game.voucher_journal_write(rows); @test_vouchers = rows; end
+  assert.true! game.voucher_record('snake', 1000)
+  first = game.voucher_journal_read[0]['id']
+  assert.true! game.voucher_record('alpha', 1001)
+  game.instance_variable_set(:@voucher_sent, [first])
+  game.instance_variable_set(:@voucher_account, game.instance_variable_get(:@account_id))
+  game.instance_variable_set(:@voucher_request, { complete: true, http_response_code: 200, response_data: '{"ok":true}' })
+  game.voucher_tick
+  rows = game.voucher_journal_read
+  assert.equal! 1, rows.length
+  assert.equal! 'alpha', rows[0]['card']
+  assert.equal! 1001, rows[0]['time']
+end
+
+def test_voucher_report_is_not_acknowledged_for_another_account args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_id, 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb')
+  game.instance_variable_set(:@account_token, 'token')
+  def game.voucher_journal_read; [{ 'id' => 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'card' => 'snake', 'time' => 1000 }]; end
+  def game.voucher_journal_write(rows); @test_wrote = true; end
+  game.instance_variable_set(:@voucher_sent, ['aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'])
+  game.instance_variable_set(:@voucher_account, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+  game.instance_variable_set(:@voucher_request, { complete: true, http_response_code: 200, response_data: '{"ok":true}' })
+  game.voucher_tick
+  assert.equal! nil, game.instance_variable_get(:@test_wrote)
+end
+
+def test_voucher_top_screen_and_response_validation args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_id, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+  game.instance_variable_set(:@voucher_top_account, game.instance_variable_get(:@account_id))
+  game.instance_variable_set(:@voucher_top_request, { complete: true, http_response_code: 200, response_data: '[{"username":"user_1234","count":2}]' })
+  game.voucher_top_tick
+  assert.equal! 2, game.instance_variable_get(:@voucher_top_rows)[0]['count']
+  args.outputs[:nest_scene].primitives.clear
+  game.voucher_top_screen
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  assert.true! labels.include?('user_1234')
+end
