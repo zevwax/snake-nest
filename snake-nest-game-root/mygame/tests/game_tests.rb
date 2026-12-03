@@ -93,9 +93,11 @@ end
 def test_online_request_can_be_created args, assert
   game = new_game
   game.tick args
-  game.instance_variable_set(:@release_latest, 10)
+  game.instance_variable_set(:@release_latest, 12)
+  screen = game.instance_variable_get(:@screen)
   game.online_start
-  assert.equal! :online, game.instance_variable_get(:@screen)
+  assert.equal! screen, game.instance_variable_get(:@screen)
+  assert.equal! true, game.instance_variable_get(:@net_searching)
   assert.equal! 'join', game.instance_variable_get(:@net_op)
   assert.true! !!game.instance_variable_get(:@net_request)
 end
@@ -1782,4 +1784,42 @@ def test_username_input_and_paste_are_lowercase_ascii_only args, assert
   assert.equal! 'new_name5', game.editor_command('user_1234', :paste, 32)
   game.editor_begin(:password)
   assert.equal! 'Ab!Ж', game.editor_replace('', 'Ab!Ж', 128)
+end
+
+def test_background_match_preserves_vouchers_during_transition args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@transition, { to: :map, elapsed: 4 })
+  game.instance_variable_set(:@resume_screen, :battle)
+  game.instance_variable_set(:@foils, ['snake', 'alpha'])
+  game.instance_variable_set(:@equipped, [0])
+  game.instance_variable_set(:@run_earned_foils, ['double', 'snake'])
+  game.instance_variable_set(:@net_searching, true)
+  game.instance_variable_set(:@net_leaving, false)
+  game.online_response('join', { 'status' => 'matched', 'token' => 'a' * 64 })
+  assert.equal! ['snake', 'alpha', 'double', 'snake'], game.instance_variable_get(:@foils)
+  assert.equal! [], game.instance_variable_get(:@run_earned_foils)
+  assert.equal! [0], game.instance_variable_get(:@equipped)
+  assert.equal! nil, game.instance_variable_get(:@resume_screen)
+  assert.equal! nil, game.instance_variable_get(:@transition)
+  assert.equal! :online, game.instance_variable_get(:@screen)
+  assert.equal! true, game.instance_variable_get(:@progress_dirty)
+  me = { 'hp' => 9, 'energy' => 2, 'hand' => [], 'board' => [nil, nil, nil, nil] }
+  enemy = { 'hp' => 9, 'hand_count' => 0, 'board' => [nil, nil, nil, nil] }
+  game.online_response('poll', { 'status' => 'playing', 'player' => 0, 'turn' => 0, 'round' => 1, 'me' => me, 'enemy' => enemy })
+  assert.equal! :online_battle, game.instance_variable_get(:@screen)
+  assert.equal! false, game.instance_variable_get(:@net_searching)
+  assert.equal! ['snake', 'alpha', 'double', 'snake'], game.instance_variable_get(:@foils)
+end
+
+def test_background_search_does_not_save_a_lost_run args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :result)
+  game.instance_variable_set(:@run_earned_foils, ['double'])
+  game.instance_variable_set(:@foils, ['snake'])
+  game.instance_variable_set(:@net_searching, true)
+  game.online_response('join', { 'status' => 'matched', 'token' => 'a' * 64 })
+  assert.equal! ['snake'], game.instance_variable_get(:@foils)
 end

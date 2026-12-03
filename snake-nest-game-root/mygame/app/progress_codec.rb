@@ -12,7 +12,7 @@ module SnakeNestProgressCodec
     :bonus_type, :bonus_return, :bonus_selected, :bonus_page, :bonus_message,
     :bonus_choices, :result_title, :result_text, :screen, :resume_screen,
     :net_token, :net_view, :net_visual, :net_history_due, :net_history_retry,
-    :net_leaving, :net_message, :net_next_poll, :net_op, :net_selected, :net_seq,
+    :net_searching, :net_leaving, :net_message, :net_next_poll, :net_op, :net_selected, :net_seq,
     :net_events, :net_steps, :net_animation, :net_wounds
   ]
 

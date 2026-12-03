@@ -78,6 +78,8 @@ module Main
     progress_apply_loaded if @progress_needs_apply
     release_update
     playtime_tick
+    @net_leaving = true if @net_searching && @progress_pending_action
+    online_update if @net_searching || @screen == :online || @screen == :online_battle
     if @account_token && @account_refresh_at && !@account_request && Kernel.tick_count >= @account_refresh_at
       account_send(:refresh)
     end
@@ -88,7 +90,7 @@ module Main
       @click = nil
       render_scene(false)
       progress_autosave
-      progress_finish_pending_action
+      progress_finish_pending_action unless @net_searching || @net_request
       present_scene
       @in_tick = false
       return
@@ -106,7 +108,6 @@ module Main
         enter_map_node(arrival) if arrival
       end
       update_battle_animation if @screen == :battle
-      online_update if @screen == :online || @screen == :online_battle
       render_scene(true) unless @transition
     end
     progress_autosave if @progress_loaded
@@ -150,6 +151,7 @@ module Main
     end
     render_dragged_card if interactive && @drag
     render_card_tooltip if @tooltip && !@drag
+    online_search_panel if @net_searching && interactive
   end
 
   def switch_screen(destination)
@@ -456,7 +458,7 @@ module Main
     if button(470, 390, 340, 60, 'OFFLINE  /  BEGIN A RUN', !@equipped.empty?)
       switch_screen(:difficulty)
     end
-    if button(470, 310, 340, 60, 'ONLINE  /  DUEL', !!release_available? && !@equipped.empty?)
+    if button(470, 310, 340, 60, 'ONLINE  /  DUEL', !!release_available? && !@equipped.empty? && !@net_searching)
       online_start
     end
     label(640, 180, 'Select at least one voucher for the run deck.', 12, [0, 150, 150], 1) if @equipped.empty?
@@ -490,7 +492,8 @@ module Main
   def online_start
     return false if @equipped.empty?
     return false unless release_available?
-    switch_screen(:online)
+    return false if @net_searching
+    @net_searching = true
     @net_token = nil
     @net_request = nil
     @net_view = nil
@@ -540,7 +543,8 @@ module Main
       @net_request = nil
       @net_token = nil
       @net_leaving = false
-      switch_screen(:play)
+      @net_searching = false
+      switch_screen(:play) if @screen == :online || @screen == :online_battle
       return
     end
     if @net_request
@@ -574,14 +578,15 @@ module Main
         online_abandon if operation == 'leave'
       end
     end
-    return unless @screen == :online || @screen == :online_battle
+    return unless @net_searching || @screen == :online || @screen == :online_battle
     update_online_animation if @screen == :online_battle
     if @net_leaving && !@net_request
       if @net_token
         online_send('leave')
       else
         @net_leaving = false
-        switch_screen(:play)
+        @net_searching = false
+        switch_screen(:play) if @screen == :online
       end
     elsif @net_token && !@net_request && @net_history_due && Kernel.tick_count >= (@net_history_retry || 0)
       @net_history_due = false
@@ -595,7 +600,8 @@ module Main
   def online_abandon
     @net_token = nil
     @net_leaving = false
-    switch_screen(:play)
+    @net_searching = false
+    switch_screen(:play) if @screen == :online || @screen == :online_battle
   end
 
   def online_response(operation, data)
@@ -610,13 +616,15 @@ module Main
         @release_next_check = 0
         @net_token = nil
         @net_leaving = false
-        switch_screen(:play)
+        @net_searching = false
+        switch_screen(:play) if @screen == :online || @screen == :online_battle
       end
       @net_message = data['error'].to_s
       if data['error'] == 'Session expired' || data['error'] == 'Invalid session'
         @net_token = nil
         @net_view = nil
-        switch_screen(:online)
+        @net_searching = false
+        switch_screen(:online) if @screen == :online || @screen == :online_battle
       end
       @net_next_poll = Kernel.tick_count + 120
       return
@@ -641,9 +649,16 @@ module Main
     when 'waiting'
       @net_message = 'Searching for another player...'
     when 'matched'
+      if @net_searching && !@net_leaving
+        online_preserve_run
+        @transition = nil
+        @screen = :online
+        @drag = nil
+      end
       @net_message = 'Opponent found. Loading the duel...'
       @net_next_poll = 0
     when 'playing', 'finished'
+      online_preserve_run if @net_searching && !@net_leaving
       if operation == 'play' && @net_view && data['status'] == 'playing' && data['me'] && @net_view['me'] && data['me']['hand'].length < @net_view['me']['hand'].length
         play_card_sound
       end
@@ -651,11 +666,21 @@ module Main
       @net_history_due = true if @net_token
       @net_selected = nil if operation == 'play' || operation == 'end'
       @net_message = 'Opponent connected.'
-      switch_screen(:online_battle) unless @net_leaving
+      unless @net_leaving
+        if @net_searching
+          @net_searching = false
+          @transition = nil
+          @screen = :online_battle
+          @drag = nil
+        else
+          switch_screen(:online_battle)
+        end
+      end
     when 'left'
       @net_token = nil
       @net_leaving = false
-      switch_screen(:play)
+      @net_searching = false
+      switch_screen(:play) if @screen == :online
     else
       @net_message = 'Unexpected server response.'
     end
@@ -664,6 +689,30 @@ module Main
       @net_history_due = true
       switch_screen(:online_battle)
     end
+  end
+
+  # Matching ends an active offline run, preserving its selected vouchers (already
+  # in the collection) and its staged treasure vouchers exactly once.
+  def online_preserve_run
+    active = [:map, :battle, :shop, :bonus, :encounter_result, :run_victory]
+    destination = @transition && @transition[:to]
+    return unless active.include?(@screen) || active.include?(destination) || active.include?(@resume_screen)
+    @foils.concat(@run_earned_foils || [])
+    @run_earned_foils = []
+    @resume_screen = nil
+    @run_deck = nil
+    save_collection
+  end
+
+  def online_search_panel
+    rect(10, 668, 440, 45, [0, 15, 15])
+    border(10, 668, 440, 45, [0, 180, 180])
+    text = @net_leaving ? 'CANCELLING...' : 'SEARCHING FOR A DUEL'
+    label(20, 697, text, 8, [0, 220, 220])
+    if !@net_leaving && hit?(370, 668, 80, 45)
+      @net_leaving = true
+    end
+    label(410, 697, 'CANCEL', 9, [0, 220, 220], 1) unless @net_leaving
   end
 
   def online_screen
