@@ -1952,3 +1952,24 @@ def test_online_match_completion_is_counted_once args, assert
   game.online_response('poll', data)
   assert.equal! 1, game.instance_variable_get(:@completed_runs)
 end
+
+def test_voucher_art_is_used_in_deck_and_treasure_but_not_regular_cards args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :deck)
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.deck_screen
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_0 }
+  art = args.outputs[:nest_voucher_0].primitives
+  assert.true! art.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/cards/snake.png' }
+  assert.true! !art.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_layout') }
+  game.instance_variable_set(:@screen, :bonus)
+  game.instance_variable_set(:@bonus_type, :treasure)
+  game.instance_variable_set(:@bonus_choices, ['snake'])
+  game.instance_variable_set(:@bonus_message, 'Choose one of two vouchers.')
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_screen
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_0 }
+end

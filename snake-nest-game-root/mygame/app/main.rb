@@ -918,7 +918,11 @@ module Main
     elsif d[:kind] == :offline_board && @player[d[:index]]
       @player[d[:index]][:entry]
     end
-    card(mouse.x - d[:dx], mouse.y - d[:dy], d[:id], d[:foil], false, d[:w], d[:h], nil, false, entry)
+    if [:reserve, :equipped].include?(d[:kind])
+      voucher(mouse.x - d[:dx], mouse.y - d[:dy], d[:id], d[:w], d[:h], false)
+    else
+      card(mouse.x - d[:dx], mouse.y - d[:dy], d[:id], d[:foil], false, d[:w], d[:h], nil, false, entry)
+    end
   end
 
   def finish_card_drag
@@ -1421,7 +1425,7 @@ module Main
     reserve[@deck_page * 8, 8].each_with_index do |idx, n|
       x = 190 + (n % 8) * 110
       begin_card_drag(:reserve, idx, @foils[idx], x, 380, 100, 180, true)
-      card(x, 380, @foils[idx], true, false, 100, 180) unless drag_origin?(:reserve, idx)
+      voucher(x, 380, @foils[idx], 100, 180) unless drag_origin?(:reserve, idx)
     end
     label(640, 352, "RESERVE PAGE #{@deck_page + 1} / #{max_page + 1}", 14, [0, 150, 150], 1)
     @deck_page -= 1 if button(365, 335, 150, 45, 'PREV', @deck_page > 0)
@@ -1429,7 +1433,7 @@ module Main
     @equipped.dup.each_with_index do |idx, n|
       x = 190 + n * 110
       begin_card_drag(:equipped, idx, @foils[idx], x, 105, 100, 180, true)
-      card(x, 105, @foils[idx], true, false, 100, 180) unless drag_origin?(:equipped, idx)
+      voucher(x, 105, @foils[idx], 100, 180) unless drag_origin?(:equipped, idx)
     end
     finish_card_drag
     label(190, 70, 'Select at least one voucher for the run deck.', 14, [0, 150, 150]) if @equipped.empty?
@@ -2017,6 +2021,31 @@ module Main
     true
   end
 
+  # A voucher identifies the card it grants; it is not itself a foil card.
+  def voucher(x, y, id, w = 100, h = 180, hoverable = true)
+    return unless CARDS[id]
+    @card_index ||= 0
+    target_name = "nest_voucher_#{@card_index}".to_sym
+    @card_index += 1
+    target = @args.outputs[target_name]
+    target.w = 240
+    target.h = 360
+    target.background_color = [0, 0, 0, 0]
+    p = target.primitives
+    p << { x: 0, y: 0, w: 240, h: 360, path: :solid, r: 0, g: 25, b: 25 }
+    p << { x: 4, y: 4, w: 232, h: 352, r: 0, g: 190, b: 190, primitive_marker: :border }
+    p << { x: 24, y: 84, w: 192, h: 210, path: "sprites/nest/cards/#{id}.png", scale_quality_enum: 0 }
+    p << { x: 12, y: 68, w: 216, h: 4, path: :solid, r: 0, g: 130, b: 130 }
+    card_pixel_text(p, translate('VOUCHER'), 120, 316, 210, 3, [0, 230, 230])
+    name = translate(CARDS[id][:name])
+    unless card_pixel_text(p, name, 120, 32, 210, 2, [0, 230, 230])
+      p << { x: 120, y: 47, text: name, font: SnakeNestLocalization::FONT, size_px: 12, r: 0, g: 230, b: 230, alignment_enum: 1, primitive_marker: :label }
+    end
+    mouse = @args.inputs.mouse
+    @tooltip = { id: id, x: mouse.x, y: mouse.y } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
+    scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, scale_quality_enum: 0 }
+  end
+
   # Composite each card to a texture so art, frame and live stats tilt together.
   # The small perspective deformation is driven by mouse position, then eased
   # back to flat when the pointer leaves. Hit testing stays on the original slot.
@@ -2333,7 +2362,11 @@ module Main
     if @bonus_type == :cards || @bonus_type == :treasure
       @bonus_choices.each_with_index do |id, index|
         x = 395 + index * 170
-        card(x, 330, id, @bonus_type == :treasure, false, 120, 190)
+        if @bonus_type == :treasure
+          voucher(x, 330, id, 120, 190)
+        else
+          card(x, 330, id, false, false, 120, 190)
+        end
         choose_bonus_card(index) if button(x, 265, 120, 40, 'CHOOSE')
       end if @bonus_choices
     elsif @bonus_type == :river

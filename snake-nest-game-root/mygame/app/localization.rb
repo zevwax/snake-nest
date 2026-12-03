@@ -68,6 +68,7 @@ module SnakeNestLocalization
     'RETREAT' => 'ОТСТУПИТЬ', 'Leaving the duel...' => 'Выход из дуэли...', 'The duel is over.' => 'Дуэль завершена.',
     'YOU WIN' => 'ПОБЕДА', 'DEFEAT' => 'ПОРАЖЕНИЕ', 'ENCOUNTER COMPLETE' => 'ВСТРЕЧА ЗАВЕРШЕНА',
     'The shop awaits.' => 'Впереди магазин.', 'VISIT SHOP' => 'В МАГАЗИН',
+    'VOUCHER' => 'ВАУЧЕР',
     'YOUR DECK' => 'ТВОЯ КОЛОДА', 'DRAG FOILS BETWEEN RESERVE AND RUN' => 'ПЕРЕТАСКИВАЙ ФОЙЛЫ МЕЖДУ ЗАПАСОМ И КОЛОДОЙ',
     'PREV' => 'НАЗАД', 'NEXT' => 'ДАЛЕЕ', 'Select at least one voucher for the run deck.' => 'Выбери хотя бы один ваучер для колоды.',
     'Campfire: start of the location.' => 'Костёр: начало локации.', 'Skull: battle, then a shop.' => 'Череп: бой, затем магазин.',
