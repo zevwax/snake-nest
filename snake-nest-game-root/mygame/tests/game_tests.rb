@@ -1883,3 +1883,27 @@ def test_voucher_top_screen_and_response_validation args, assert
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
   assert.true! labels.include?('user_1234')
 end
+
+def test_name_sign_in_prompts_for_password_only_when_required args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :account_login)
+  game.instance_variable_get(:@account_fields)[:username] = 'user_1234'
+  game.account_response(:name_check, { 'password_required' => true })
+  assert.equal! :account_password, game.instance_variable_get(:@screen)
+  assert.equal! :password, game.instance_variable_get(:@account_focus)
+  assert.equal! 'user_1234', game.instance_variable_get(:@account_fields)[:username]
+  args.outputs[:nest_scene].primitives.clear
+  game.account_password_screen
+  assert.true! args.outputs[:nest_auth_text].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+end
+
+def test_name_registration_accepts_session_and_assigned_name args, assert
+  game = new_game
+  game.tick args
+  def game.account_send(action, value = nil); @sent_action = action; end
+  game.account_response(:name_register, { 'username' => 'snake_1234', 'access_token' => 'token', 'refresh_token' => 'refresh', 'expires_in' => 3600 })
+  assert.equal! 'snake_1234', game.instance_variable_get(:@account_fields)[:username]
+  assert.equal! 'token', game.instance_variable_get(:@account_token)
+  assert.equal! :get, game.instance_variable_get(:@sent_action)
+end

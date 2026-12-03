@@ -6,7 +6,7 @@ module SnakeNestAccount
     @account_fields = { email: '', password: '', username: '' }
     @editor_field = nil
     @editor_drag = false
-    @account_focus = :email
+    @account_focus = :username
     @account_message = ''
     @account_token = nil
     @account_refresh_token = nil
@@ -40,7 +40,14 @@ module SnakeNestAccount
 
   def account_send(action, value = nil)
     return if @account_request
-    if action == :register
+    if [:name_register, :name_check, :name_login].include?(action)
+      url = "#{AUTH_ROOT}/functions/v1/snake-nest-name-auth"
+      kind = action == :name_register ? 'register' : (action == :name_check ? 'check' : 'login')
+      body = '{"action":' + account_json_string(kind) + ',"username":' + account_json_string(@account_fields[:username])
+      body += ',"password":' + account_json_string(@account_fields[:password]) if action == :name_login
+      body += '}'
+      token = nil
+    elsif action == :register
       url = "#{AUTH_ROOT}/functions/v1/snake-nest-register"
       body = '{"email":' + account_json_string(@account_fields[:email].strip) + '}'
       token = nil
@@ -128,6 +135,18 @@ module SnakeNestAccount
       else
         @account_message = 'Registration could not be completed. If you have an account, sign in.'
       end
+    when :name_register, :name_check, :name_login
+      if action == :name_check && data['password_required'] == true
+        @transition = nil
+        @screen = :account_password
+        @account_focus = :password
+        @account_fields[:password] = ''
+        @editor_field = nil
+        @account_message = ''
+      else
+        @account_fields[:username] = data['username'] if data['username'].is_a?(String)
+        account_response(:login, data)
+      end
     when :login, :refresh, :resume
       token = data['access_token']
       refresh = data['refresh_token']
@@ -192,9 +211,9 @@ module SnakeNestAccount
 
   def account_open(screen)
     @account_message = ''
-    @account_focus = screen == :account_login ? :username : :email
+    @account_focus = screen == :account_password ? :password : :username
     @editor_field = nil
-    DR.start_text_input if screen == :account_login || screen == :account_register || screen == :account_settings
+    DR.start_text_input if screen == :account_login || screen == :account_password || screen == :account_register || screen == :account_settings
     DR.stop_text_input if screen == :auth_choice
     switch_screen(screen)
     account_send(:profile) if screen == :account_settings && @account_token
@@ -247,20 +266,35 @@ module SnakeNestAccount
 
   def account_login_screen
     account_text_input
-    auth_inline_field(440, 'Username:', :username)
-    auth_inline_field(350, 'Password:', :password)
-    account_send(:login) if auth_submit_button(480, 250, 320, 55, 'SIGN IN', !@account_request)
-    account_open(:account_register) if !@account_request && auth_link(640, 210, "Don't have an account? Sign up")
-    paragraph(180, 160, @account_message, 9, 920) unless @account_message.to_s.empty?
+    auth_inline_field(420, 'Name:', :username)
+    auth_placeholder(:username, 420)
+    account_send(:name_check) if auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request)
+    account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")
+    paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty?
     auth_present_text
+  end
+
+  def account_password_screen
+    account_text_input
+    auth_inline_field(420, 'Password:', :password)
+    account_send(:name_login) if auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request)
+    account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")
+    paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty?
+    auth_present_text
+  end
+
+  def auth_placeholder(field, y)
+    return unless (@account_fields[field] || '').empty?
+    pixel_grid_text(:nest_auth_text, 'user_1234', 490, y + 18, 180, [0, 80, 80])
   end
 
   def account_register_screen
     account_text_input
-    auth_inline_field(420, 'Email:', :email)
-    account_send(:register) if auth_submit_button(480, 320, 320, 55, 'SIGN UP', !@account_request)
-    account_open(:account_login) if !@account_request && auth_link(640, 280, 'Have an account? Sign in')
-    paragraph(180, 225, @account_message, 9, 920) unless @account_message.to_s.empty?
+    auth_inline_field(420, 'Name:', :username)
+    auth_placeholder(:username, 420)
+    account_send(:name_register) if auth_submit_button(925, 420, 180, 56, 'PLAY', !@account_request)
+    account_open(:account_login) if !@account_request && auth_link(640, 365, 'Have an account? Sign in')
+    paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty?
     auth_present_text
   end
 

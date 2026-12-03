@@ -4,6 +4,7 @@ module SnakeNestLocalization
     'A CARD DUEL IN THE DARK' => 'КАРТОЧНАЯ ДУЭЛЬ ВО ТЬМЕ', 'THE NEST IS LISTENING' => 'ГНЕЗДО СЛУШАЕТ',
     'ACCOUNT' => 'АККАУНТ', 'SIGN IN OR CREATE ACCOUNT' => 'ВОЙТИ ИЛИ СОЗДАТЬ АККАУНТ',
     'SIGN IN' => 'ВОЙТИ', 'SIGN UP' => 'РЕГИСТРАЦИЯ', 'CREATE ACCOUNT' => 'СОЗДАТЬ АККАУНТ', 'SIGN OUT' => 'ВЫЙТИ',
+    'Name:' => 'Имя:', 'CHECK' => 'ПРОВЕРИТЬ',
     'Email:' => 'Почта:', 'Username:' => 'Имя:', 'Password:' => 'Пароль:',
     'Have an account? Sign in' => 'Есть аккаунт? Войти', "Don't have an account? Sign up" => 'Нет аккаунта? Регистрация',
     'Check your email for your account details.' => 'Проверь почту: там данные аккаунта.',

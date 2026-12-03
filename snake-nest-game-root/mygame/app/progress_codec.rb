@@ -68,7 +68,7 @@ module SnakeNestProgressCodec
     data = {}
     PROGRESS_FIELDS.each { |field| data[field] = instance_variable_get("@#{field}") }
     screen = @transition && @transition[:to] != :quit ? @transition[:to] : @screen
-    screen = :menu if [:auth_choice, :accounts, :account_login, :account_register, :account_settings, :account_loading, :settings, :sound_settings].include?(screen)
+    screen = :menu if [:auth_choice, :accounts, :account_login, :account_password, :account_register, :account_settings, :account_loading, :settings, :sound_settings].include?(screen)
     data[:screen] = screen
     '{"format":1,"snapshot":' + progress_encode_value(data) + '}'
   end

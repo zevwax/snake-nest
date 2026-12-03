@@ -122,7 +122,7 @@ module SnakeNestTextEditor
   def editor_update
     return if @account_request || !@account_focus
     value = editor_begin(@account_focus)
-    limit = @account_focus == :email ? 254 : (@account_focus == :username ? 32 : 128)
+    limit = @account_focus == :email ? 254 : (@account_focus == :username ? ((@screen == :account_register || @screen == :auth_choice) ? 1024 : 2048) : 128)
     keys = @args.inputs.keyboard
     down = keys.key_down
     shortcut = down.control || keys.key_held.control || down.meta || keys.key_held.meta

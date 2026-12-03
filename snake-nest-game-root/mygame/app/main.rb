@@ -133,6 +133,7 @@ module Main
     when :auth_choice then auth_choice_screen
     when :accounts then sessions_screen
     when :account_login then account_login_screen
+    when :account_password then account_password_screen
     when :account_register then account_register_screen
     when :account_settings then account_settings_screen
     when :account_loading then progress_loading_screen
