@@ -919,9 +919,14 @@ def test_threefold_text_and_temporary_card_removal args, assert
   game.instance_variable_set(:@card_index, 0)
   game.card(100, 100, 'alpha', false, false, 101, 141)
   labels = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }
-  assert.equal! 72, labels[0][:size_px]
-  assert.equal! 72, labels[2][:size_px]
-  assert.equal! 57, labels[4][:size_px]
+  assert.true! labels.any? { |p| p[:text] == 'D6' }
+  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/card_layout/frame_1.png' }
+  assert.true! args.outputs[:nest_card_name_1].primitives.any? { |p| p.is_a?(Hash) && p[:text] == 'ALPHA' }
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_card_0].primitives.clear
+  game.card(100, 100, 'alpha', true, true, 101, 141, 5)
+  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/card_layout/frame_2.png' }
+  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:text] == '5' }
   saved = game.decode_collection('SNAKE1|snake,fetch,alpha,fetch,double,snake|1,2,4|fetch')
   assert.equal! ['snake', 'alpha', 'double', 'snake'], saved[:foils]
   assert.equal! [1, 2], saved[:equipped]

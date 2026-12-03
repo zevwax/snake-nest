@@ -1847,34 +1847,42 @@ module Main
     target.h = 360
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
-    color = foil ? [0, 255, 255] : [0, 175, 175]
-    edge = selected ? [255, 0, 0] : color
-    p << { x: 0, y: 0, w: 240, h: 360, path: :solid, r: 0, g: 18, b: 18 }
-    p << { x: 4, y: 140, w: 232, h: 126, path: "sprites/nest/cards/#{id}.png" }
-    p << { x: 4, y: 265, w: 232, h: 90, path: :solid, r: 0, g: 55, b: 55 }
-    name_lines = wrap_text(translate(data[:name]), 24 * TEXT_SCALE, 175)
-    name_lines.each_with_index do |name_line, index|
-      p << { x: 145, y: 349 - index * 43, text: name_line, font: SnakeNestLocalization::FONT, size_px: 24 * TEXT_SCALE, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
-    end
+    # The supplied templates are 43×67. Cyan marks content placeholders;
+    # generated frames leave the artwork window transparent and the text
+    # placeholders neutral, so the card art and live values remain legible.
+    p << { x: 50, y: 75, w: 145, h: 226, path: "sprites/nest/cards/#{id}.png" }
+    frame = hp ? 2 : 1
+    p << { x: 0, y: 0, w: 240, h: 360, path: "sprites/nest/card_layout/frame_#{frame}.png" }
+
+    # Render the title separately so it rotates with the complete card face.
+    name_target = @args.outputs["nest_card_name_#{@card_index}".to_sym]
+    name_target.w = 200
+    name_target.h = 32
+    name_target.background_color = [0, 0, 0, 0]
+    name = translate(data[:name])
+    name_size = 24 * TEXT_SCALE
+    name_size -= 1 while name_size > 8 && DR.calcstringbox(name, size_px: name_size, font: SnakeNestLocalization::FONT)[0] > 195
+    name_target.primitives << { x: 100, y: 28, text: name, font: SnakeNestLocalization::FONT, size_px: name_size, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
+    p << { x: -72, y: 160, w: 200, h: 32, path: "nest_card_name_#{@card_index}".to_sym, angle: 90 }
+
     sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : data[:sigil]
-    sigils = 'NONE' if sigils.empty?
-    sigils = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
-    sigil_text = foil ? "#{sigils} / #{translate('FOIL')}" : sigils
-    sigil_size = (sigils.length > 18 ? 11 : 19) * TEXT_SCALE
-    wrap_text(sigil_text, sigil_size, 230).each_with_index do |line, index|
-      p << { x: 120, y: 135 - index * (sigil_size * 0.7), text: line, font: SnakeNestLocalization::FONT, size_px: sigil_size, r: 0, g: 225, b: 225, alignment_enum: 1, primitive_marker: :label }
+    unless sigils.empty?
+      sigil_text = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
+      sigil_size = 19 * TEXT_SCALE
+      sigil_size -= 1 while sigil_size > 8 && DR.calcstringbox(sigil_text, size_px: sigil_size, font: SnakeNestLocalization::FONT)[0] > 140
+      p << { x: 122, y: 94, text: sigil_text, font: SnakeNestLocalization::FONT, size_px: sigil_size, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
     end
-    # The supplied infographic symbols mark cost, damage and health.
-    p << { x: 2, y: 302, w: 54, h: 54, path: 'sprites/nest/infographics/Scale.png', r: 0, g: 210, b: 210 }
-    p << { x: 29, y: 339, text: data[:cost].to_s, font: SnakeNestLocalization::FONT, size_px: 24 * TEXT_SCALE, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
-    p << { x: 5, y: 5, w: 54, h: 48, path: 'sprites/nest/infographics/Drop.png', r: 0, g: 220, b: 220 }
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
-    p << { x: 32, y: 48, text: translate(attack_text.to_s), font: SnakeNestLocalization::FONT, size_px: (data[:atk_label] ? 11 : 22) * TEXT_SCALE, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
-    p << { x: 181, y: 5, w: 54, h: 42, path: 'sprites/nest/infographics/Heart.png', r: 210, g: 0, b: 0 }
-    p << { x: 194, y: 10, w: 28, h: 27, path: :solid, r: 120, g: 0, b: 0 } if hp
-    p << { x: 208, y: 48, text: hp ? hp.to_s : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6'), font: SnakeNestLocalization::FONT, size_px: (hp ? 24 : 19) * TEXT_SCALE, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
-    p << { x: 0, y: 0, w: 240, h: 360, r: edge[0], g: edge[1], b: edge[2], primitive_marker: :border }
+    health_text = hp ? hp.to_s : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6')
+    [[data[:cost].to_s, 42, 341, 24 * TEXT_SCALE], [translate(attack_text.to_s), 42, 57, 22 * TEXT_SCALE], [health_text, 198, 57, 19 * TEXT_SCALE]].each do |value, vx, vy, max_size|
+      size = max_size
+      size -= 1 while size > 8 && DR.calcstringbox(value, size_px: size, font: SnakeNestLocalization::FONT)[0] > 54
+      p << { x: vx, y: vy, text: value, font: SnakeNestLocalization::FONT, size_px: size, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
+    end
+    if selected
+      p << { x: 0, y: 0, w: 240, h: 360, r: 255, g: 0, b: 0, primitive_marker: :border }
+    end
 
     @card_tilts ||= {}
     key = "#{@screen}:#{x}:#{y}" if hoverable
