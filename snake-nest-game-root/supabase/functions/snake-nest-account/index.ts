@@ -29,7 +29,10 @@ export async function account(request: Request, env: { get(name: string): string
       if (!profile.ok) return response({ error: 'Profile unavailable' }, 503);
       const data = await profile.json();
       if (!data?.[0]?.username) return response({ error: 'Profile unavailable' }, 503);
-      return response({ id: user.id, email: user.email, username: data[0].username });
+      // Auth stores the registration instant as timestamptz; expose it in UTC.
+      const registered = typeof user.created_at === 'string' ? new Date(user.created_at) : null;
+      const created_at = registered && Number.isFinite(registered.getTime()) ? registered.toISOString() : null;
+      return response({ id: user.id, email: user.email, username: data[0].username, created_at });
     }
     if (typeof body.value !== 'string') return response({ error: 'Invalid value' }, 400);
     if (body.action === 'username') {
