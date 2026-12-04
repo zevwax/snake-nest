@@ -40,8 +40,8 @@ module SnakeNestSessions
     return if @account_request || !row
     account_setup
     @account_id = row['id']
-    @account_confirmed_email = row['email']
-    @account_fields[:email] = row['email']
+    @account_confirmed_email = account_public_email(row['email'])
+    @account_fields[:email] = @account_confirmed_email
     @account_fields[:username] = row['username']
     @account_refresh_token = row['refresh']
     account_send(:resume)
@@ -55,13 +55,8 @@ module SnakeNestSessions
     rect(1171, 683, 18, 18, [0, 190, 190])
     rect(1163, 662, 34, 16, [0, 190, 190])
     username = (@account_fields[:username] || '').to_s
-    unless pixel_grid_text(:nest_profile_text, username, 1180, 625, 230, [0, 190, 190])
-      # User-generated names can contain glyphs outside the supplied WIP atlas.
-      size = 24
-      size -= 1 while size > 9 && DR.calcstringbox(username, size_px: size, font: SnakeNestLocalization::FONT)[0] > 230
-      scene_primitives << { x: 1180, y: 649, text: username, font: SnakeNestLocalization::FONT,
-        size_px: size, r: 0, g: 190, b: 190, alignment_enum: 1, primitive_marker: :label }
-    end
+    shown_username = editor_chars(username).map { |c| card_glyph_position(c) ? c : '?' }[0, 15].join
+    pixel_grid_text(:nest_profile_text, shown_username, 1180, 625, 230, [0, 190, 190])
     @profile_menu_open = !@profile_menu_open if hit?(1060, 610, 220, 103)
     if @profile_menu_open
       if profile_pixel_button(880, 530, 360, 48, 'MY PROFILE')
@@ -110,13 +105,7 @@ module SnakeNestSessions
     border(x, y, w, h, color)
     display = raw ? text : translate(text)
     unless pixel_grid_text(:nest_profile_text, display, x + w / 2, y + 14, w - 4, color)
-      if raw
-        size = 33
-        size -= 1 while size > 9 && DR.calcstringbox(display, size_px: size, font: SnakeNestLocalization::FONT)[0] > w - 12
-        scene_primitives << { x: x + w / 2, y: y + h / 2 + 16, text: display, font: SnakeNestLocalization::FONT, size_px: size, r: color[0], g: color[1], b: color[2], alignment_enum: 1, primitive_marker: :label }
-      else
-        label(x + w / 2, y + h / 2 + 26, text, 21, color, 1)
-      end
+      label(x + w / 2, y + h / 2 + 10, display, 9, color, 1)
     end
     hit?(x, y, w, h)
   end
@@ -132,23 +121,12 @@ module SnakeNestSessions
       rect(290, y, 700, 55, [0, 25, 25])
       border(290, y, 700, 55, [0, 145, 145])
       name = row['username']
-      size = 54
-      size -= 1 while size > 12 && DR.calcstringbox(name, size_px: size, font: SnakeNestLocalization::FONT)[0] > 660
-      scene_primitives << { x: 640, y: y + 50, text: name, font: SnakeNestLocalization::FONT,
-        size_px: size, r: 0, g: 190, b: 190, alignment_enum: 1, primitive_marker: :label }
+      label(640, y + 38, name, 9, [0, 190, 190], 1)
       session_resume(row) if !@account_request && hit?(290, y, 700, 55)
     end
     @sessions_page -= 1 if button(230, 130, 140, 45, 'PREV', @sessions_page > 0 && !@account_request)
     @sessions_page += 1 if button(910, 130, 140, 45, 'NEXT', @sessions_page < max_page && !@account_request)
     account_open(:account_login) if button(400, 220, 480, 50, '+ ADD PROFILE', !@account_request)
-    if button(520, 60, 240, 45, 'BACK', !@account_request)
-      previous = rows.find { |row| row['id'] == @previous_account_id }
-      if previous
-        session_resume(previous)
-      else
-        account_open(:account_login)
-      end
-    end
     paragraph(110, 55, @account_message, 9, 1060) unless @account_message.to_s.empty?
   end
 end

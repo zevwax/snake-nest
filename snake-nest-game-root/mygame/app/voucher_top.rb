@@ -127,6 +127,5 @@ module SnakeNestVoucherTop
       @voucher_top_page -= 1 if button(360, 105, 150, 40, 'PREV', @voucher_top_page > 0)
       @voucher_top_page += 1 if button(770, 105, 150, 40, 'NEXT', @voucher_top_page < last_page)
     end
-    switch_screen(:play) if button(520, 40, 240, 45, 'BACK')
   end
 end

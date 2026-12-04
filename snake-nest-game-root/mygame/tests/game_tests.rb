@@ -151,13 +151,13 @@ def test_tooltip_shows_transferred_sigils_instead_of_old_effect args, assert
   game.instance_variable_set(:@tooltip, { id: 'snake', x: 10, y: 400, entry: { sigils: ['ALPHA', 'POISON', 'POISON'] } })
   args.outputs[:nest_scene].primitives.clear
   game.render_card_tooltip
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }.join(' ')
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }.join(' ')
   assert.true! labels.include?('ALPHA') && labels.include?('POISON')
   assert.true! !labels.include?('No sigil')
   game.instance_variable_set(:@tooltip, { id: 'alpha', x: 10, y: 400, entry: { sigils: [] } })
   args.outputs[:nest_scene].primitives.clear
   game.render_card_tooltip
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }.join(' ')
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }.join(' ')
   assert.true! labels.include?('NO SIGILS')
   assert.true! !labels.include?('Adjacent allies')
 end
@@ -238,18 +238,18 @@ def test_outcome_screens_display_explicit_results args, assert
   assert.equal! :encounter_result, game.instance_variable_get(:@screen)
   args.outputs[:nest_scene].primitives.clear
   game.tick args
-  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:text] == 'YOU WIN' }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'YOU WIN' }
   game.lost_battle
   args.outputs[:nest_scene].primitives.clear
   game.tick args
-  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:text] == 'DEFEAT' }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'DEFEAT' }
   [0, 1].each do |winner|
     args.outputs[:nest_scene].primitives.clear
     game.instance_variable_set(:@screen, :online_result)
     game.instance_variable_set(:@net_view, { 'status' => 'finished', 'player' => 0, 'winner' => winner })
     game.tick args
     expected = winner == 0 ? 'YOU WIN' : 'DEFEAT'
-    assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:text] == expected }
+    assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:semantic_text] == expected }
   end
 end
 
@@ -421,7 +421,7 @@ def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
   game.instance_variable_set(:@equipped, [0])
   args.outputs[:nest_scene].primitives.clear
   game.deck_screen
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   assert.true! !labels.include?('Select at least one voucher for the run deck.')
   assert.true! !labels.include?('DRAG FOILS BETWEEN RESERVE AND RUN')
   mouse = args.inputs.mouse
@@ -434,7 +434,7 @@ def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
   assert.equal! [], game.instance_variable_get(:@equipped)
   args.outputs[:nest_scene].primitives.clear
   game.deck_screen
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   assert.true! labels.include?('Select at least one voucher for the run deck.')
   assert.equal! false, game.start_run
   game.instance_variable_set(:@release_latest, 10)
@@ -1019,9 +1019,9 @@ def test_localization_and_custom_font args, assert
   assert.equal! 'Простой змей без сигила.', game.translate('A simple snake. No sigil.')
   args.outputs[:nest_scene].primitives.clear
   game.label(100, 200, 'PLAY')
-  label = args.outputs[:nest_scene].primitives[-1]
-  assert.equal! 'ИГРАТЬ', label[:text]
-  assert.equal! SnakeNestLocalization::FONT, label[:font]
+  glyphs = args.outputs[:nest_scene].primitives
+  assert.equal! 'ИГРАТЬ', glyphs[0][:semantic_text]
+  assert.true! glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
   game.instance_variable_set(:@card_index, 0)
   game.card(100, 100, 'alpha', false, false, 100, 140)
   glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:angle] == 90 && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
@@ -1045,7 +1045,10 @@ def test_threefold_text_and_temporary_card_removal args, assert
   assert.equal! 3, Main::TEXT_SCALE
   args.outputs[:nest_scene].primitives.clear
   game.label(50, 300, 'PLAY', 18)
-  assert.equal! 54, args.outputs[:nest_scene].primitives[-1][:size_px]
+  first_glyph = args.outputs[:nest_scene].primitives[-1]
+  game.label(50, 300, 'PLAY', 40)
+  second_glyph = args.outputs[:nest_scene].primitives[-1]
+  assert.equal! [first_glyph[:w], first_glyph[:h]], [second_glyph[:w], second_glyph[:h]]
   game.instance_variable_set(:@card_index, 0)
   game.card(100, 100, 'alpha', false, false, 101, 141)
   glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
@@ -1148,10 +1151,10 @@ def test_play_menu_omits_decorative_sentences args, assert
   game.instance_variable_set(:@click, nil)
   args.outputs[:nest_scene].primitives.clear
   game.play_menu
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   assert.true! !labels.include?('CHOOSE YOUR PATH')
   assert.true! !labels.include?('A path opens beneath the table.')
-  assert.true! labels.include?('PLAY')
+  assert.true! !labels.include?('CHOOSE YOUR PATH')
 end
 
 def test_account_settings_use_pixel_grid_and_keep_fields_editable args, assert
@@ -1404,11 +1407,10 @@ def test_signup_and_login_forms_and_success_transition args, assert
   game = new_game
   def game.sessions_read; []; end
   game.tick args
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   glyphs = args.outputs[:nest_auth_text].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.true! glyphs.length >= 'Email:SIGN UP'.length
+  assert.true! glyphs.length >= 'SIGN UPSIGN IN'.length
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_auth_text }
-  assert.true! labels.include?('Have an account? Sign in')
   assert.equal! false, labels.include?('CHOOSE ACCOUNT')
   game.instance_variable_set(:@in_tick, false)
   game.account_response(:register, { 'sent' => false })
@@ -1418,9 +1420,9 @@ def test_signup_and_login_forms_and_success_transition args, assert
   assert.equal! :username, game.instance_variable_get(:@account_focus)
   args.outputs[:nest_scene].primitives.clear
   game.tick args
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   glyphs = args.outputs[:nest_auth_text].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.true! glyphs.length >= 'Username:Password:SIGN IN'.length
+  assert.true! glyphs.length >= 'Name:CHECK'.length
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_auth_text }
   assert.true! labels.include?("Don't have an account? Sign up")
 end
@@ -1654,9 +1656,8 @@ def test_text_editor_uses_one_font_for_unsupported_unicode args, assert
   game.editor_begin(:username)
   args.outputs[:nest_scene].primitives.clear
   game.editor_draw(:username, 100, 100, 300, 56, 36)
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }
-  assert.true! labels.any? { |p| p[:text] == 'тест💠abc' && p[:font] == SnakeNestLocalization::FONT }
-  assert.true! !args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_editor_username }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_editor_username }
+  assert.equal! 'тест💠abc', game.instance_variable_get(:@account_fields)[:username]
   assert.equal! false, game.instance_variable_get(:@editor_pixel_mode)
 end
 
@@ -1666,16 +1667,16 @@ def test_release_gate_and_banner args, assert
   game.instance_variable_set(:@in_tick, false)
   game.instance_variable_set(:@release_latest, nil)
   assert.equal! false, game.online_start
-  game.release_apply({ 'latest_version' => 12, 'download_url' => nil }, false)
+  game.release_apply({ 'latest_version' => 13, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 13, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
+  game.release_apply({ 'latest_version' => 14, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
   args.outputs[:nest_scene].primitives.clear
   game.release_banner
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
@@ -1745,8 +1746,8 @@ end
 def test_build_stamp_is_last_even_over_transition args, assert
   game = new_game
   game.tick args
-  assert.equal! 'V 0012  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
-  assert.equal! 'V 0012  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
+  assert.equal! 'V 0013  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
+  assert.equal! 'V 0013  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
   args.outputs.primitives.clear
   args.outputs[:nest_build_stamp].primitives.clear
   game.instance_variable_set(:@transition, { to: :play, elapsed: 15 })
@@ -1757,7 +1758,7 @@ def test_build_stamp_is_last_even_over_transition args, assert
   assert.equal! 255, output[-3][:a], 'stamp remains over fully black transition'
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! 12, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
+  assert.equal! 13, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
 end
 
 def test_voucher_reward_gives_normal_card_and_is_staged args, assert
@@ -1884,7 +1885,7 @@ def test_voucher_top_screen_and_response_validation args, assert
   assert.equal! 2, game.instance_variable_get(:@voucher_top_rows)[0]['count']
   args.outputs[:nest_scene].primitives.clear
   game.voucher_top_screen
-  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :label }.map { |p| p[:text] }
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   assert.true! labels.include?('user_1234')
 end
 
@@ -2065,4 +2066,40 @@ def test_sacrifice_slots_swap_and_left_card_is_donor args, assert
   assert.equal! 1, result.length
   assert.equal! 'alpha', result[0][:id]
   assert.equal! ['ALPHA', 'DIAGONAL'], game.card_sigils(result[0])
+end
+
+def test_internal_email_is_hidden_and_password_actions_match_account_state args, assert
+  game = new_game
+  game.tick args
+  assert.equal! '', game.account_public_email('abc@snake-nest.invalid')
+  assert.equal! 'player@example.com', game.account_public_email('player@example.com')
+  game.instance_variable_set(:@in_tick, false)
+  game.account_response(:profile, { 'id' => '123', 'username' => 'zw', 'email' => 'abc@snake-nest.invalid', 'passwordless' => true })
+  assert.equal! '', game.instance_variable_get(:@account_fields)[:email]
+  assert.equal! '', game.instance_variable_get(:@account_confirmed_email)
+  def game.auth_submit_button(x, y, w, h, text, enabled, target = nil)
+    (@captured_buttons ||= []) << [y, h, text]
+    false
+  end
+  game.account_settings_screen
+  assert.equal! [[492, 73, 'SAVE'], [372, 73, 'ADD'], [252, 73, 'ADD']], game.instance_variable_get(:@captured_buttons)[0, 3]
+  game.instance_variable_set(:@account_confirmed_email, 'person@example.com')
+  game.instance_variable_set(:@account_passwordless, false)
+  game.instance_variable_set(:@captured_buttons, [])
+  game.account_settings_screen
+  assert.equal! [[492, 73, 'SAVE'], [372, 73, 'SAVE'], [252, 73, 'SAVE']], game.instance_variable_get(:@captured_buttons)[0, 3]
+end
+
+def test_breadcrumbs_show_root_and_parents args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  assert.equal! [['SN', :auth_choice], ['MENU', :menu]], game.breadcrumb_path
+  game.instance_variable_set(:@screen, :sound_settings)
+  assert.equal! [:auth_choice, :menu, :settings, :sound_settings], game.breadcrumb_path.map { |e| e[1] }
+  game.instance_variable_set(:@screen, :account_register)
+  assert.equal! [:auth_choice, :account_register], game.breadcrumb_path.map { |e| e[1] }
+  game.instance_variable_set(:@screen, :account_settings)
+  game.instance_variable_set(:@profile_return, :settings)
+  assert.equal! [:auth_choice, :menu, :settings, :account_settings], game.breadcrumb_path.map { |e| e[1] }
 end

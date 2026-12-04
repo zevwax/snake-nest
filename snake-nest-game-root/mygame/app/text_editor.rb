@@ -160,7 +160,7 @@ module SnakeNestTextEditor
     chars = editor_chars(value)
     # Keep text, caret, hit testing and selection on the same font metrics.
     # An unsupported glyph makes the entire field use the previous font.
-    @editor_pixel_mode = chars.all? { |char| card_glyph_position(char) }
+    @editor_pixel_mode = true
     focused = @account_focus == field
     editor_begin(field) if focused
     start = focused ? [[@editor_view_start || 0, 0].max, chars.length].min : 0
@@ -213,7 +213,7 @@ module SnakeNestTextEditor
         rect(sel_x, y + 5, sel_w, height - 10, [0, 95, 95])
       end
     end
-    visible = chars[start...finish].join
+    visible = chars[start...finish].map { |char| card_glyph_position(char) ? char : '?' }.join
     if @editor_pixel_mode
       target = "nest_editor_#{field}".to_sym
       pixel_grid_text(target, visible, x + 10 + editor_width(visible, size) / 2.0,

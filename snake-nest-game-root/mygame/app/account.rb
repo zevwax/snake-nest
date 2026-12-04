@@ -2,6 +2,11 @@
 module SnakeNestAccount
   AUTH_ROOT = 'https://ieypkiicvvnmvnvkxlea.supabase.co'
 
+  def account_public_email(value)
+    email = value.is_a?(String) ? value : ''
+    email.downcase.end_with?('@snake-nest.invalid') ? '' : email
+  end
+
   def account_setup
     @account_fields = { email: '', password: '', username: '' }
     @editor_field = nil
@@ -111,7 +116,8 @@ module SnakeNestAccount
           @screen = :auth_choice
           DR.stop_text_input
         end
-        @account_message = 'Account request failed. Please retry.'
+        code = request[:http_response_code].to_i
+        @account_message = code > 0 ? "Account request failed (HTTP #{code}). Please retry." : 'Account request failed. Check your connection and retry.'
       end
     elsif Kernel.tick_count - @account_started > 1200
       @account_request = nil
@@ -175,8 +181,8 @@ module SnakeNestAccount
       if data['id'] && data['email'] && data['username']
         @account_id = data['id']
         @account_passwordless = data['passwordless'] == true
-        @account_confirmed_email = data['email']
-        @account_fields[:email] = data['email']
+        @account_confirmed_email = account_public_email(data['email'])
+        @account_fields[:email] = @account_confirmed_email
         @account_fields[:username] = data['username']
         @account_message = ''
         session_remember
@@ -258,13 +264,15 @@ module SnakeNestAccount
   end
 
   def auth_link(x, y, text)
-    scene_primitives << { x: x, y: y, text: translate(text), font: SnakeNestLocalization::FONT,
-      size_px: 14, r: 0, g: 85, b: 85, alignment_enum: 1, primitive_marker: :label }
-    hit?(x - 180, y - 22, 360, 30)
+    label(x, y + 20, text, 9, [0, 145, 145], 1)
+    hit?(x - 250, y - 22, 500, 32)
   end
 
   def auth_choice_screen
-    account_register_screen
+    rect(0, 0, 1280, 720, [0, 9, 9])
+    account_open(:account_register) if auth_submit_button(400, 420, 480, 56, 'SIGN UP', !@account_request)
+    account_open(:account_login) if auth_submit_button(400, 335, 480, 56, 'SIGN IN', !@account_request)
+    auth_present_text
   end
 
   def account_login_screen
@@ -314,22 +322,16 @@ module SnakeNestAccount
     rect(0, 0, 1280, 720, [0, 9, 9])
     rect(0, 660, 1280, 60, [0, 20, 20])
     rect(0, 658, 1280, 2, [0, 135, 135])
-    account_grid_label('ACCOUNT', 190, 680, 0, 450, [0, 255, 255])
-    account_grid_label('ACCOUNT DETAILS', 700, 680, 0, 560, [0, 150, 150])
     account_text_input
     account_grid_label("ID: #{@account_id}", 115, 600, 0, 700)
     account_grid_label(playtime_label, 1160, 600, 2, 320, [0, 190, 190])
     account_field(335, 500, 'USERNAME', :username, 580)
-    account_send(:username, @account_fields[:username]) if auth_submit_button(935, 492, 220, 44, 'SAVE', !@account_request, :nest_settings_text)
+    account_send(:username, @account_fields[:username]) if auth_submit_button(935, 492, 220, 73, 'SAVE', !@account_request, :nest_settings_text)
     account_field(335, 380, 'EMAIL', :email, 580)
-    account_send(:email, @account_fields[:email].strip) if auth_submit_button(935, 372, 220, 44, 'SAVE', !@account_request, :nest_settings_text)
+    account_send(:email, @account_fields[:email].strip) if auth_submit_button(935, 372, 220, 73, (@account_confirmed_email || '').empty? ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
     account_field(335, 260, 'PASSWORD', :password, 580)
-    account_send(:password, @account_fields[:password]) if auth_submit_button(935, 252, 220, 44, 'SAVE', !@account_request, :nest_settings_text)
+    account_send(:password, @account_fields[:password]) if auth_submit_button(935, 252, 220, 73, @account_passwordless ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
     paragraph(120, 220, @account_message, 9, 1000)
-    if auth_submit_button(160, 95, 230, 45, 'BACK', !@account_request, :nest_settings_text)
-      DR.stop_text_input
-      switch_screen(@profile_return || :menu)
-    end
     if auth_submit_button(440, 95, 400, 45, 'SWITCH ACCOUNT', !@account_request, :nest_settings_text)
       @progress_pending_action = :switch_account
       @progress_dirty = true

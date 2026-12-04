@@ -18,7 +18,7 @@ module SnakeNestLocalization
     'CHECKING FOR UPDATES...' => 'ПРОВЕРКА ОБНОВЛЕНИЙ...',
     'VERSION CHECK FAILED — CHECK CONNECTION' => 'ПРОВЕРЬ ПОДКЛЮЧЕНИЕ К СЕТИ',
     'EMAIL AND PASSWORD' => 'ПОЧТА И ПАРОЛЬ', 'EMAIL ONLY' => 'ТОЛЬКО ПОЧТА',
-    'EMAIL' => 'ПОЧТА', 'PASSWORD' => 'ПАРОЛЬ', 'USERNAME' => 'ИМЯ ПОЛЬЗОВАТЕЛЯ', 'SAVE' => 'СОХРАНИТЬ',
+    'EMAIL' => 'ПОЧТА', 'PASSWORD' => 'ПАРОЛЬ', 'USERNAME' => 'ИМЯ ПОЛЬЗОВАТЕЛЯ', 'SAVE' => 'СОХРАНИТЬ', 'ADD' => 'ДОБАВИТЬ', 'SN' => 'SN', 'MENU' => 'МЕНЮ',
     'ACCOUNT DETAILS' => 'ДАННЫЕ АККАУНТА', 'Connecting...' => 'Подключение...',
     'ACCOUNTS' => 'АККАУНТЫ', 'CHOOSE AN ACCOUNT' => 'ВЫБЕРИ АККАУНТ', 'CHOOSE ACCOUNT' => 'ВЫБРАТЬ АККАУНТ',
     'ADD ACCOUNT' => 'ДОБАВИТЬ АККАУНТ', 'SWITCH ACCOUNT' => 'СМЕНИТЬ АККАУНТ', 'LOADING PROGRESS' => 'ЗАГРУЗКА ПРОГРЕССА',

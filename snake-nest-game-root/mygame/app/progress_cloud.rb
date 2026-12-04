@@ -253,14 +253,7 @@ module SnakeNestProgressCloud
     else
       label(640, 470, 'Loading account progress...', 18, [0, 220, 220], 1)
     end
-    if !@progress_request && !@account_request && button(490, 100, 300, 50, 'BACK TO ACCOUNTS')
-      account_setup
-      progress_cloud_reset
-      @progress_pending_action = nil
-      @transition = nil
-      @screen = :accounts
-      DR.stop_text_input
-    end
+
   end
 
   def progress_begin_recovery
@@ -285,7 +278,7 @@ module SnakeNestProgressCloud
     playtime_stop
     if action == :quit
       DR.request_quit
-    elsif action == :sign_out || action == :switch_account || action == :switch_to_profile || action == :add_profile
+    elsif action == :sign_out || action == :switch_account || action == :switch_to_profile || action == :add_profile || action == :go_root
       if action == :sign_out
         session_forget(@account_id)
         # Local logout revokes this session without invalidating other devices.
@@ -297,7 +290,7 @@ module SnakeNestProgressCloud
       account_setup
       progress_cloud_reset
       @transition = nil
-      @screen = action == :sign_out || action == :add_profile ? :account_login : :accounts
+      @screen = action == :go_root ? :auth_choice : (action == :sign_out || action == :add_profile ? :account_login : :accounts)
       if action == :switch_to_profile
         row = sessions_read.find { |item| item['id'] == profile_id }
         if row

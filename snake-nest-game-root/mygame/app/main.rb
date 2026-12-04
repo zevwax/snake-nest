@@ -159,6 +159,84 @@ module Main
     render_dragged_card if interactive && @drag
     render_card_tooltip if @tooltip && !@drag
     online_search_panel if @net_searching && interactive
+    breadcrumbs(interactive)
+  end
+
+  def breadcrumb_path
+    root = [['SN', :auth_choice]]
+    case @screen
+    when :auth_choice then root
+    when :account_register then root + [['SIGN UP', :account_register]]
+    when :account_login then root + [['SIGN IN', :account_login]]
+    when :account_password then root + [['SIGN IN', :account_login], ['PASSWORD', :account_password]]
+    when :accounts, :account_loading then root + [['ACCOUNTS', :accounts]]
+    else
+      root += [['MENU', :menu]]
+      case @screen
+      when :menu then root
+      when :account_settings
+        root += [['SETTINGS', :settings]] if @profile_return == :settings
+        root + [['ACCOUNT', :account_settings]]
+      when :settings then root + [['SETTINGS', :settings]]
+      when :sound_settings then root + [['SETTINGS', :settings], ['SOUND', :sound_settings]]
+      when :deck then root + [['DECK', :deck]]
+      when :play then root + [['PLAY', :play]]
+      when :difficulty then root + [['PLAY', :play], ['DIFFICULTY', :difficulty]]
+      when :voucher_top then root + [['PLAY', :play], ['ONLINE TOP', :voucher_top]]
+      when :online, :online_battle, :online_result then root + [['PLAY', :play], ['ONLINE', :online]]
+      when :map, :battle, :shop, :bonus, :encounter_result, :run_victory, :result
+        root + [['PLAY', :play], ['RUN', @screen]]
+      else root
+      end
+    end
+  end
+
+  def breadcrumb_navigate(destination)
+    return if @account_request || @progress_request
+    if @screen == :online_battle
+      @net_leaving = true
+      return
+    end
+    if destination == :auth_choice && @account_id && @progress_loaded
+      @progress_pending_action = :go_root
+      @progress_dirty = true
+      return
+    end
+    if @screen == :account_loading && destination == :auth_choice
+      account_setup
+      progress_cloud_reset
+      @progress_pending_action = nil
+    end
+    if @screen == :online_result
+      @net_token = nil
+      @net_view = nil
+      @net_visual = nil
+    end
+    if [:account_login, :account_password, :account_register, :auth_choice].include?(destination)
+      account_open(destination)
+    else
+      DR.stop_text_input if @screen == :account_settings
+      switch_screen(destination)
+    end
+  end
+
+  def breadcrumbs(interactive)
+    return if @screen == :quit
+    path = breadcrumb_path
+    rect(0, 690, 1090, 30, [0, 12, 12], 235)
+    x = 12
+    path.each_with_index do |entry, index|
+      title, destination = entry
+      text = translate(title)
+      width = editor_chars(text).length * 6 * 1280.0 / 509
+      label(x, 714, text, 9, index == path.length - 1 ? [0, 220, 220] : [0, 150, 150])
+      breadcrumb_navigate(destination) if interactive && index < path.length - 1 && hit?(x, 690, width, 30)
+      x += width
+      if index < path.length - 1
+        label(x, 714, ' > ', 9, [0, 130, 130])
+        x += 3 * 6 * 1280.0 / 509
+      end
+    end
   end
 
   def switch_screen(destination)
@@ -323,41 +401,55 @@ module Main
     scene_primitives << { x: x, y: y, w: w, h: h, r: color[0], g: color[1], b: color[2], primitive_marker: :border }
   end
 
+  # All interface glyphs share the menu's 509x286 pixel grid.
   def label(x, y, text, size = 18, color = [0, 220, 220], align = 0)
-    scene_primitives << { x: x, y: y, text: translate(text), font: SnakeNestLocalization::FONT, size_px: size * TEXT_SCALE, r: color[0], g: color[1], b: color[2], alignment_enum: align, primitive_marker: :label }
+    value = translate(text.to_s).gsub('—', '-').gsub('–', '-')
+    chars = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }
+    gx = (x * 509.0 / 1280).to_i
+    gx -= (chars.length * 6 / 2).to_i if align == 1
+    gx -= chars.length * 6 if align == 2
+    gy = ((y - 21) * 286.0 / 720).to_i
+    chars.each_with_index do |char, i|
+      src = card_glyph_position(char)
+      x0 = ((gx + i * 6) * 1280.0 / 509).round
+      x1 = ((gx + i * 6 + 6) * 1280.0 / 509).round
+      y0 = (gy * 720.0 / 286).round
+      y1 = ((gy + 8) * 720.0 / 286).round
+      scene_primitives << { x: x0, y: y0, w: x1 - x0, h: y1 - y0,
+        path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: src[0], source_y: 384 - src[1] - 8,
+        source_w: 6, source_h: 8, r: color[0], g: color[1], b: color[2], scale_quality_enum: 0,
+        semantic_text: i == 0 ? translate(text.to_s) : nil }
+    end
   end
 
-  # Wrap long status text instead of letting enlarged labels cover cards.
   def wrap_text(text, size, width)
-    @text_wrap_cache ||= {}
-    key = [text, size, width]
-    return @text_wrap_cache[key] if @text_wrap_cache.key?(key)
+    limit = [(width * 509.0 / 1280 / 6).to_i, 1].max
     lines = []
     current = ''
     (text || '').split(' ').each do |word|
-      candidate = current.empty? ? word : "#{current} #{word}"
-      if DR.calcstringbox(candidate, size_px: size, font: SnakeNestLocalization::FONT)[0] > width && !current.empty?
+      chars = editor_chars(word)
+      unless current.empty?
+        if editor_chars(current).length + 1 + chars.length <= limit
+          current += ' ' + word
+          next
+        end
         lines << current
         current = ''
       end
-      editor_chars(word).each do |character|
-        candidate = current + character
-        if DR.calcstringbox(candidate, size_px: size, font: SnakeNestLocalization::FONT)[0] > width && !current.empty?
-          lines << current
-          current = character
-        else
-          current = candidate
-        end
+      while chars.length > limit
+        lines << chars[0, limit].join
+        chars = chars[limit..-1]
       end
-      current += ' '
+      current = chars.join
     end
-    lines << current.strip unless current.strip.empty?
-    @text_wrap_cache[key] = lines.map { |line| line.strip }
+    lines << current unless current.empty?
+    lines
   end
 
   def paragraph(x, y, text, size, width, color = [0, 220, 220])
-    lines = wrap_text(translate(text || ''), size * TEXT_SCALE, width)
-    lines.each_with_index { |line, index| label(x, y - index * size * TEXT_SCALE * 0.7, line, size, color) }
+    wrap_text(translate(text || ''), size, width).each_with_index do |line, index|
+      label(x, y - index * 25, line, size, color)
+    end
   end
 
   def hit?(x, y, w, h)
@@ -376,8 +468,6 @@ module Main
   def frame(title, subtitle)
     rect(0, 0, 1280, 720, [0, 9, 9])
     rect(0, 660, 1280, 60, [0, 20, 20])
-    label(190, 704, title, 26, [0, 255, 255])
-    label(700, 704, subtitle, 14, [0, 150, 150]) unless subtitle.to_s.empty?
     rect(0, 658, 1280, 2, [0, 135, 135])
   end
 
@@ -457,7 +547,6 @@ module Main
       account_open(:account_settings)
     end
     set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 600, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
-    switch_screen(:menu) if button(520, 240, 240, 50, 'BACK')
   end
 
   def sound_settings_screen
@@ -476,7 +565,6 @@ module Main
       change_volume(:effects, 10)
       play_card_sound
     end
-    switch_screen(:settings) if button(520, 200, 240, 50, 'BACK')
   end
 
   def play_menu
@@ -498,7 +586,6 @@ module Main
       status = @release_error ? 'VERSION CHECK FAILED — CHECK CONNECTION' : 'CHECKING FOR UPDATES...'
       label(640, 292, status, 10, [0, 180, 180], 1)
     end
-    switch_screen(:menu) if button(470, 220, 340, 45, 'BACK')
   end
 
   DIFFICULTIES = {
@@ -516,7 +603,6 @@ module Main
     end
     label(640, 340, 'Win on HARD to unlock MASTER.', 13, [0, 180, 180], 1)
     start_run if button(440, 230, 400, 55, 'BEGIN RUN', !@equipped.empty?)
-    switch_screen(:play) if button(520, 140, 240, 45, 'BACK')
   end
 
   def online_start
@@ -1397,12 +1483,6 @@ module Main
     frame('ONLINE DUEL', 'MATCH COMPLETE')
     outcome_heading(won)
     label(640, 390, 'The duel is over.', 18, [0, 170, 170], 1)
-    if button(520, 280, 240, 50, 'BACK')
-      @net_token = nil
-      @net_view = nil
-      @net_visual = nil
-      switch_screen(:play)
-    end
   end
 
   def outcome_heading(won)
@@ -1443,7 +1523,6 @@ module Main
     end
     finish_card_drag
     label(190, 70, 'Select at least one voucher for the run deck.', 14, [0, 150, 150]) if @equipped.empty?
-    switch_screen(:menu) if button(910, 28, 175, 40, 'BACK')
   end
 
   # A location is a small directed graph. Both first choices converge on the
@@ -2076,7 +2155,8 @@ module Main
     card_pixel_text(p, translate('VOUCHER'), 120, 316, 210, 3, [0, 230, 230])
     name = translate(CARDS[id][:name])
     unless card_pixel_text(p, name, 120, 32, 210, 2, [0, 230, 230])
-      p << { x: 120, y: 47, text: name, font: SnakeNestLocalization::FONT, size_px: 12, r: 0, g: 230, b: 230, alignment_enum: 1, primitive_marker: :label }
+      safe = editor_chars(name).map { |c| card_glyph_position(c) ? c : '?' }[0, 35].join
+      card_pixel_text(p, safe, 120, 32, 210, 1, [0, 230, 230])
     end
     mouse = @args.inputs.mouse
     @tooltip = { id: id, x: mouse.x, y: mouse.y } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
@@ -2122,7 +2202,8 @@ module Main
     unless sigils.empty? || sigils == 'NONE'
       sigil_text = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
       unless card_pixel_text(p, sigil_text, 122, 78, 140, 2, [255, 255, 255])
-        p << { x: 122, y: 94, text: sigil_text, font: SnakeNestLocalization::FONT, size_px: 12, r: 255, g: 255, b: 255, alignment_enum: 1, primitive_marker: :label }
+        safe = editor_chars(sigil_text).map { |c| card_glyph_position(c) ? c : '?' }[0, 23].join
+        card_pixel_text(p, safe, 122, 78, 140, 1, [255, 255, 255])
       end
     end
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
@@ -2130,9 +2211,8 @@ module Main
     health_text = hp ? hp.to_s : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6')
     [[data[:cost].to_s, 42, 341, 32], [translate(attack_text.to_s), 42, 57, 32], [health_text, 198, 57, 32]].each do |value, vx, vy, max_size|
       unless card_pixel_text(p, value, vx, vy - 32, 54, 4, [0, 0, 0])
-        size = max_size
-        size -= 1 while size > 8 && DR.calcstringbox(value, size_px: size, font: SnakeNestLocalization::FONT)[0] > 54
-        p << { x: vx, y: vy, text: value, font: SnakeNestLocalization::FONT, size_px: size, r: 0, g: 0, b: 0, alignment_enum: 1, primitive_marker: :label }
+        safe = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }[0, 9].join
+        card_pixel_text(p, safe, vx, vy - 32, 54, 1, [0, 0, 0])
       end
     end
     if selected
