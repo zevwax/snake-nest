@@ -163,6 +163,7 @@ module Main
     when :online_result then online_result_screen(@net_visual || @net_view)
     end
     render_dragged_card if interactive && @drag
+    render_returning_card if @return_drag && @return_drag[:screen] == @screen
     render_card_tooltip if @tooltip && !@drag
     online_search_panel if @net_searching && interactive
     breadcrumbs(interactive)
@@ -266,10 +267,13 @@ module Main
     end
     return if destination == @screen || @transition
     unless @in_tick
+      @drag = nil
+      @return_drag = nil
       @screen = destination
       return
     end
     @drag = nil
+    @return_drag = nil
     @transition = { to: destination, elapsed: 0 }
   end
 
@@ -314,8 +318,8 @@ module Main
     # The stamp is composited last, including over fully opaque transitions.
     stamp = build_stamp
     pixel_grid_text(:nest_build_stamp, stamp, 245, 8, 480, [85, 85, 85])
-    @args.outputs.primitives << { x: 0, y: 0, w: 490, h: 32, path: :solid, r: 0, g: 0, b: 0, a: 255 }
-    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_build_stamp, scale_quality_enum: 0 }
+    @args.outputs.primitives << { x: 0, y: 0, w: 196, h: 13, path: :solid, r: 0, g: 0, b: 0, a: 255 }
+    @args.outputs.primitives << { x: 0, y: 0, w: 512, h: 288, path: :nest_build_stamp, scale_quality_enum: 0 }
     error_present
   end
 
@@ -996,13 +1000,14 @@ module Main
     w, h = CARD_W, CARD_H
     down = @args.inputs.mouse.down
     return if @transition
-    return unless !@drag && point_in?(down, x, y, w, h)
+    return unless !@drag && !@return_drag && point_in?(down, x, y, w, h)
     @drag = { kind: kind, index: index, id: id, x: x, y: y, w: w, h: h,
               dx: down.x - x, dy: down.y - y, start_x: down.x, start_y: down.y, foil: foil }
   end
 
   def drag_origin?(kind, index)
-    @drag && @drag[:kind] == kind && @drag[:index] == index
+    d = @drag || @return_drag
+    d && d[:kind] == kind && d[:index] == index && (!d[:screen] || d[:screen] == @screen)
   end
 
   # Return screen-space targets, using the same live state as drop validation.
@@ -1051,6 +1056,10 @@ module Main
   def render_dragged_card
     d = @drag
     mouse = @args.inputs.mouse
+    render_drag_card_at(d, mouse.x - d[:dx], mouse.y - d[:dy])
+  end
+
+  def render_drag_card_at(d, x, y)
     entry = if d[:kind] == :offline_hand
       @hand[d[:index]]
     elsif d[:kind] == :offline_board && @player[d[:index]]
@@ -1061,16 +1070,50 @@ module Main
       @run_deck[(@bonus_slots || [])[d[:index]]]
     end
     if [:reserve, :equipped].include?(d[:kind])
-      voucher(mouse.x - d[:dx], mouse.y - d[:dy], d[:id], d[:w], d[:h], false)
+      voucher(x, y, d[:id], d[:w], d[:h], false)
     else
-      card(mouse.x - d[:dx], mouse.y - d[:dy], d[:id], d[:foil], false, d[:w], d[:h], nil, false, entry)
       online_view = @net_visual || @net_view
       unit = d[:kind] == :offline_board ? @player[d[:index]] : (d[:kind] == :online_board && online_view && online_view['me'] ? online_view['me']['board'][d[:index]] : nil)
-      dice_on_card(mouse.x - d[:dx], mouse.y - d[:dy], unit) if unit
+      hp = unit && (unit[:hp] || unit['hp'])
+      card(x, y, d[:id], d[:foil], false, d[:w], d[:h], hp, false, entry, unit)
+    end
+  end
+
+  RETURN_DRAG_TICKS = 18
+
+  def return_drag_position(d, now = Kernel.tick_count)
+    t = [[(now - d[:return_start]).to_f / RETURN_DRAG_TICKS, 0].max, 1].min
+    eased = t * t * (3 - 2 * t)
+    [d[:from_x] + (d[:x] - d[:from_x]) * eased, d[:from_y] + (d[:y] - d[:from_y]) * eased]
+  end
+
+  def render_returning_card
+    d = @return_drag
+    if Kernel.tick_count - d[:return_start] >= RETURN_DRAG_TICKS
+      @return_drag = nil
+      # Draw the last frame at the destination; the source reappears next tick.
+      render_drag_card_at(d, d[:x], d[:y])
+    else
+      x, y = return_drag_position(d)
+      render_drag_card_at(d, x, y)
     end
   end
 
   def finish_card_drag
+    return if @transition || !@drag || !@args.inputs.mouse.up
+    d = @drag
+    up = @args.inputs.mouse.up
+    moved = up.x != d[:start_x] || up.y != d[:start_y]
+    accepted = perform_card_drop
+    if moved && !accepted
+      d[:from_x], d[:from_y] = up.x - d[:dx], up.y - d[:dy]
+      d[:return_start] = Kernel.tick_count
+      d[:screen] = @screen
+      @return_drag = d
+    end
+  end
+
+  def perform_card_drop
     return if @transition
     return unless @drag && @args.inputs.mouse.up
     d = @drag
@@ -1080,16 +1123,18 @@ module Main
     return unless moved
     case d[:kind]
     when :bonus_pool, :bonus_slot
-      bonus_drop_card(d, up)
+      return !!bonus_drop_card(d, up)
     when :reserve
       if up.y >= 105 && up.y < 285 && up.x >= 185 && up.x < 1090 && @equipped.length < 8
         @equipped << d[:index]
         save_collection
+        return true
       end
     when :equipped
       if up.y >= 380 && up.y < 560 && up.x >= 185 && up.x < 1090
         @equipped.delete(d[:index])
         save_collection
+        return true
       end
     when :offline_hand, :offline_board, :online_hand, :online_board
       if point_in?(up, RIGHT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
@@ -1097,17 +1142,21 @@ module Main
           @discard << @hand.delete_at(d[:index])
           @animation_queue << { type: :plate, duration: 30 }
           play_card_sound
+          return true
         elsif d[:kind] == :offline_board && @screen == :battle && !battle_busy? && @player[d[:index]] && @player[d[:index]][:id] == d[:id]
           u = @player[d[:index]]
           @discard << copy_run_card(u[:entry] || u)
           @player[d[:index]] = nil
           2.times { @animation_queue << { type: :plate, duration: 30 } }
           play_card_sound
+          return true
         elsif @screen == :online_battle && @net_view && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving
           if d[:kind] == :online_hand && @net_view['me']['hand'][d[:index]] == d[:id]
             online_send('discard_hand', nil, d[:index])
+            return true
           elsif d[:kind] == :online_board && @net_view['me']['board'][d[:index]] && @net_view['me']['board'][d[:index]]['id'] == d[:id]
             online_send('discard_board', d[:index])
+            return true
           end
         end
         return
@@ -1115,17 +1164,25 @@ module Main
       return if d[:kind] == :offline_board || d[:kind] == :online_board
       LANES.times do |i|
         next unless point_in?(up, board_lane_x(i), PLAYER_ROW_Y, CARD_W, CARD_H)
-        if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[d[:index]]) == d[:id]
+        if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && !@player[i] && card_id(@hand[d[:index]]) == d[:id]
           @selected = d[:index]
           @play_from = [up.x - d[:dx], up.y - d[:dy]]
+          original_count = @hand.length
           play_card(i)
           @play_from = nil
+          return true if @hand.length < original_count
         elsif d[:kind] == :online_hand && @screen == :online_battle && @net_view && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving && @net_view['me']['hand'][d[:index]] == d[:id]
+          valid = !@net_view['me']['board'][online_lane(@net_view, i)] && CARDS[d[:id]][:cost] <= @net_view['me']['energy'].to_i
+          required = (0...LANES).select { |n| @net_view['enemy']['board'][n] && @net_view['enemy']['board'][n]['id'] == 'siren' && !@net_view['me']['board'][n] }
+          valid &&= required.empty? || required.include?(online_lane(@net_view, i))
+          return false unless valid
           online_send('play', online_lane(@net_view, i), d[:index])
+          return true
         end
         break
       end
     end
+    false
   end
 
   def render_card_tooltip
@@ -1450,8 +1507,7 @@ module Main
       to_x, to_y = step[:owner] == :me ? [RIGHT_PILE_X, PLAYER_HAND_Y] : [LEFT_PILE_X, ENEMY_HAND_Y]
       moving_x = from_x + (to_x - from_x) * t
       moving_y = from_y + (to_y - from_y) * t
-      card(moving_x, moving_y, step[:id], true, false, CARD_W, CARD_H, nil, false)
-      dice_on_card(moving_x, moving_y, step[:unit]) if step[:lane]
+      card(moving_x, moving_y, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, step[:lane] ? step[:unit] : nil)
     end
     if step && (step[:type] == :deal || step[:type] == :place)
       t = step[:elapsed].to_f / step[:duration]
@@ -1510,8 +1566,7 @@ module Main
       u = enemy['board'][lane]
       if u
         offset = online_attack_offset(:enemy, lane)
-        card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0)
-        dice_on_card(x, ENEMY_ROW_Y + offset, u) unless dice_pending?(:enemy, lane, true)
+        card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u)
       end
       rect(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 25, 25])
       scene_primitives << { x: x, y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_56ee/card_slots/card_slot.png', scale_quality_enum: 0 }
@@ -1521,8 +1576,7 @@ module Main
         begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving
         unless drag_origin?(:online_board, lane)
           offset = online_attack_offset(:me, lane)
-          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0)
-          dice_on_card(x, PLAYER_ROW_Y + offset, u) unless dice_pending?(:me, lane, true)
+          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u)
         end
       end
     end
@@ -2084,7 +2138,7 @@ module Main
     return if rolls.empty?
     width = 16 * PIXEL_X
     step = rolls.length > 1 ? [width, (CARD_W - width) / (rolls.length - 1)].min : 0
-    rolls.each_with_index { |value, index| draw_d6(x + index * step, y, value, D6_REVEAL_TICKS, width) }
+    rolls.each_with_index { |value, index| draw_d6(x + CARD_W - width - step * (rolls.length - 1) + index * step, y, value, D6_REVEAL_TICKS, width) }
   end
 
   def dice_pending?(owner, lane, online = false)
@@ -2101,7 +2155,8 @@ module Main
     step = rolls.length > 1 ? [width, (CARD_W - width) / (rolls.length - 1)].min : 0
     t = [[elapsed.to_f / D6_FLIGHT_TICKS, 0].max, 1].min
     rolls.each_with_index do |value, index|
-      x = index * step + lane_x * t
+      destination = lane_x + CARD_W - width - step * (rolls.length - 1) + index * step
+      x = index * step + (destination - index * step) * t
       y = bottom_y + Math.sin(Math::PI * t) * 70
       draw_d6(x, y, value, elapsed, width)
     end
@@ -2163,8 +2218,7 @@ module Main
       target_y = death[:target] == :enemy ? ENEMY_HAND_Y : PLAYER_HAND_Y
       moving_x = x + (target_x - x) * eased
       moving_y = y + (target_y - y) * eased
-      card(moving_x, moving_y, death[:unit][:id], death[:unit][:foil], false, CARD_W, CARD_H, death[:unit][:hp], false)
-      dice_on_card(moving_x, moving_y, death[:unit])
+      card(moving_x, moving_y, death[:unit][:id], death[:unit][:foil], false, CARD_W, CARD_H, death[:unit][:hp], false, death[:unit][:entry], death[:unit])
     end
   end
 
@@ -2299,7 +2353,7 @@ module Main
   # Composite each card to a texture so art, frame and live stats tilt together.
   # The small perspective deformation is driven by mouse position, then eased
   # back to flat when the pointer leaves. Hit testing stays on the original slot.
-  def card(x, y, id, foil = false, selected = false, w = 120, h = 160, hp = nil, hoverable = true, entry = nil)
+  def card(x, y, id, foil = false, selected = false, w = 120, h = 160, hp = nil, hoverable = true, entry = nil, die_unit = nil)
     w, h = CARD_W, CARD_H
     data = CARDS[id]
     return unless data
@@ -2334,6 +2388,12 @@ module Main
     [[data[:cost].to_s, 7, 57], [translate(attack_text.to_s), 7, 3], [health_text, 35, 3]].each do |value, vx, vy|
       safe = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }[0, 3].join
       card_pixel_text(p, safe, vx, vy, 18, 1, [0, 0, 0])
+    end
+    rolls = dice_values(die_unit)
+    rolls.each_with_index do |value, index|
+      step = rolls.length > 1 ? [16, (43 - 16) / (rolls.length - 1)].min : 0
+      dx = 43 - 16 - step * (rolls.length - 1) + index * step
+      p << { x: dx, y: 0, w: 16, h: 32, path: "sprites/nest/resources_13830/d6/result/#{value}.png", scale_quality_enum: 0 }
     end
     p << { x: 0, y: 0, w: 43, h: 67, r: 255, g: 0, b: 0, primitive_marker: :border } if selected
 
@@ -2404,8 +2464,7 @@ module Main
       border(x, ENEMY_ROW_Y, CARD_W, CARD_H, [140, 0, 0])
       if @enemy[i]
         offset = attack_offset(:enemy, i)
-        card(x, ENEMY_ROW_Y + offset, @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], offset == 0)
-        dice_on_card(x, ENEMY_ROW_Y + offset, @enemy[i]) unless dice_pending?(:enemy, i)
+        card(x, ENEMY_ROW_Y + offset, @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], offset == 0, nil, dice_pending?(:enemy, i) ? nil : @enemy[i])
       end
       rect(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 25, 25])
       scene_primitives << { x: x, y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_56ee/card_slots/card_slot.png', scale_quality_enum: 0 }
@@ -2414,8 +2473,7 @@ module Main
         begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy?
         unless drag_origin?(:offline_board, i)
           offset = attack_offset(:player, i)
-          card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry])
-          dice_on_card(x, PLAYER_ROW_Y + offset, @player[i]) unless dice_pending?(:player, i)
+          card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry], dice_pending?(:player, i) ? nil : @player[i])
         end
       end
     end
@@ -2559,11 +2617,14 @@ module Main
     if target
       if source.nil?
         @bonus_slots[target] = index
+        return true
       elsif source != target
         @bonus_slots[source], @bonus_slots[target] = @bonus_slots[target], @bonus_slots[source]
+        return true
       end
     elsif !source.nil? && point_in?(point, 185, 175, 910, 165)
       @bonus_slots[source] = nil
+      return true
     end
   end
 

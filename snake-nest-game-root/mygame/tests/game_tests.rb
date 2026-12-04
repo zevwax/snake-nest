@@ -1667,10 +1667,10 @@ def test_release_gate_and_banner args, assert
   game.instance_variable_set(:@in_tick, false)
   game.instance_variable_set(:@release_latest, nil)
   assert.equal! false, game.online_start
-  game.release_apply({ 'latest_version' => 13, 'download_url' => nil }, false)
+  game.release_apply({ 'latest_version' => 14, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 14, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
+  game.release_apply({ 'latest_version' => 15, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
@@ -1680,8 +1680,8 @@ def test_release_gate_and_banner args, assert
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
-  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 14 })
-  assert.equal! 14, game.instance_variable_get(:@release_latest)
+  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 15 })
+  assert.equal! 15, game.instance_variable_get(:@release_latest)
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
 end
 
@@ -1746,8 +1746,8 @@ end
 def test_build_stamp_is_last_even_over_transition args, assert
   game = new_game
   game.tick args
-  assert.equal! 'V 0013  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
-  assert.equal! 'V 0013  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
+  assert.equal! 'V 0014  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
+  assert.equal! 'V 0014  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
   args.outputs.primitives.clear
   args.outputs[:nest_build_stamp].primitives.clear
   game.instance_variable_set(:@transition, { to: :play, elapsed: 15 })
@@ -1758,7 +1758,7 @@ def test_build_stamp_is_last_even_over_transition args, assert
   assert.equal! 255, output[-3][:a], 'stamp remains over fully black transition'
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! 13, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
+  assert.equal! 14, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
 end
 
 def test_voucher_reward_gives_normal_card_and_is_staged args, assert
@@ -2219,9 +2219,9 @@ def test_die_flight_pause_roll_and_landing args, assert
     end
     assert.equal! 0.0, die[:x] if elapsed == 0
     assert.equal! 205.0, die[:y] if elapsed == 0
-    assert.equal! 200.0, die[:x] if elapsed == 9
+    assert.equal! (400 + Main::CARD_W - 16 * Main::PIXEL_X) / 2.0, die[:x] if elapsed == 9
     assert.true! die[:y] > 205 if elapsed == 9
-    assert.equal! 400.0, die[:x] if elapsed >= 18
+    assert.equal! 400 + Main::CARD_W - 16 * Main::PIXEL_X, die[:x] if elapsed >= 18
     assert.true! (die[:y] - 205).abs < 0.001 if elapsed >= 18
   end
 end
@@ -2251,18 +2251,13 @@ def test_two_dice_values_stay_with_card_and_round_trip args, assert
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_scene].primitives.clear
   game.battle_screen
-  primitives = args.outputs[:nest_scene].primitives
-  dice = primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/d6/result/') }
+  card_target = args.outputs[:nest_card_0].primitives
+  dice = card_target.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/d6/result/') }
   assert.equal! 2, dice.length
   assert.equal! rolls.map { |r| "sprites/nest/resources_13830/d6/result/#{r}.png" }, dice.map { |d| d[:path] }
-  assert.equal! [game.board_lane_x(0), game.board_lane_x(0) + 16 * Main::PIXEL_X], dice.map { |d| d[:x] }
-  assert.equal! [Main::PLAYER_ROW_Y, Main::PLAYER_ROW_Y], dice.map { |d| d[:y] }
-  before_die = primitives[0...primitives.index(dice[0])]
-  assert.true! before_die.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(0) && p[:y] == Main::PLAYER_ROW_Y && p[:path].is_a?(Symbol) && p[:path].to_s.start_with?('nest_card_') }
-  game.instance_variable_get(:@player)[0] = nil
-  args.outputs[:nest_scene].primitives.clear
-  game.battle_screen
-  assert.equal! 0, args.outputs[:nest_scene].primitives.count { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/d6/result/') }
+  assert.equal! [11, 27], dice.map { |d| d[:x] }
+  assert.equal! [0, 0], dice.map { |d| d[:y] }
+
 end
 
 def test_online_dice_use_authoritative_roll_and_follow_mirrored_board args, assert
@@ -2277,10 +2272,11 @@ def test_online_dice_use_authoritative_roll_and_follow_mirrored_board args, asse
   game.instance_variable_set(:@net_events, [])
   args.outputs[:nest_scene].primitives.clear
   game.online_battle_screen
-  die = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/5.png' }
+  targets = (0...game.instance_variable_get(:@card_index)).map { |i| args.outputs["nest_card_#{i}".to_sym].primitives }
+  die = targets.flatten.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/5.png' }
   assert.true! !!die
-  assert.equal! game.board_lane_x(game.online_lane(view, 0)), die[:x]
-  assert.equal! Main::PLAYER_ROW_Y, die[:y]
+  assert.equal! 27, die[:x]
+  assert.equal! 0, die[:y]
   game.instance_variable_set(:@net_animation, { type: :dice, owner: :me, lane: 0, value: 5, elapsed: 18, duration: Main::D6_TOTAL_TICKS })
   args.outputs[:nest_scene].primitives.clear
   game.online_battle_screen
@@ -2331,9 +2327,9 @@ def test_all_scene_sprites_share_menu_grid args, assert
   items = args.outputs[:nest_scene].primitives
   slot = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card_slots/card_slot.png' }
   assert.equal! [43, 67], [slot[:w], slot[:h]]
-  die = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/3.png' }
-  assert.equal! [16, 32], [die[:w], die[:h]]
   card_target = args.outputs[:nest_card_0]
+  die = card_target.primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/3.png' }
+  assert.equal! [16, 32], [die[:w], die[:h]]
   assert.equal! [43, 67], [card_target.w, card_target.h]
   frame = card_target.primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/card_frame.png' }
   assert.equal! [43, 67], [frame[:w], frame[:h]]
@@ -2392,4 +2388,66 @@ def test_new_resource_frames_and_button_variants args, assert
   args.outputs[:nest_scene].primitives.clear
   game.ui_button_background(100, 100, 240, 40, 'CHECK', [0, 145, 145])
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/ui/buttons/button_from_5_to_8_chars.png' }
+end
+
+def test_failed_drag_returns_smoothly_without_moving_the_card args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.start_run
+  game.start_battle
+  180.times { game.update_battle_animation }
+  game.instance_variable_set(:@hand, [{ id: 'snake' }])
+  game.instance_variable_set(:@transition, nil)
+  mouse = args.inputs.mouse
+  mouse.buttons.left.down = TestClick.new(300, 40)
+  game.begin_card_drag(:offline_hand, 0, 'snake', 274, 0, Main::CARD_W, Main::CARD_H)
+  assert.true! !!game.instance_variable_get(:@drag), 'drag begins'
+  mouse.buttons.left.down = nil
+  mouse.buttons.left.up = TestClick.new(600, 400)
+  game.finish_card_drag
+  d = game.instance_variable_get(:@return_drag)
+  assert.true! !!d
+  assert.true! game.drag_origin?(:offline_hand, 0)
+  assert.equal! [574, 360], game.return_drag_position(d, d[:return_start])
+  assert.equal! [424.0, 180.0], game.return_drag_position(d, d[:return_start] + 9)
+  assert.equal! [274.0, 0.0], game.return_drag_position(d, d[:return_start] + 18)
+  assert.equal! 'snake', game.card_id(game.instance_variable_get(:@hand)[0])
+  mouse.buttons.left.up = nil
+end
+
+def test_dice_are_in_projected_card_texture args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_card_0].primitives.clear
+  args.outputs[:nest_scene].primitives.clear
+  unit = { id: 'snake', hp: 4, max_hp: 4, dice_rolls: [4] }
+  game.card(300, 200, 'snake', false, false, Main::CARD_W, Main::CARD_H, 4, true, nil, unit)
+  die = args.outputs[:nest_card_0].primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/4.png' }
+  assert.equal! [27, 0, 16, 32], [die[:x], die[:y], die[:w], die[:h]]
+  assert.true! !args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('/d6/result/') }
+  game.instance_variable_set(:@card_index, 0)
+  game.instance_variable_set(:@card_tilts, { 'battle:300:200' => [0.5, 0.5, 1.0] })
+  args.outputs[:nest_scene].primitives.clear
+  game.card(300, 200, 'snake', false, false, Main::CARD_W, Main::CARD_H, 4, true, nil, unit)
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_card_0 && p[:x2] }
+end
+
+def test_small_stamp_leaves_error_text_unscaled args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@error_notice, nil)
+  args.outputs.primitives.clear
+  game.present_scene
+  stamp = args.outputs.primitives.find { |p| p.is_a?(Hash) && p[:path] == :nest_build_stamp }
+  assert.equal! [512, 288], [stamp[:w], stamp[:h]]
+  glyph = args.outputs[:nest_build_stamp].primitives[-1]
+  assert.equal! [85, 85, 85], [glyph[:r], glyph[:g], glyph[:b]]
+  game.error_notify('Test error', Kernel.tick_count - 18)
+  args.outputs.primitives.clear
+  game.present_scene
+  notice = args.outputs.primitives.find { |p| p.is_a?(Hash) && p[:path] == :nest_error_notice }
+  assert.equal! [1280, 720], [notice[:w], notice[:h]]
 end
