@@ -46,7 +46,7 @@ def test_run_and_rewards args, assert
   game.play_card 0
   assert.equal! 0, game.instance_variable_get(:@energy)
   assert.equal! nil, game.instance_variable_get(:@player)[0]
-  102.times { game.update_battle_animation }
+  126.times { game.update_battle_animation }
   assert.equal! 'alpha', game.instance_variable_get(:@player)[0][:id]
   game.instance_variable_set(:@enemy_hp, 1)
   game.end_turn
@@ -382,7 +382,7 @@ def test_online_journal_replays_without_skipping_or_duplicate_events args, asser
   assert.equal! 1, game.instance_variable_get(:@net_visual)['me']['hand'].length
   32.times { game.update_online_animation }
   assert.equal! 'snake', game.instance_variable_get(:@net_visual)['me']['board'][0]['id']
-  88.times { game.update_online_animation }
+  112.times { game.update_online_animation }
   assert.equal! 9, game.instance_variable_get(:@net_visual)['enemy']['hp']
   assert.equal! 1, game.instance_variable_get(:@net_wounds).length
   80.times { game.update_online_animation }
@@ -2004,7 +2004,7 @@ def test_resource_d6_uses_idle_all_frames_and_exact_result args, assert
   game = new_game
   game.tick args
   args.outputs[:nest_scene].primitives.clear
-  [0, 6, 12, 54, 60].each { |elapsed| game.draw_d6(10, 10, 5, elapsed) }
+  [0, 30, 36, 78, 84].each { |elapsed| game.draw_d6(10, 10, 5, elapsed) }
   paths = args.outputs[:nest_scene].primitives.map { |p| p[:path] }
   assert.equal! 'sprites/nest/resources_13830/d6/idle_before_anim.png', paths[0]
   assert.equal! 'sprites/nest/resources_13830/d6/roll_00.png', paths[1]
@@ -2198,4 +2198,106 @@ def test_invalid_immortal_markers_cannot_be_loaded args, assert
     rejected = true
   end
   assert.true! rejected
+end
+
+def test_die_flight_pause_roll_and_landing args, assert
+  game = new_game
+  game.tick args
+  samples = [0, 9, 18, 29, 30, 35, 36, 83, 84]
+  samples.each do |elapsed|
+    args.outputs[:nest_scene].primitives.clear
+    game.render_rolling_dice(400, 205, [4], elapsed)
+    die = args.outputs[:nest_scene].primitives[-1]
+    assert.equal! 32, die[:w]
+    assert.equal! 64, die[:h]
+    if elapsed < 30
+      assert.equal! 'sprites/nest/resources_13830/d6/idle_before_anim.png', die[:path]
+    elsif elapsed < 84
+      assert.true! die[:path].include?('/roll_')
+    else
+      assert.equal! 'sprites/nest/resources_13830/d6/result/4.png', die[:path]
+    end
+    assert.equal! 0.0, die[:x] if elapsed == 0
+    assert.equal! 205.0, die[:y] if elapsed == 0
+    assert.equal! 200.0, die[:x] if elapsed == 9
+    assert.true! die[:y] > 205 if elapsed == 9
+    assert.equal! 400.0, die[:x] if elapsed >= 18
+    assert.true! (die[:y] - 205).abs < 0.001 if elapsed >= 18
+  end
+end
+
+def test_two_dice_values_stay_with_card_and_round_trip args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.start_run
+  game.start_battle
+  180.times { game.update_battle_animation }
+  game.instance_variable_set(:@hand, [{ id: 'snake', dice: 2 }])
+  game.instance_variable_set(:@selected, 0)
+  game.instance_variable_set(:@energy, 2)
+  game.play_card(0)
+  30.times { game.update_battle_animation }
+  unit = game.instance_variable_get(:@player)[0]
+  rolls = unit[:dice_rolls]
+  assert.equal! 2, rolls.length
+  assert.equal! unit[:max_hp], rolls[0] + rolls[1]
+  assert.true! game.dice_pending?(:player, 0)
+  96.times { game.update_battle_animation }
+  assert.equal! false, game.dice_pending?(:player, 0)
+  snapshot = game.progress_validate_snapshot(DR.parse_json(game.progress_snapshot_json))
+  assert.equal! rolls, snapshot[:player][0][:dice_rolls]
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_screen
+  primitives = args.outputs[:nest_scene].primitives
+  dice = primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/d6/result/') }
+  assert.equal! 2, dice.length
+  assert.equal! rolls.map { |r| "sprites/nest/resources_13830/d6/result/#{r}.png" }, dice.map { |d| d[:path] }
+  assert.equal! [game.board_lane_x(0), game.board_lane_x(0) + 32], dice.map { |d| d[:x] }
+  assert.equal! [Main::PLAYER_ROW_Y, Main::PLAYER_ROW_Y], dice.map { |d| d[:y] }
+  before_die = primitives[0...primitives.index(dice[0])]
+  assert.true! before_die.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(0) && p[:y] == Main::PLAYER_ROW_Y && p[:path].is_a?(Symbol) && p[:path].to_s.start_with?('nest_card_') }
+  game.instance_variable_get(:@player)[0] = nil
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_screen
+  assert.equal! 0, args.outputs[:nest_scene].primitives.count { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/d6/result/') }
+end
+
+def test_online_dice_use_authoritative_roll_and_follow_mirrored_board args, assert
+  game = new_game
+  game.tick args
+  view = { 'status' => 'playing', 'player' => 1, 'turn' => 1,
+    'me' => { 'hp' => 9, 'energy' => 2, 'hand' => [], 'deck' => [], 'discard' => [], 'board' => [{ 'id' => 'snake', 'hp' => 2, 'max_hp' => 5 }, nil, nil, nil] },
+    'enemy' => { 'hp' => 9, 'energy' => 2, 'hand_count' => 0, 'deck_count' => 0, 'discard_top' => nil, 'board' => [nil, nil, nil, nil] } }
+  game.instance_variable_set(:@net_visual, view)
+  game.instance_variable_set(:@net_animation, nil)
+  game.instance_variable_set(:@net_steps, [])
+  game.instance_variable_set(:@net_events, [])
+  args.outputs[:nest_scene].primitives.clear
+  game.online_battle_screen
+  die = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/5.png' }
+  assert.true! !!die
+  assert.equal! game.board_lane_x(game.online_lane(view, 0)), die[:x]
+  assert.equal! Main::PLAYER_ROW_Y, die[:y]
+  game.instance_variable_set(:@net_animation, { type: :dice, owner: :me, lane: 0, value: 5, elapsed: 18, duration: Main::D6_TOTAL_TICKS })
+  args.outputs[:nest_scene].primitives.clear
+  game.online_battle_screen
+  paths = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:path] : nil }
+  assert.true! paths.include?('sprites/nest/resources_13830/d6/idle_before_anim.png')
+  assert.true! !paths.include?('sprites/nest/resources_13830/d6/result/5.png')
+end
+
+def test_restored_roll_animation_retains_independent_results args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@player, [{ id: 'snake', hp: 9, max_hp: 9, entry: { id: 'snake', dice: 2 } }, nil, nil, nil])
+  game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
+  game.instance_variable_set(:@animation, { type: :dice, owner: :player, lane: 0, rolls: [3, 6], elapsed: 40, duration: 72 })
+  game.instance_variable_set(:@animation_queue, [])
+  game.restore_dice_animations
+  assert.equal! Main::D6_TOTAL_TICKS, game.instance_variable_get(:@animation)[:duration]
+  assert.equal! [3, 6], game.dice_values(game.instance_variable_get(:@player)[0])
+  assert.equal! [], game.dice_values({ id: 'snake', hp: 2, max_hp: 5, entry: { id: 'snake', dice: 2 } })
 end

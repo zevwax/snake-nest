@@ -1014,6 +1014,9 @@ module Main
       voucher(mouse.x - d[:dx], mouse.y - d[:dy], d[:id], d[:w], d[:h], false)
     else
       card(mouse.x - d[:dx], mouse.y - d[:dy], d[:id], d[:foil], false, d[:w], d[:h], nil, false, entry)
+      online_view = @net_visual || @net_view
+      unit = d[:kind] == :offline_board ? @player[d[:index]] : (d[:kind] == :online_board && online_view && online_view['me'] ? online_view['me']['board'][d[:index]] : nil)
+      dice_on_card(mouse.x - d[:dx], mouse.y - d[:dy], unit) if unit
     end
   end
 
@@ -1152,13 +1155,13 @@ module Main
         id = unit['id']
         index = owner == :me ? before['me']['hand'].index(id) : nil
         @net_steps << { type: :place, owner: owner, lane: lane, id: id, unit: copy_online_value(unit), energy: after[owner.to_s]['energy'], hand_index: index, duration: 30 }
-        @net_steps << { type: :dice, owner: owner, lane: lane, value: unit['max_hp'] || unit['hp'], duration: 72 }
+        @net_steps << { type: :dice, owner: owner, lane: lane, value: unit['max_hp'] || unit['hp'], duration: D6_TOTAL_TICKS }
       elsif discard_owner
         side = discard_owner.to_s
         removed_lane = (0...LANES).find { |i| before[side]['board'][i] && !after[side]['board'][i] }
         id = discard_owner == :me ? after['me']['discard'][-1] : after['enemy']['discard_top']
         index = discard_owner == :me && !removed_lane ? before['me']['hand'].index(id) : nil
-        @net_steps << { type: :discard, owner: discard_owner, lane: removed_lane, hand_index: index, id: id, duration: 24 }
+        @net_steps << { type: :discard, owner: discard_owner, lane: removed_lane, hand_index: index, id: id, unit: removed_lane ? copy_online_value(before[side]['board'][removed_lane]) : nil, duration: 24 }
         (after[side]['energy'].to_i - before[side]['energy'].to_i).times { @net_steps << { type: :plate, owner: discard_owner, duration: 30 } }
       elsif before['turn'] != after['turn'] || before['me']['hp'] != after['me']['hp'] || before['enemy']['hp'] != after['enemy']['hp'] || before['me']['board'] != after['me']['board'] || before['enemy']['board'] != after['enemy']['board']
         owner = before['turn'] == before['player'] ? :me : :enemy
@@ -1386,20 +1389,19 @@ module Main
       rect(x, y, 14, 14, step[:owner] == :me ? [0, 210, 210] : [210, 0, 0])
       border(x, y, 14, 14, [255, 255, 255])
     elsif step && step[:type] == :dice
-      t = step[:elapsed].to_f / step[:duration]
-      t = 1.0 - (1.0 - t) ** 2
       lane = online_lane(view, step[:lane])
-      x = 640 + (board_lane_x(lane) + 80 - 640) * t
-      dest_y = step[:owner] == :me ? 210 : 379
-      y = 385 + (dest_y - 385) * t + Math.sin(t * Math::PI) * 30
-      draw_d6(x, y, step[:value], step[:elapsed])
+      dest_y = step[:owner] == :me ? PLAYER_ROW_Y : ENEMY_ROW_Y
+      render_rolling_dice(board_lane_x(lane), dest_y, [step[:value]], step[:elapsed])
     elsif step && step[:type] == :discard && step[:id]
       t = step[:elapsed].to_f / step[:duration]
       t = 1.0 - (1.0 - t) ** 2
       from_x = step[:lane] ? board_lane_x(online_lane(view, step[:lane])) : (step[:owner] == :me ? 274 + (step[:hand_index] || 0) * 105 : 640)
       from_y = step[:lane] ? (step[:owner] == :me ? PLAYER_ROW_Y : ENEMY_ROW_Y) : (step[:owner] == :me ? PLAYER_HAND_Y : ENEMY_HAND_Y)
       to_x, to_y = step[:owner] == :me ? [RIGHT_PILE_X, PLAYER_HAND_Y] : [LEFT_PILE_X, ENEMY_HAND_Y]
-      card(from_x + (to_x - from_x) * t, from_y + (to_y - from_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false)
+      moving_x = from_x + (to_x - from_x) * t
+      moving_y = from_y + (to_y - from_y) * t
+      card(moving_x, moving_y, step[:id], true, false, CARD_W, CARD_H, nil, false)
+      dice_on_card(moving_x, moving_y, step[:unit]) if step[:lane]
     end
     if step && (step[:type] == :deal || step[:type] == :place)
       t = step[:elapsed].to_f / step[:duration]
@@ -1456,14 +1458,22 @@ module Main
       scene_primitives << { x: x, y: ENEMY_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
       border(x, ENEMY_ROW_Y, CARD_W, CARD_H, [140, 0, 0])
       u = enemy['board'][lane]
-      card(x, ENEMY_ROW_Y + online_attack_offset(:enemy, lane), u['id'], true, false, CARD_W, CARD_H, u['hp'], online_attack_offset(:enemy, lane) == 0) if u
+      if u
+        offset = online_attack_offset(:enemy, lane)
+        card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0)
+        dice_on_card(x, ENEMY_ROW_Y + offset, u) unless dice_pending?(:enemy, lane, true)
+      end
       rect(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 25, 25])
       scene_primitives << { x: x, y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
       border(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 100, 100])
       u = me['board'][lane]
       if u
         begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving
-        card(x, PLAYER_ROW_Y + online_attack_offset(:me, lane), u['id'], true, false, CARD_W, CARD_H, u['hp'], online_attack_offset(:me, lane) == 0) unless drag_origin?(:online_board, lane)
+        unless drag_origin?(:online_board, lane)
+          offset = online_attack_offset(:me, lane)
+          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0)
+          dice_on_card(x, PLAYER_ROW_Y + offset, u) unless dice_pending?(:me, lane, true)
+        end
       end
     end
     render_online_animation(view)
@@ -1896,7 +1906,8 @@ module Main
       rolls = Array.new(entry[:dice] || 1) { rand(6) + 1 }
       total = rolls.inject(0) { |sum, value| sum + value }
       @player[event[:lane]] = make_unit(event[:id], event[:foil], total, entry)
-      @animation_queue.unshift({ type: :dice, owner: :player, lane: event[:lane], value: total, rolls: rolls, duration: 72 })
+      @player[event[:lane]][:dice_rolls] = rolls.dup
+      @animation_queue.unshift({ type: :dice, owner: :player, lane: event[:lane], value: total, rolls: rolls, duration: D6_TOTAL_TICKS })
       @message = 'Play another card or end your turn.'
     when :enemy_draw
       if event[:id]
@@ -1927,7 +1938,8 @@ module Main
       if event[:id]
         play_card_sound
         @enemy[event[:lane]] = make_unit(event[:id], false, rand(6) + 1)
-        @animation_queue.unshift({ type: :dice, owner: :enemy, lane: event[:lane], value: @enemy[event[:lane]][:hp], duration: 72 })
+        @enemy[event[:lane]][:dice_rolls] = [@enemy[event[:lane]][:max_hp]]
+        @animation_queue.unshift({ type: :dice, owner: :enemy, lane: event[:lane], value: @enemy[event[:lane]][:hp], duration: D6_TOTAL_TICKS })
       end
     when :plate
       @energy += 1
@@ -1976,17 +1988,62 @@ module Main
     side == :player ? distance : -distance
   end
 
-  def draw_d6(x, y, value, elapsed)
+  D6_FLIGHT_TICKS = 18
+  D6_HOLD_TICKS = 12
+  D6_ROLL_TICKS = 54
+  D6_REVEAL_TICKS = D6_FLIGHT_TICKS + D6_HOLD_TICKS + D6_ROLL_TICKS
+  D6_TOTAL_TICKS = D6_REVEAL_TICKS + 12
+
+  def draw_d6(x, y, value, elapsed, width = 32)
     return unless value.is_a?(Numeric) && value.to_i.between?(1, 6)
-    frame = if elapsed < 6
+    frame = if elapsed < D6_FLIGHT_TICKS + D6_HOLD_TICKS
               'idle_before_anim.png'
-            elsif elapsed < 60
-              number = [[((elapsed - 6) / 6).to_i, 0].max, 8].min
+            elsif elapsed < D6_REVEAL_TICKS
+              number = ((elapsed - D6_FLIGHT_TICKS - D6_HOLD_TICKS) / 6).to_i
               "roll_0#{number}.png"
             else
               "result/#{value.to_i}.png"
             end
-    scene_primitives << { x: x, y: y, w: 32, h: 64, path: "sprites/nest/resources_13830/d6/#{frame}", scale_quality_enum: 0 }
+    scene_primitives << { x: x, y: y, w: width, h: width * 2, path: "sprites/nest/resources_13830/d6/#{frame}", scale_quality_enum: 0 }
+  end
+
+  def dice_values(unit)
+    return [] unless unit
+    rolls = unit[:dice_rolls] || unit['dice_rolls']
+    return rolls if rolls.is_a?(Array) && !rolls.empty? && rolls.all? { |v| v.is_a?(Integer) && v.between?(1, 6) }
+    # Online authoritative units and old single-die saves include max_hp.
+    entry = unit[:entry] || unit['entry']
+    return [] if entry && (entry[:dice] || entry['dice'] || 1) > 1
+    max_hp = unit[:max_hp] || unit['max_hp']
+    max_hp.is_a?(Integer) && max_hp.between?(1, 6) ? [max_hp] : []
+  end
+
+  def dice_on_card(x, y, unit)
+    rolls = dice_values(unit)
+    return if rolls.empty?
+    width = [32, (CARD_W / rolls.length).to_i].min
+    return if width < 1
+    rolls.each_with_index { |value, index| draw_d6(x + index * width, y, value, D6_REVEAL_TICKS, width) }
+  end
+
+  def dice_pending?(owner, lane, online = false)
+    current = online ? @net_animation : @animation
+    queue = online ? @net_steps : @animation_queue
+    ([current] + (queue || [])).any? do |step|
+      step && step[:type] == :dice && step[:owner] == owner && step[:lane] == lane
+    end
+  end
+
+  def render_rolling_dice(lane_x, bottom_y, rolls, elapsed)
+    return if rolls.empty?
+    width = [32, (CARD_W / rolls.length).to_i].min
+    return if width < 1
+    t = [[elapsed.to_f / D6_FLIGHT_TICKS, 0].max, 1].min
+    rolls.each_with_index do |value, index|
+      x = index * width + lane_x * t
+      y = bottom_y + Math.sin(Math::PI * t) * 70
+      draw_d6(x, y, value, elapsed, width)
+    end
   end
 
   def render_battle_animation
@@ -2013,16 +2070,8 @@ module Main
       border(x, y, 14, 14, [255, 255, 255])
       return
     elsif event && event[:type] == :dice
-      t = event[:elapsed].to_f / event[:duration]
-      t = 1.0 - (1.0 - t) ** 2
-      x = 640 + (board_lane_x(event[:lane]) + 80 - 640) * t
-      dest_y = event[:owner] == :player ? 210 : 379
-      y = 385 + (dest_y - 385) * t + Math.sin(t * Math::PI) * 30
-      rolls = event[:rolls] || [event[:value]]
-      rolls.each_with_index do |roll, i|
-        die_x = x - (rolls.length - 1) * 12 + i * 24
-        draw_d6(die_x, y, roll, event[:elapsed])
-      end
+      dest_y = event[:owner] == :player ? PLAYER_ROW_Y : ENEMY_ROW_Y
+      render_rolling_dice(board_lane_x(event[:lane]), dest_y, event[:rolls] || [event[:value]], event[:elapsed])
       return
     end
     return unless event && (event[:type] == :draw || event[:type] == :play || (event[:type] == :enemy_play && event[:id]) || (event[:type] == :enemy_draw && event[:id]))
@@ -2051,8 +2100,10 @@ module Main
       y = death[:target] == :enemy ? ENEMY_ROW_Y : PLAYER_ROW_Y
       target_x = death[:target] == :enemy ? LEFT_PILE_X : RIGHT_PILE_X
       target_y = death[:target] == :enemy ? ENEMY_HAND_Y : PLAYER_HAND_Y
-      card(x + (target_x - x) * eased, y + (target_y - y) * eased,
-           death[:unit][:id], death[:unit][:foil], false, CARD_W, CARD_H, death[:unit][:hp], false)
+      moving_x = x + (target_x - x) * eased
+      moving_y = y + (target_y - y) * eased
+      card(moving_x, moving_y, death[:unit][:id], death[:unit][:foil], false, CARD_W, CARD_H, death[:unit][:hp], false)
+      dice_on_card(moving_x, moving_y, death[:unit])
     end
   end
 
@@ -2291,13 +2342,21 @@ module Main
       rect(x, ENEMY_ROW_Y, CARD_W, CARD_H, [35, 0, 0])
       scene_primitives << { x: x, y: ENEMY_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
       border(x, ENEMY_ROW_Y, CARD_W, CARD_H, [140, 0, 0])
-      card(x, ENEMY_ROW_Y + attack_offset(:enemy, i), @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], attack_offset(:enemy, i) == 0) if @enemy[i]
+      if @enemy[i]
+        offset = attack_offset(:enemy, i)
+        card(x, ENEMY_ROW_Y + offset, @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], offset == 0)
+        dice_on_card(x, ENEMY_ROW_Y + offset, @enemy[i]) unless dice_pending?(:enemy, i)
+      end
       rect(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 25, 25])
       scene_primitives << { x: x, y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
       border(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 100, 100])
       if @player[i]
         begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy?
-        card(x, PLAYER_ROW_Y + attack_offset(:player, i), @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], attack_offset(:player, i) == 0, @player[i][:entry]) unless drag_origin?(:offline_board, i)
+        unless drag_origin?(:offline_board, i)
+          offset = attack_offset(:player, i)
+          card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry])
+          dice_on_card(x, PLAYER_ROW_Y + offset, @player[i]) unless dice_pending?(:player, i)
+        end
       end
     end
     slot_hover_sound

@@ -173,6 +173,22 @@ module SnakeNestProgressCloud
     true
   end
 
+  # In-flight dice from older snapshots used a shorter animation. Preserve the
+  # already-rolled values and finish the new flight/reveal sequence on resume.
+  def restore_dice_animations
+    offline = [@animation] + (@animation_queue || [])
+    offline.each do |event|
+      next unless event && event[:type] == :dice
+      event[:duration] = Main::D6_TOTAL_TICKS
+      side = event[:owner] == :player ? @player : @enemy
+      unit = side && side[event[:lane]]
+      unit[:dice_rolls] = event[:rolls].dup if unit && !unit[:dice_rolls] && event[:rolls].is_a?(Array)
+    end
+    ([@net_animation] + (@net_steps || [])).each do |event|
+      event[:duration] = Main::D6_TOTAL_TICKS if event && event[:type] == :dice
+    end
+  end
+
   def progress_apply_loaded
     @progress_needs_apply = false
     cache = progress_cache_read
@@ -192,6 +208,7 @@ module SnakeNestProgressCloud
     # Missing field in an old snapshot is distinct from fresh account defaults.
     @immortal_voucher_indices = nil if decoded && !decoded.key?(:immortal_voucher_indices)
     migrated = migrate_starter_vouchers
+    restore_dice_animations
     if @progress_enter_menu
       resumable = [:battle, :map, :shop, :bonus, :encounter_result, :run_victory, :result, :online, :online_battle, :online_result]
       @resume_screen = @screen if resumable.include?(@screen)
