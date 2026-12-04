@@ -2,6 +2,7 @@ module SnakeNestLocalization
   FONT = 'fonts/RedMage-Regular.ttf'
   RU = {
     'A CARD DUEL IN THE DARK' => 'КАРТОЧНАЯ ДУЭЛЬ ВО ТЬМЕ', 'THE NEST IS LISTENING' => 'ГНЕЗДО СЛУШАЕТ',
+    'IMMORTAL - Cannot be lost on defeat.' => 'БЕССМЕРТНЫЙ - Не теряется при поражении.',
     'ACCOUNT' => 'АККАУНТ', 'SIGN IN OR CREATE ACCOUNT' => 'ВОЙТИ ИЛИ СОЗДАТЬ АККАУНТ',
     'SIGN IN' => 'ВОЙТИ', 'SIGN UP' => 'РЕГИСТРАЦИЯ', 'CREATE ACCOUNT' => 'СОЗДАТЬ АККАУНТ', 'SIGN OUT' => 'ВЫЙТИ',
     'Name:' => 'Имя:', 'CHECK' => 'ПРОВЕРИТЬ',

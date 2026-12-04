@@ -2,7 +2,7 @@
 # Symbols and hash keys are tagged explicitly so combat state round-trips.
 module SnakeNestProgressCodec
   PROGRESS_FIELDS = [
-    :foils, :equipped, :suspended_foils, :music_volume, :sfx_volume, :language,
+    :foils, :equipped, :immortal_voucher_indices, :suspended_foils, :music_volume, :sfx_volume, :language,
     :completed_runs, :run_counted, :counted_match_token, :difficulty, :master_unlocked, :run_difficulty, :location_number, :run_endless,
     :run_deck, :run_earned_foils, :run_staked_indices, :encounter, :boss_battle, :fangs, :map,
     :player, :enemy, :hand, :draw, :discard, :player_hp, :enemy_hp,

@@ -114,6 +114,7 @@ module SnakeNestProgressCloud
   def progress_defaults
     SnakeNestProgressCodec::PROGRESS_FIELDS.each { |field| instance_variable_set("@#{field}", nil) }
     @foils = Main::STARTER.dup
+    @immortal_voucher_indices = [0, 1, 2, 3]
     @equipped = [0, 1, 2, 3]
     @suspended_foils = []
     @completed_runs = 0
@@ -135,6 +136,8 @@ module SnakeNestProgressCloud
     indices = snapshot[:equipped]
     raise 'Invalid collection' unless foils.is_a?(Array) && foils.length <= 10000 && foils.all? { |id| Main::CARDS[id] }
     raise 'Invalid deck' unless indices.is_a?(Array) && indices.length <= 8 && indices.uniq.length == indices.length && indices.all? { |i| i.is_a?(Integer) && i >= 0 && i < foils.length }
+    immortal = snapshot[:immortal_voucher_indices]
+    raise 'Invalid immortal vouchers' unless immortal.nil? || (immortal.is_a?(Array) && immortal.length == 4 && immortal.uniq.length == 4 && immortal.all? { |i| i.is_a?(Integer) && i >= 0 && i < foils.length } && immortal.map { |i| foils[i] }.sort == Main::STARTER.sort)
     staked = snapshot[:run_staked_indices]
     raise 'Invalid staked vouchers' unless staked.nil? || (staked.is_a?(Array) && staked.uniq.length == staked.length && staked.all? { |i| i.is_a?(Integer) && i >= 0 && i < foils.length })
     raise 'Invalid audio' unless [:music_volume, :sfx_volume].all? { |key| snapshot[key].is_a?(Integer) && snapshot[key].between?(0, 100) }
@@ -143,6 +146,31 @@ module SnakeNestProgressCloud
     raise 'Invalid screen' unless PROGRESS_SCREENS.include?(snapshot[:screen])
     raise 'Invalid resume screen' unless snapshot[:resume_screen].nil? || PROGRESS_SCREENS.include?(snapshot[:resume_screen])
     snapshot
+  end
+
+  # Old saves have only card IDs, not instance IDs. Match the earliest remaining
+  # copy of each starter; restore missing starter copies without deleting rewards.
+  def migrate_starter_vouchers
+    return false unless @immortal_voucher_indices.nil?
+    available = @foils.dup
+    missing = Main::STARTER.count do |id|
+      index = available.index(id)
+      index.nil? ? true : (available.delete_at(index); false)
+    end
+    raise 'Collection is too large to restore starter vouchers' if @foils.length + missing > 10000
+    was_empty = @foils.empty?
+    claimed = []
+    Main::STARTER.each do |id|
+      index = (0...@foils.length).find { |i| @foils[i] == id && !claimed.include?(i) }
+      if index.nil?
+        index = @foils.length
+        @foils << id
+      end
+      claimed << index
+    end
+    @immortal_voucher_indices = claimed
+    @equipped = claimed.dup if was_empty && @equipped.empty?
+    true
   end
 
   def progress_apply_loaded
@@ -161,6 +189,9 @@ module SnakeNestProgressCloud
     decoded = source ? progress_validate_snapshot(source) : nil
     progress_defaults
     decoded.each { |field, value| instance_variable_set("@#{field}", value) } if decoded
+    # Missing field in an old snapshot is distinct from fresh account defaults.
+    @immortal_voucher_indices = nil if decoded && !decoded.key?(:immortal_voucher_indices)
+    migrated = migrate_starter_vouchers
     if @progress_enter_menu
       resumable = [:battle, :map, :shop, :bonus, :encounter_result, :run_victory, :result, :online, :online_battle, :online_result]
       @resume_screen = @screen if resumable.include?(@screen)
@@ -177,8 +208,8 @@ module SnakeNestProgressCloud
       @net_history_retry = Kernel.tick_count
       @net_request = nil
     end
-    @progress_saved_json = use_cache ? nil : progress_snapshot_json
-    @progress_dirty = !!use_cache
+    @progress_saved_json = use_cache || migrated ? nil : progress_snapshot_json
+    @progress_dirty = !!use_cache || migrated
     @progress_next_save = Kernel.tick_count
     @progress_loaded = true
     @progress_error = nil

@@ -417,7 +417,7 @@ def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
   game.tick args
   game.instance_variable_set(:@screen, :deck)
   game.instance_variable_set(:@click, nil)
-  game.instance_variable_set(:@foils, ['snake'])
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
   game.instance_variable_set(:@equipped, [0])
   args.outputs[:nest_scene].primitives.clear
   game.deck_screen
@@ -927,7 +927,7 @@ def test_bonus_foils_only_persist_at_river args, assert
   assert.equal! original, game.instance_variable_get(:@foils)
   assert.equal! [choice], game.instance_variable_get(:@run_earned_foils)
   game.lost_battle
-  assert.equal! [], game.instance_variable_get(:@foils)
+  assert.equal! original, game.instance_variable_get(:@foils)
   assert.equal! [], game.instance_variable_get(:@run_earned_foils)
   game.instance_variable_set(:@foils, original.dup)
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
@@ -1979,23 +1979,25 @@ def test_voucher_art_is_used_in_deck_and_treasure_but_not_regular_cards args, as
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_0 }
 end
 
-def test_loss_removes_only_staked_instances_and_empty_collection_round_trips args, assert
+def test_loss_preserves_immortal_instances_and_removes_other_copies args, assert
   game = new_game
   game.tick args
-  game.instance_variable_set(:@foils, ['snake', 'alpha', 'snake', 'double'])
-  game.instance_variable_set(:@equipped, [0, 2])
+  game.instance_variable_set(:@foils, ['snake', 'snake', 'double', 'alpha', 'snake', 'moon'])
+  game.instance_variable_set(:@immortal_voucher_indices, [0, 1, 2, 3])
+  game.instance_variable_set(:@equipped, [0, 4, 5])
   game.start_run
   game.instance_variable_set(:@run_earned_foils, ['moon'])
   game.lost_battle
-  assert.equal! ['alpha', 'double'], game.instance_variable_get(:@foils)
-  assert.equal! [], game.instance_variable_get(:@equipped)
+  assert.equal! Main::STARTER, game.instance_variable_get(:@foils)
+  assert.equal! [0, 1, 2, 3], game.instance_variable_get(:@immortal_voucher_indices)
+  assert.equal! [0], game.instance_variable_get(:@equipped)
   assert.equal! [], game.instance_variable_get(:@run_earned_foils)
-  game.instance_variable_set(:@equipped, [0, 1])
   game.start_run
+  assert.true! game.instance_variable_get(:@run_deck).length > 0
   game.lost_battle
-  assert.equal! [], game.instance_variable_get(:@foils)
   snapshot = game.progress_validate_snapshot(DR.parse_json(game.progress_snapshot_json))
-  assert.equal! [], snapshot[:foils]
+  assert.equal! Main::STARTER, snapshot[:foils]
+  assert.equal! [0, 1, 2, 3], snapshot[:immortal_voucher_indices]
 end
 
 def test_resource_d6_uses_idle_all_frames_and_exact_result args, assert
@@ -2102,4 +2104,98 @@ def test_breadcrumbs_show_root_and_parents args, assert
   game.instance_variable_set(:@screen, :account_settings)
   game.instance_variable_set(:@profile_return, :settings)
   assert.equal! [:auth_choice, :menu, :settings, :account_settings], game.breadcrumb_path.map { |e| e[1] }
+end
+
+def test_legacy_vouchers_migrate_restore_missing_and_save args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, ['moon', 'snake', 'alpha'])
+  game.instance_variable_set(:@equipped, [0, 1])
+  game.instance_variable_set(:@immortal_voucher_indices, nil)
+  decoded = game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))
+  decoded.delete(:immortal_voucher_indices)
+  old = DR.parse_json('{"format":1,"snapshot":' + game.progress_encode_value(decoded) + '}')
+  def game.progress_cache_read; nil; end
+  def game.progress_cache_write(snapshot, dirty); @written_cache = [snapshot, dirty]; end
+  game.progress_cloud_reset
+  game.progress_cloud_response(:load, { 'revision' => 4, 'state' => old })
+  assert.true! game.progress_apply_loaded
+  assert.equal! ['moon', 'snake', 'alpha', 'snake', 'double'], game.instance_variable_get(:@foils)
+  assert.equal! [1, 3, 4, 2], game.instance_variable_get(:@immortal_voucher_indices)
+  assert.equal! [0, 1], game.instance_variable_get(:@equipped)
+  assert.equal! true, game.instance_variable_get(:@progress_dirty)
+  assert.equal! true, game.instance_variable_get(:@written_cache)[1]
+  assert.equal! false, game.migrate_starter_vouchers
+end
+
+def test_legacy_empty_collection_restores_playable_starters args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, [])
+  game.instance_variable_set(:@equipped, [])
+  game.instance_variable_set(:@immortal_voucher_indices, nil)
+  assert.true! game.migrate_starter_vouchers
+  assert.equal! Main::STARTER, game.instance_variable_get(:@foils)
+  assert.equal! [0, 1, 2, 3], game.instance_variable_get(:@equipped)
+  game.start_run
+  assert.true! game.instance_variable_get(:@run_deck).length > 0
+  game.lost_battle
+  assert.equal! Main::STARTER, game.instance_variable_get(:@foils)
+end
+
+def test_immortal_indices_follow_collection_compaction args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, ['moon', 'snake', 'snake', 'double', 'alpha', 'snake'])
+  game.instance_variable_set(:@immortal_voucher_indices, [1, 2, 3, 4])
+  game.instance_variable_set(:@equipped, [0, 1, 5])
+  game.start_run
+  game.lost_battle
+  assert.equal! Main::STARTER, game.instance_variable_get(:@foils)
+  assert.equal! [0, 1, 2, 3], game.instance_variable_get(:@immortal_voucher_indices)
+  assert.equal! [0], game.instance_variable_get(:@equipped)
+end
+
+def test_immortality_appears_only_on_voucher_tooltip args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@tooltip, { id: 'snake', x: 10, y: 300, immortal: true })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_card_tooltip
+  texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact.join(' ')
+  assert.true! texts.include?('IMMORTAL')
+  game.instance_variable_set(:@tooltip, { id: 'snake', x: 10, y: 300, immortal: false })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_card_tooltip
+  texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact.join(' ')
+  assert.true! !texts.include?('IMMORTAL')
+end
+
+def test_legacy_active_run_migration_keeps_staked_starter_and_loses_reward args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, ['snake', 'moon'])
+  game.instance_variable_set(:@equipped, [0, 1])
+  game.instance_variable_set(:@run_staked_indices, [0, 1])
+  game.instance_variable_set(:@immortal_voucher_indices, nil)
+  game.migrate_starter_vouchers
+  game.lost_battle
+  assert.equal! ['snake', 'snake', 'double', 'alpha'], game.instance_variable_get(:@foils)
+  assert.equal! [0], game.instance_variable_get(:@equipped)
+  assert.equal! [0, 1, 2, 3], game.instance_variable_get(:@immortal_voucher_indices)
+end
+
+def test_invalid_immortal_markers_cannot_be_loaded args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@immortal_voucher_indices, [0, 0, 2, 3])
+  invalid = DR.parse_json(game.progress_snapshot_json)
+  rejected = false
+  begin
+    game.progress_validate_snapshot(invalid)
+  rescue
+    rejected = true
+  end
+  assert.true! rejected
 end

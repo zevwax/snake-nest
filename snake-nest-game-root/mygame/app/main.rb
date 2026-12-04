@@ -311,6 +311,7 @@ module Main
     @selected = nil
     @drag = nil
     @foils = STARTER.dup
+    @immortal_voucher_indices = [0, 1, 2, 3]
     @equipped = [0, 1, 2, 3]
     @suspended_foils = []
     @music_volume, @sfx_volume = [25, 100]
@@ -1090,6 +1091,7 @@ module Main
     else
       description = translate(CARD_DESCRIPTIONS[tip[:id]])
     end
+    description = translate('IMMORTAL - Cannot be lost on defeat.') + ' ' + description if tip[:immortal]
     lines = wrap_text(description, 13 * TEXT_SCALE, 410)
     lines = lines[0, 20] + ['...'] if lines.length > 21
     height = [[78 + lines.length * 28, 170].max, 690].min
@@ -1511,7 +1513,7 @@ module Main
     reserve[@deck_page * 8, 8].each_with_index do |idx, n|
       x = 190 + (n % 8) * 110
       begin_card_drag(:reserve, idx, @foils[idx], x, 380, 100, 180, true)
-      voucher(x, 380, @foils[idx], 100, 180) unless drag_origin?(:reserve, idx)
+      voucher(x, 380, @foils[idx], 100, 180, true, immortal_voucher?(idx)) unless drag_origin?(:reserve, idx)
     end
     label(640, 352, "RESERVE PAGE #{@deck_page + 1} / #{max_page + 1}", 14, [0, 150, 150], 1)
     @deck_page -= 1 if button(365, 335, 150, 45, 'PREV', @deck_page > 0)
@@ -1519,7 +1521,7 @@ module Main
     @equipped.dup.each_with_index do |idx, n|
       x = 190 + n * 110
       begin_card_drag(:equipped, idx, @foils[idx], x, 105, 100, 180, true)
-      voucher(x, 105, @foils[idx], 100, 180) unless drag_origin?(:equipped, idx)
+      voucher(x, 105, @foils[idx], 100, 180, true, immortal_voucher?(idx)) unless drag_origin?(:equipped, idx)
     end
     finish_card_drag
     label(190, 70, 'Select at least one voucher for the run deck.', 14, [0, 150, 150]) if @equipped.empty?
@@ -2078,9 +2080,13 @@ module Main
     switch_screen(:encounter_result)
   end
 
+  def immortal_voucher?(index)
+    (@immortal_voucher_indices || []).include?(index)
+  end
+
   # Voucher identity is its collection index at run start, not card name.
   def lose_staked_vouchers
-    lost = (@run_staked_indices || @equipped || []).select { |i| i.is_a?(Integer) && i >= 0 && i < @foils.length }.uniq.sort
+    lost = (@run_staked_indices || @equipped || []).select { |i| i.is_a?(Integer) && i >= 0 && i < @foils.length && !immortal_voucher?(i) }.uniq.sort
     kept = []
     index_map = {}
     @foils.each_with_index do |id, index|
@@ -2089,6 +2095,7 @@ module Main
       kept << id
     end
     @foils = kept
+    @immortal_voucher_indices = (@immortal_voucher_indices || []).map { |i| index_map[i] }.compact
     @equipped = (@equipped || []).map { |i| index_map[i] }.compact
     @run_staked_indices = nil
     @run_earned_foils = []
@@ -2138,7 +2145,7 @@ module Main
   end
 
   # A voucher identifies the card it grants; it is not itself a foil card.
-  def voucher(x, y, id, w = 100, h = 180, hoverable = true)
+  def voucher(x, y, id, w = 100, h = 180, hoverable = true, immortal = false)
     return unless CARDS[id]
     @card_index ||= 0
     target_name = "nest_voucher_#{@card_index}".to_sym
@@ -2159,7 +2166,7 @@ module Main
       card_pixel_text(p, safe, 120, 32, 210, 1, [0, 230, 230])
     end
     mouse = @args.inputs.mouse
-    @tooltip = { id: id, x: mouse.x, y: mouse.y } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
+    @tooltip = { id: id, x: mouse.x, y: mouse.y, immortal: immortal } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
     scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, scale_quality_enum: 0 }
   end
 
