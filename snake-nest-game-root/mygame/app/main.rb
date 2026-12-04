@@ -36,12 +36,16 @@ module Main
   STARTER = ['snake', 'snake', 'double', 'alpha']
   TEXT_SCALE = 3
   LANES = 4
-  CARD_W = 101
-  CARD_H = 141
-  PLAYER_ROW_Y = 205
-  ENEMY_ROW_Y = 374
-  PLAYER_HAND_Y = 8
-  ENEMY_HAND_Y = 571
+  LOGICAL_W = 509
+  LOGICAL_H = 286
+  PIXEL_X = 1280.0 / LOGICAL_W
+  PIXEL_Y = 720.0 / LOGICAL_H
+  CARD_W = 43 * PIXEL_X
+  CARD_H = 67 * PIXEL_Y
+  PLAYER_ROW_Y = 170
+  ENEMY_ROW_Y = 345
+  PLAYER_HAND_Y = 0
+  ENEMY_HAND_Y = 520
   LEFT_PILE_X = 97
   RIGHT_PILE_X = 1083
   SAVE = 'snake_nest_save.txt'
@@ -126,8 +130,8 @@ module Main
 
   def render_scene(interactive)
     target = @args.outputs[:nest_scene]
-    target.w = 1280
-    target.h = 720
+    target.w = LOGICAL_W
+    target.h = LOGICAL_H
     target.background_color = [0, 0, 0, 255]
     @click = nil unless interactive
     case @screen
@@ -160,6 +164,19 @@ module Main
     render_card_tooltip if @tooltip && !@drag
     online_search_panel if @net_searching && interactive
     breadcrumbs(interactive)
+    pixelate_scene_primitives(target.primitives)
+  end
+
+  # Rasterize the whole scene on the same 509×286 grid as the menu GIF.
+  # Input remains in 1280×720 screen coordinates.
+  def pixelate_scene_primitives(primitives)
+    primitives.each do |p|
+      next unless p.is_a?(Hash)
+      [:x, :x2, :x3, :w].each { |key| p[key] = (p[key] / PIXEL_X).round if p[key].is_a?(Numeric) }
+      [:y, :y2, :y3, :h].each { |key| p[key] = (p[key] / PIXEL_Y).round if p[key].is_a?(Numeric) }
+      p[:w] = 1 if p[:w].is_a?(Numeric) && p[:w] < 1
+      p[:h] = 1 if p[:h].is_a?(Numeric) && p[:h] < 1
+    end
   end
 
   def breadcrumb_path
@@ -884,7 +901,7 @@ module Main
   end
 
   def card_back(x, y, w, h)
-    scene_primitives << { x: x, y: y, w: w, h: h, path: 'sprites/nest/card_back.png' }
+    scene_primitives << { x: x, y: y, w: CARD_W, h: CARD_H, path: 'sprites/nest/card_back.png', scale_quality_enum: 0 }
   end
 
   def pile(x, y, title, count, top_id = nil, top_foil = false)
@@ -901,15 +918,15 @@ module Main
 
   def battle_table(enemy_hp, player_hp, enemy_energy, player_energy, enemy_hand_count, enemy_deck_count, enemy_discard_id, player_deck_count, player_discard_id, player_discard_foil = false)
     rect(0, 0, 1280, 720, [0, 9, 9])
-    [561, 523, 364, 354, 195, 157].each { |y| rect(0, y, 1280, 2, [0, 95, 95]) }
+    [518, 343, 168].each { |y| rect(0, y, 1280, 2, [0, 95, 95]) }
     pile(LEFT_PILE_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id)
     pile(RIGHT_PILE_X, ENEMY_HAND_Y, 'DECK', enemy_deck_count)
     n = [enemy_hand_count || 0, 7].min
     n.times { |i| card_back(640 - (n - 1) * 52.5 + i * 105 - CARD_W / 2, ENEMY_HAND_Y, CARD_W, CARD_H) }
-    label(97, 551, "ENEMY PLATES  #{enemy_energy || '?'}", 15, [255, 0, 0])
-    label(640, 551, "ENEMY HP  #{enemy_hp}", (@hp_pulse && @hp_pulse > 0 ? 22 : 17), [255, 0, 0], 1)
-    label(640, 185, "YOUR HP  #{player_hp}", (@hp_pulse && @hp_pulse > 0 ? 22 : 17), [0, 255, 255], 1)
-    label(1183, 185, "PLATES  #{player_energy}", 15, [0, 210, 210], 2)
+    label(15, 470, "ENEMY PLATES  #{enemy_energy || '?'}", 15, [255, 0, 0])
+    label(125, 510, "ENEMY HP  #{enemy_hp}", (@hp_pulse && @hp_pulse > 0 ? 22 : 17), [255, 0, 0], 1)
+    label(125, 305, "YOUR HP  #{player_hp}", (@hp_pulse && @hp_pulse > 0 ? 22 : 17), [0, 255, 255], 1)
+    label(1260, 480, "PLATES  #{player_energy}", 15, [0, 210, 210], 2)
     pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', player_deck_count)
     pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil)
   end
@@ -944,6 +961,7 @@ module Main
   end
 
   def begin_card_drag(kind, index, id, x, y, w, h, foil = false)
+    w, h = CARD_W, CARD_H
     down = @args.inputs.mouse.down
     return if @transition
     return unless !@drag && point_in?(down, x, y, w, h)
@@ -1382,7 +1400,7 @@ module Main
       t = step[:elapsed].to_f / step[:duration]
       t = 1.0 - (1.0 - t) ** 2
       if step[:owner] == :me
-        x, y = 1133 + 35 * t, 80 + 95 * t
+        x, y = 1133 + 35 * t, 80 + 385 * t
       else
         x, y = 147 - 30 * t, 630 - 90 * t
       end
@@ -1433,7 +1451,7 @@ module Main
         y += ((wound[:target] == :enemy ? 540 : 175) - y) * t
       end
       color = wound[:target] == :enemy ? [255, 0, 0] : [0, 255, 255]
-      scene_primitives << { x: x, y: y, w: 14, h: 14, path: 'sprites/nest/infographics/Drop.png', r: color[0], g: color[1], b: color[2] }
+      scene_primitives << { x: x, y: y, w: 13 * PIXEL_X, h: 14 * PIXEL_Y, path: 'sprites/nest/infographics/Drop.png', r: color[0], g: color[1], b: color[2] }
     end
   end
 
@@ -1450,7 +1468,7 @@ module Main
     return unless me && enemy
     my_turn = view['turn'] == view['player'] && !online_animating? && !@net_history_due
     battle_table(enemy['hp'], me['hp'], enemy['energy'], me['energy'], enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1], true)
-    label(640, 369, my_turn ? 'YOUR TURN' : 'OPPONENT TURN', 13, [0, 180, 180], 1)
+    label(15, 425, my_turn ? 'YOUR TURN' : 'OPPONENT TURN', 13, [0, 180, 180])
     LANES.times do |i|
       x = board_lane_x(i)
       lane = online_lane(view, i)
@@ -1486,8 +1504,8 @@ module Main
     end
     render_battle_drop_targets
     finish_card_drag
-    online_send('end') if button(1100, 290, 125, 45, 'END TURN', my_turn && !@net_request && !@net_leaving && !@drag)
-    @net_leaving = true if button(1100, 240, 125, 40, 'RETREAT', !@net_leaving)
+    online_send('end') if button(1100, 400, 125, 45, 'END TURN', my_turn && !@net_request && !@net_leaving && !@drag)
+    @net_leaving = true if button(1100, 345, 125, 40, 'RETREAT', !@net_leaving)
   end
 
   def online_result_screen(view)
@@ -1514,7 +1532,7 @@ module Main
     frame('YOUR DECK', '')
     label(190, 632, "RESERVE  /  #{@foils.length - @equipped.length}", 17)
     label(190, 324, "RUN DECK  /  #{@equipped.length} OF 8", 17)
-    rect(185, 306, 910, 1, [0, 85, 85])
+    rect(185, 295, 910, 1, [0, 85, 85])
     reserve = (0...@foils.length).to_a.reject { |i| @equipped.include?(i) }
     # Page the reserve, so rare rewards remain reachable even in long-term play.
     @deck_page ||= 0
@@ -1526,8 +1544,8 @@ module Main
       voucher(x, 380, @foils[idx], 100, 180, true, immortal_voucher?(idx)) unless drag_origin?(:reserve, idx)
     end
     label(640, 352, "RESERVE PAGE #{@deck_page + 1} / #{max_page + 1}", 14, [0, 150, 150], 1)
-    @deck_page -= 1 if button(365, 335, 150, 45, 'PREV', @deck_page > 0)
-    @deck_page += 1 if button(765, 335, 150, 45, 'NEXT', @deck_page < max_page)
+    @deck_page -= 1 if button(270, 335, 150, 45, 'PREV', @deck_page > 0)
+    @deck_page += 1 if button(860, 335, 150, 45, 'NEXT', @deck_page < max_page)
     @equipped.dup.each_with_index do |idx, n|
       x = 190 + n * 110
       begin_card_drag(:equipped, idx, @foils[idx], x, 105, 100, 180, true)
@@ -1595,8 +1613,8 @@ module Main
 
   def map_screen
     return unless @map
-    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/map/bg.png' }
-    label(640, 700, "#{translate('LOCATION')} #{@location_number || 1}#{@run_endless ? ' / ENDLESS' : ' / 4'}", 15, [0, 230, 230], 1)
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/pixel_grid/map_bg.png' }
+    label(640, 665, "#{translate('LOCATION')} #{@location_number || 1}#{@run_endless ? ' / ENDLESS' : ' / 4'}", 15, [0, 230, 230], 1)
     MAP_EDGES.each do |from, destinations|
       destinations.each do |to|
         a, b = MAP_NODES[from], MAP_NODES[to]
@@ -1609,9 +1627,9 @@ module Main
     MAP_NODES.keys.each_with_index do |key, index|
       node = MAP_NODES[key]
       x, y = node[:x], node[:y]
-      hover = @args.inputs.mouse.x.between?(x - 38, x + 38) && @args.inputs.mouse.y.between?(y - 38, y + 38)
+      hover = @args.inputs.mouse.x.between?(x - 25 * PIXEL_X, x + 25 * PIXEL_X) && @args.inputs.mouse.y.between?(y - 25 * PIXEL_Y, y + 25 * PIXEL_Y)
       hovered = key if hover
-      radius = hover ? 41 : 35
+      radius = hover ? 68 : 64
       brightness = available.include?(key) ? 245 : 95
       brightness = (brightness * (0.85 + 0.15 * Math.sin(tick * 0.06))) if hover
       angle = (@map[:angles][index] + tick * (index.even? ? 0.25 : -0.25)) * Math::PI / 180
@@ -1630,7 +1648,9 @@ module Main
                 type = @map[:bonuses][key == :bonus1 ? 0 : 1]
                 BONUS_ART[type]
               end
-      scene_primitives << { x: x - 24, y: y - 24, w: 49, h: 49, path: "sprites/nest/resources_13830/nodes/#{asset}/art.png", scale_quality_enum: 0 }
+      icon_color = available.include?(key) ? [0, 190, 190] : [0, 100, 100]
+      rect(x - 24.5 * PIXEL_X, y - 24.5 * PIXEL_Y, 49 * PIXEL_X, 49 * PIXEL_Y, icon_color)
+      scene_primitives << { x: x - 24.5 * PIXEL_X, y: y - 24.5 * PIXEL_Y, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{asset}/art.png", scale_quality_enum: 0 }
       map_choose(key) if hover && @click && available.include?(key)
     end
     position = map_position
@@ -1641,7 +1661,7 @@ module Main
       [@args.inputs.mouse.x - position[0], @args.inputs.mouse.y - position[1]]
     end
     angle = Math.atan2(direction[1], direction[0]) * 180 / Math::PI - 90
-    scene_primitives << { x: position[0] - 15, y: position[1] - 38, w: 29, h: 76, path: "sprites/nest/map/snake_#{(tick / 12).to_i % 2 == 0 ? '00' : '01'}.png", angle: angle }
+    scene_primitives << { x: position[0] - 14.5 * PIXEL_X, y: position[1] - 38 * PIXEL_Y, w: 29 * PIXEL_X, h: 76 * PIXEL_Y, path: "sprites/nest/map/snake_#{(tick / 12).to_i % 2 == 0 ? '00' : '01'}.png", angle: angle }
     if hovered
       text = MAP_NODES[hovered][:description]
       if hovered == :bonus1 || hovered == :bonus2
@@ -1994,7 +2014,7 @@ module Main
   D6_REVEAL_TICKS = D6_FLIGHT_TICKS + D6_HOLD_TICKS + D6_ROLL_TICKS
   D6_TOTAL_TICKS = D6_REVEAL_TICKS + 12
 
-  def draw_d6(x, y, value, elapsed, width = 32)
+  def draw_d6(x, y, value, elapsed, width = 16 * PIXEL_X)
     return unless value.is_a?(Numeric) && value.to_i.between?(1, 6)
     frame = if elapsed < D6_FLIGHT_TICKS + D6_HOLD_TICKS
               'idle_before_anim.png'
@@ -2004,7 +2024,7 @@ module Main
             else
               "result/#{value.to_i}.png"
             end
-    scene_primitives << { x: x, y: y, w: width, h: width * 2, path: "sprites/nest/resources_13830/d6/#{frame}", scale_quality_enum: 0 }
+    scene_primitives << { x: x, y: y, w: width, h: 32 * PIXEL_Y, path: "sprites/nest/resources_13830/d6/#{frame}", scale_quality_enum: 0 }
   end
 
   def dice_values(unit)
@@ -2021,9 +2041,9 @@ module Main
   def dice_on_card(x, y, unit)
     rolls = dice_values(unit)
     return if rolls.empty?
-    width = [32, (CARD_W / rolls.length).to_i].min
-    return if width < 1
-    rolls.each_with_index { |value, index| draw_d6(x + index * width, y, value, D6_REVEAL_TICKS, width) }
+    width = 16 * PIXEL_X
+    step = rolls.length > 1 ? [width, (CARD_W - width) / (rolls.length - 1)].min : 0
+    rolls.each_with_index { |value, index| draw_d6(x + index * step, y, value, D6_REVEAL_TICKS, width) }
   end
 
   def dice_pending?(owner, lane, online = false)
@@ -2036,11 +2056,11 @@ module Main
 
   def render_rolling_dice(lane_x, bottom_y, rolls, elapsed)
     return if rolls.empty?
-    width = [32, (CARD_W / rolls.length).to_i].min
-    return if width < 1
+    width = 16 * PIXEL_X
+    step = rolls.length > 1 ? [width, (CARD_W - width) / (rolls.length - 1)].min : 0
     t = [[elapsed.to_f / D6_FLIGHT_TICKS, 0].max, 1].min
     rolls.each_with_index do |value, index|
-      x = index * width + lane_x * t
+      x = index * step + lane_x * t
       y = bottom_y + Math.sin(Math::PI * t) * 70
       draw_d6(x, y, value, elapsed, width)
     end
@@ -2065,7 +2085,7 @@ module Main
       t = event[:elapsed].to_f / event[:duration]
       t = 1.0 - (1.0 - t) ** 2
       x = 1133 + 35 * t
-      y = 80 + 95 * t
+      y = 80 + 385 * t
       rect(x, y, 14, 14, [0, 210, 210])
       border(x, y, 14, 14, [255, 255, 255])
       return
@@ -2122,7 +2142,7 @@ module Main
         y += (target_y - y) * t
       end
       color = wound[:target] == :enemy ? [255, 0, 0] : [0, 255, 255]
-      scene_primitives << { x: x, y: y, w: 14, h: 14, path: 'sprites/nest/infographics/Drop.png', r: color[0], g: color[1], b: color[2] }
+      scene_primitives << { x: x, y: y, w: 13 * PIXEL_X, h: 14 * PIXEL_Y, path: 'sprites/nest/infographics/Drop.png', r: color[0], g: color[1], b: color[2] }
     end
   end
 
@@ -2195,27 +2215,30 @@ module Main
     true
   end
 
+  def card_art_path(id)
+    older = ['snake', 'anteater', 'armor', 'cobra', 'flyer', 'masochist', 'moon']
+    older.include?(id) ? "sprites/nest/pixel_grid/cards/#{id}.png" : "sprites/nest/cards/#{id}.png"
+  end
+
   # A voucher identifies the card it grants; it is not itself a foil card.
   def voucher(x, y, id, w = 100, h = 180, hoverable = true, immortal = false)
     return unless CARDS[id]
+    w, h = CARD_W, CARD_H
     @card_index ||= 0
     target_name = "nest_voucher_#{@card_index}".to_sym
     @card_index += 1
     target = @args.outputs[target_name]
-    target.w = 240
-    target.h = 360
+    target.w = 43
+    target.h = 67
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
-    p << { x: 0, y: 0, w: 240, h: 360, path: :solid, r: 0, g: 25, b: 25 }
-    p << { x: 4, y: 4, w: 232, h: 352, r: 0, g: 190, b: 190, primitive_marker: :border }
-    p << { x: 24, y: 84, w: 192, h: 210, path: "sprites/nest/cards/#{id}.png", scale_quality_enum: 0 }
-    p << { x: 12, y: 68, w: 216, h: 4, path: :solid, r: 0, g: 130, b: 130 }
-    card_pixel_text(p, translate('VOUCHER'), 120, 316, 210, 3, [0, 230, 230])
-    name = translate(CARDS[id][:name])
-    unless card_pixel_text(p, name, 120, 32, 210, 2, [0, 230, 230])
-      safe = editor_chars(name).map { |c| card_glyph_position(c) ? c : '?' }[0, 35].join
-      card_pixel_text(p, safe, 120, 32, 210, 1, [0, 230, 230])
-    end
+    p << { x: 0, y: 0, w: 43, h: 67, path: :solid, r: 0, g: 25, b: 25 }
+    p << { x: 0, y: 0, w: 43, h: 67, r: 0, g: 190, b: 190, primitive_marker: :border }
+    p << { x: 2, y: 10, w: 40, h: 45, path: card_art_path(id), source_x: 0, source_y: 0, source_w: 40, source_h: 45, scale_quality_enum: 0 }
+    title = editor_chars(translate('VOUCHER'))[0, 7].join
+    card_pixel_text(p, title, 21, 58, 43, 1, [0, 230, 230])
+    name = editor_chars(translate(CARDS[id][:name]))[0, 6].map { |c| card_glyph_position(c) ? c : '?' }.join
+    card_pixel_text(p, name, 21, 1, 43, 1, [0, 230, 230])
     mouse = @args.inputs.mouse
     @tooltip = { id: id, x: mouse.x, y: mouse.y, immortal: immortal } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
     scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, scale_quality_enum: 0 }
@@ -2225,57 +2248,42 @@ module Main
   # The small perspective deformation is driven by mouse position, then eased
   # back to flat when the pointer leaves. Hit testing stays on the original slot.
   def card(x, y, id, foil = false, selected = false, w = 120, h = 160, hp = nil, hoverable = true, entry = nil)
+    w, h = CARD_W, CARD_H
     data = CARDS[id]
     return unless data
     @card_index ||= 0
     target_name = "nest_card_#{@card_index}".to_sym
     @card_index += 1
     target = @args.outputs[target_name]
-    target.w = 240
-    target.h = 360
+    target.w = 43
+    target.h = 67
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
-    # The supplied templates are 43×67. Cyan marks content placeholders;
-    # generated frames leave the artwork window transparent and the text
-    # placeholders neutral, so the card art and live values remain legible.
-    p << { x: 50, y: 75, w: 145, h: 226, path: "sprites/nest/cards/#{id}.png" }
+    p << { x: 2, y: 6, w: 40, h: 56, path: card_art_path(id), scale_quality_enum: 0 }
     frame = hp ? 2 : 1
-    p << { x: 0, y: 0, w: 240, h: 360, path: "sprites/nest/card_layout/frame_#{frame}.png" }
+    p << { x: 0, y: 0, w: 43, h: 67, path: "sprites/nest/card_layout/frame_#{frame}.png", scale_quality_enum: 0 }
 
-    # Six separate, rotated glyphs occupy the six 6×5 slots of the
-    # supplied 43×67 card template, reading upwards from the bottom slot.
     editor_chars(translate(data[:name]))[0, 6].to_a.each_with_index do |char, index|
       source = card_glyph_position(char) || card_glyph_position('?')
-      glyph_w = 5 * 360.0 / 67
-      glyph_h = 6 * 240.0 / 43
-      center_x = 4 * 240.0 / 43
-      center_y = (20.5 + index * 6) * 360.0 / 67
-      p << { x: center_x - glyph_w / 2, y: center_y - glyph_h / 2,
-        w: glyph_w, h: glyph_h, angle: 90, path: 'sprites/nest/fonts/dinowyde_wip.png',
-        source_x: source[0], source_y: 384 - source[1] - 8, source_w: 6, source_h: 8,
-        r: 0, g: 0, b: 0, scale_quality_enum: 0 }
+      p << { x: 1, y: 17 + index * 6, w: 6, h: 8, angle: 90,
+        path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0], source_y: 384 - source[1] - 8,
+        source_w: 6, source_h: 8, r: 0, g: 0, b: 0, scale_quality_enum: 0 }
     end
 
     sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : data[:sigil]
     unless sigils.empty? || sigils == 'NONE'
       sigil_text = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
-      unless card_pixel_text(p, sigil_text, 122, 78, 140, 2, [255, 255, 255])
-        safe = editor_chars(sigil_text).map { |c| card_glyph_position(c) ? c : '?' }[0, 23].join
-        card_pixel_text(p, safe, 122, 78, 140, 1, [255, 255, 255])
-      end
+      safe = editor_chars(sigil_text).map { |c| card_glyph_position(c) ? c : '?' }[0, 5].join
+      card_pixel_text(p, safe, 24, 14, 30, 1, [255, 255, 255])
     end
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
     health_text = hp ? hp.to_s : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6')
-    [[data[:cost].to_s, 42, 341, 32], [translate(attack_text.to_s), 42, 57, 32], [health_text, 198, 57, 32]].each do |value, vx, vy, max_size|
-      unless card_pixel_text(p, value, vx, vy - 32, 54, 4, [0, 0, 0])
-        safe = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }[0, 9].join
-        card_pixel_text(p, safe, vx, vy - 32, 54, 1, [0, 0, 0])
-      end
+    [[data[:cost].to_s, 7, 57], [translate(attack_text.to_s), 7, 3], [health_text, 35, 3]].each do |value, vx, vy|
+      safe = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }[0, 3].join
+      card_pixel_text(p, safe, vx, vy, 18, 1, [0, 0, 0])
     end
-    if selected
-      p << { x: 0, y: 0, w: 240, h: 360, r: 255, g: 0, b: 0, primitive_marker: :border }
-    end
+    p << { x: 0, y: 0, w: 43, h: 67, r: 255, g: 0, b: 0, primitive_marker: :border } if selected
 
     @card_tilts ||= {}
     key = "#{@screen}:#{x}:#{y}" if hoverable
@@ -2325,8 +2333,8 @@ module Main
         p11 = card_project(x, y, w, h, u1, v1, yaw, pitch)
         [[p00,p10,p11,[u0,v0],[u1,v0],[u1,v1]], [p00,p11,p01,[u0,v0],[u1,v1],[u0,v1]]].each do |a,b,c,sa,sb,sc|
           scene_primitives << { x: a[0], y: a[1], x2: b[0], y2: b[1], x3: c[0], y3: c[1],
-            source_x: sa[0] * 240, source_y: sa[1] * 360, source_x2: sb[0] * 240, source_y2: sb[1] * 360,
-            source_x3: sc[0] * 240, source_y3: sc[1] * 360, path: path, r: tint[0], g: tint[1], b: tint[2] }
+            source_x: sa[0] * 43, source_y: sa[1] * 67, source_x2: sb[0] * 43, source_y2: sb[1] * 67,
+            source_x3: sc[0] * 43, source_y3: sc[1] * 67, path: path, r: tint[0], g: tint[1], b: tint[2] }
         end
       end
     end
@@ -2334,9 +2342,9 @@ module Main
 
   def battle_screen
     battle_table(@enemy_hp, @player_hp, @enemy_energy, @energy, @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]))
-    label(640, 369, "#{@boss_battle ? 'BOSS' : 'ENCOUNTER'} #{@encounter}  |  TURN #{@turn}", 13, [0, 180, 180], 1)
-    scene_primitives << { x: 75, y: 183, x2: 89, y2: 183, x3: 82, y3: 165, path: :solid, r: 255, g: 0, b: 0 }
-    label(95, 185, "FANGS  #{@fangs || 0}", 16, [255, 0, 0])
+    paragraph(15, 425, "#{@boss_battle ? 'BOSS' : 'ENCOUNTER'} #{@encounter}  |  TURN #{@turn}", 13, 265, [0, 180, 180])
+    scene_primitives << { x: 15, y: 267, x2: 29, y2: 267, x3: 22, y3: 249, path: :solid, r: 255, g: 0, b: 0 }
+    label(35, 270, "FANGS  #{@fangs || 0}", 16, [255, 0, 0])
     LANES.times do |i|
       x = board_lane_x(i)
       rect(x, ENEMY_ROW_Y, CARD_W, CARD_H, [35, 0, 0])
@@ -2373,8 +2381,8 @@ module Main
     render_battle_animation
     render_dying_cards
     render_wounds
-    end_turn if button(1100, 290, 125, 45, 'END TURN', !battle_busy? && !@drag)
-    lost_battle if button(1100, 240, 125, 40, 'RETREAT', !battle_busy?)
+    end_turn if button(1100, 400, 125, 45, 'END TURN', !battle_busy? && !@drag)
+    lost_battle if button(1100, 345, 125, 40, 'RETREAT', !battle_busy?)
   end
 
   BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', river: 'RIVER', duplicate: 'DUPLICATE', treasure: 'TREASURE' }
@@ -2483,8 +2491,8 @@ module Main
 
   BONUS_SLOT_X = [465, 695]
   BONUS_SLOT_Y = 400
-  BONUS_SLOT_W = 120
-  BONUS_SLOT_H = 168
+  BONUS_SLOT_W = CARD_W
+  BONUS_SLOT_H = CARD_H
 
   def bonus_drop_card(drag, point)
     return unless [:merge, :sacrifice].include?(@bonus_type)
@@ -2603,22 +2611,22 @@ module Main
     label(640, 610, "FANGS #{@fangs}", 24, [255, 40, 40], 1)
     @shop_offers.each_with_index do |type, index|
       x = 215 + index * 295
-      rect(x, 260, 265, 300, [0, 25, 25])
-      border(x, 260, 265, 300, [0, 160, 160])
-      rect(x + 100, 400, 65, 65, [0, 180, 180])
-      scene_primitives << { x: x + 108, y: 408, w: 49, h: 49, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[type]}/art.png", scale_quality_enum: 0 }
-      label(x + 132, 550, BONUS_NAMES[type], 21, [0, 230, 230], 1)
-      paragraph(x + 12, 490, BONUS_DESCRIPTIONS[type], 14, 241, [0, 180, 180])
-      label(x + 132, 390, "#{SHOP_PRICES[type]} FANGS", 19, [255, 50, 50], 1)
-      buy_shop_offer(index) if button(x + 42, 275, 180, 45, 'BUY', @fangs >= SHOP_PRICES[type])
+      rect(x, 210, 265, 375, [0, 25, 25])
+      border(x, 210, 265, 375, [0, 160, 160])
+      rect(x + 69, 403, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
+      scene_primitives << { x: x + 71, y: 405, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[type]}/art.png", scale_quality_enum: 0 }
+      label(x + 132, 572, BONUS_NAMES[type], 21, [0, 230, 230], 1)
+      paragraph(x + 12, 385, BONUS_DESCRIPTIONS[type], 14, 241, [0, 180, 180])
+      label(x + 132, 300, "#{SHOP_PRICES[type]} FANGS", 19, [255, 50, 50], 1)
+      buy_shop_offer(index) if button(x + 42, 225, 180, 45, 'BUY', @fangs >= SHOP_PRICES[type])
     end
-    leave_shop if button(445, 170, 390, 50, 'LEAVE SHOP')
+    leave_shop if button(445, 130, 390, 50, 'LEAVE SHOP')
   end
 
   def bonus_screen
     frame(BONUS_NAMES[@bonus_type], 'RUN ENCOUNTER')
-    rect(1100, 557, 78, 78, [0, 180, 180])
-    scene_primitives << { x: 1107, y: 564, w: 64, h: 64, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
+    rect(1100, 535, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
+    scene_primitives << { x: 1102, y: 537, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
     label(640, 620, @bonus_message, 18, [0, 220, 220], 1)
     if @bonus_type == :cards || @bonus_type == :treasure
       @bonus_choices.each_with_index do |id, index|

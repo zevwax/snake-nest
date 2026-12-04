@@ -331,7 +331,7 @@ def test_invalid_drop_preserves_card args, assert
   mouse.buttons.left.down = TestClick.new(320, 50)
   game.begin_card_drag(:offline_hand, 0, game.card_id(entry), 305, 20, 82, 120, game.card_foil?(entry))
   mouse.buttons.left.down = nil
-  mouse.buttons.left.up = TestClick.new(700, 190)
+  mouse.buttons.left.up = TestClick.new(700, 100)
   game.finish_card_drag
   mouse.buttons.left.up = nil
   assert.equal! entry, game.instance_variable_get(:@hand)[0]
@@ -983,8 +983,8 @@ def test_battle_layout_follows_resource_dimensions args, assert
   game.start_battle
   180.times { game.update_battle_animation }
   assert.equal! [294, 491, 688, 885], (0...4).map { |i| game.board_lane_x(i) }
-  assert.equal! 101, Main::CARD_W
-  assert.equal! 141, Main::CARD_H
+  assert.equal! 43, (Main::CARD_W / Main::PIXEL_X).round
+  assert.equal! 67, (Main::CARD_H / Main::PIXEL_Y).round
   game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: game.card_id(game.instance_variable_get(:@hand)[0]) })
   targets = game.battle_drop_targets
   discard = targets[-1]
@@ -1967,7 +1967,7 @@ def test_voucher_art_is_used_in_deck_and_treasure_but_not_regular_cards args, as
   game.deck_screen
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_0 }
   art = args.outputs[:nest_voucher_0].primitives
-  assert.true! art.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/cards/snake.png' }
+  assert.true! art.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/pixel_grid/cards/snake.png' }
   assert.true! !art.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_layout') }
   game.instance_variable_set(:@screen, :bonus)
   game.instance_variable_set(:@bonus_type, :treasure)
@@ -2208,8 +2208,8 @@ def test_die_flight_pause_roll_and_landing args, assert
     args.outputs[:nest_scene].primitives.clear
     game.render_rolling_dice(400, 205, [4], elapsed)
     die = args.outputs[:nest_scene].primitives[-1]
-    assert.equal! 32, die[:w]
-    assert.equal! 64, die[:h]
+    assert.equal! 16 * Main::PIXEL_X, die[:w]
+    assert.equal! 32 * Main::PIXEL_Y, die[:h]
     if elapsed < 30
       assert.equal! 'sprites/nest/resources_13830/d6/idle_before_anim.png', die[:path]
     elsif elapsed < 84
@@ -2255,7 +2255,7 @@ def test_two_dice_values_stay_with_card_and_round_trip args, assert
   dice = primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/d6/result/') }
   assert.equal! 2, dice.length
   assert.equal! rolls.map { |r| "sprites/nest/resources_13830/d6/result/#{r}.png" }, dice.map { |d| d[:path] }
-  assert.equal! [game.board_lane_x(0), game.board_lane_x(0) + 32], dice.map { |d| d[:x] }
+  assert.equal! [game.board_lane_x(0), game.board_lane_x(0) + 16 * Main::PIXEL_X], dice.map { |d| d[:x] }
   assert.equal! [Main::PLAYER_ROW_Y, Main::PLAYER_ROW_Y], dice.map { |d| d[:y] }
   before_die = primitives[0...primitives.index(dice[0])]
   assert.true! before_die.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(0) && p[:y] == Main::PLAYER_ROW_Y && p[:path].is_a?(Symbol) && p[:path].to_s.start_with?('nest_card_') }
@@ -2300,4 +2300,41 @@ def test_restored_roll_animation_retains_independent_results args, assert
   assert.equal! Main::D6_TOTAL_TICKS, game.instance_variable_get(:@animation)[:duration]
   assert.equal! [3, 6], game.dice_values(game.instance_variable_get(:@player)[0])
   assert.equal! [], game.dice_values({ id: 'snake', hp: 2, max_hp: 5, entry: { id: 'snake', dice: 2 } })
+end
+
+def test_all_scene_sprites_share_menu_grid args, assert
+  game = new_game
+  game.tick args
+  assert.equal! 509, args.outputs[:nest_scene].w
+  assert.equal! 286, args.outputs[:nest_scene].h
+  assert.equal! 43, (Main::CARD_W / Main::PIXEL_X).round
+  assert.equal! 67, (Main::CARD_H / Main::PIXEL_Y).round
+  game.start_run
+  args.outputs[:nest_scene].primitives.clear
+  game.map_screen
+  game.pixelate_scene_primitives(args.outputs[:nest_scene].primitives)
+  items = args.outputs[:nest_scene].primitives
+  background = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/pixel_grid/map_bg.png' }
+  assert.equal! [509, 286], [background[:w], background[:h]]
+  icons = items.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/nodes/') }
+  assert.equal! 6, icons.length
+  assert.true! icons.all? { |p| p[:w] == 49 && p[:h] == 49 }
+  snake = items.find { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/map/snake_') }
+  assert.equal! [29, 76], [snake[:w], snake[:h]]
+  game.start_battle
+  180.times { game.update_battle_animation }
+  game.instance_variable_set(:@player, [{ id: 'snake', hp: 3, max_hp: 3, dice_rolls: [3] }, nil, nil, nil])
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_screen
+  game.pixelate_scene_primitives(args.outputs[:nest_scene].primitives)
+  items = args.outputs[:nest_scene].primitives
+  slot = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/card_slot.png' }
+  assert.equal! [43, 67], [slot[:w], slot[:h]]
+  die = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/3.png' }
+  assert.equal! [16, 32], [die[:w], die[:h]]
+  card_target = args.outputs[:nest_card_0]
+  assert.equal! [43, 67], [card_target.w, card_target.h]
+  frame = card_target.primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/card_layout/frame_2.png' }
+  assert.equal! [43, 67], [frame[:w], frame[:h]]
 end
