@@ -46,7 +46,7 @@ def test_run_and_rewards args, assert
   game.play_card 0
   assert.equal! 0, game.instance_variable_get(:@energy)
   assert.equal! nil, game.instance_variable_get(:@player)[0]
-  66.times { game.update_battle_animation }
+  102.times { game.update_battle_animation }
   assert.equal! 'alpha', game.instance_variable_get(:@player)[0][:id]
   game.instance_variable_set(:@enemy_hp, 1)
   game.end_turn
@@ -382,7 +382,7 @@ def test_online_journal_replays_without_skipping_or_duplicate_events args, asser
   assert.equal! 1, game.instance_variable_get(:@net_visual)['me']['hand'].length
   32.times { game.update_online_animation }
   assert.equal! 'snake', game.instance_variable_get(:@net_visual)['me']['board'][0]['id']
-  52.times { game.update_online_animation }
+  88.times { game.update_online_animation }
   assert.equal! 9, game.instance_variable_get(:@net_visual)['enemy']['hp']
   assert.equal! 1, game.instance_variable_get(:@net_wounds).length
   80.times { game.update_online_animation }
@@ -952,14 +952,14 @@ def test_bonus_card_operations_and_screens args, assert
   assert.equal! :map, game.instance_variable_get(:@screen)
   assert.equal! 2, game.instance_variable_get(:@run_deck)[0][:dice]
   game.begin_bonus(:sacrifice, :map)
-  assert.equal! false, game.bonus_select_run_card(0)
   assert.equal! true, game.bonus_select_run_card(2)
   assert.equal! true, game.bonus_select_run_card(0)
   game.begin_bonus(:remove, :map)
   assert.equal! true, game.bonus_select_run_card(0)
   assert.equal! 1, game.instance_variable_get(:@run_deck).length
   game.begin_bonus(:remove, :map)
-  assert.equal! false, game.bonus_select_run_card(0)
+  assert.equal! true, game.bonus_select_run_card(0)
+  assert.equal! 0, game.instance_variable_get(:@run_deck).length
   game.begin_bonus(:river, :map)
   game.tick args
   game.open_shop
@@ -1995,4 +1995,39 @@ def test_loss_removes_only_staked_instances_and_empty_collection_round_trips arg
   assert.equal! [], game.instance_variable_get(:@foils)
   snapshot = game.progress_validate_snapshot(DR.parse_json(game.progress_snapshot_json))
   assert.equal! [], snapshot[:foils]
+end
+
+def test_resource_d6_uses_idle_all_frames_and_exact_result args, assert
+  game = new_game
+  game.tick args
+  args.outputs[:nest_scene].primitives.clear
+  [0, 6, 12, 54, 60].each { |elapsed| game.draw_d6(10, 10, 5, elapsed) }
+  paths = args.outputs[:nest_scene].primitives.map { |p| p[:path] }
+  assert.equal! 'sprites/nest/resources_13830/d6/idle_before_anim.png', paths[0]
+  assert.equal! 'sprites/nest/resources_13830/d6/roll_00.png', paths[1]
+  assert.equal! 'sprites/nest/resources_13830/d6/roll_01.png', paths[2]
+  assert.equal! 'sprites/nest/resources_13830/d6/roll_08.png', paths[3]
+  assert.equal! 'sprites/nest/resources_13830/d6/result/5.png', paths[4]
+end
+
+def test_duplicate_node_copies_run_card_without_creating_voucher args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  before = game.instance_variable_get(:@foils).dup
+  game.begin_bonus(:duplicate, :map)
+  original = game.instance_variable_get(:@run_deck)[0]
+  assert.true! game.bonus_select_run_card(0)
+  copy = game.instance_variable_get(:@run_deck)[-1]
+  assert.equal! original[:id], copy[:id]
+  assert.equal! false, copy[:foil]
+  assert.equal! before, game.instance_variable_get(:@foils)
+end
+
+def test_sacrifice_without_sigils_is_allowed args, assert
+  game = new_game
+  game.instance_variable_set(:@run_deck, [{ id: 'snake' }, { id: 'alpha' }])
+  assert.true! game.sacrifice_run_card(0, 1)
+  assert.equal! 1, game.instance_variable_get(:@run_deck).length
+  assert.equal! ['ALPHA'], game.card_sigils(game.instance_variable_get(:@run_deck)[0])
 end

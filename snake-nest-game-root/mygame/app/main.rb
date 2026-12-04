@@ -60,7 +60,7 @@ module Main
   }
   MAP_EDGES = { camp: [:skull1, :bonus1], skull1: [:skull2, :bonus2],
                 bonus1: [:skull2, :bonus2], skull2: [:boss], bonus2: [:boss], boss: [] }
-  MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :treasure]
+  MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :duplicate, :treasure]
   MAP_MOVE_TICKS = 42
   MAP_HOLD_TICKS = 18
 
@@ -1057,7 +1057,7 @@ module Main
         id = unit['id']
         index = owner == :me ? before['me']['hand'].index(id) : nil
         @net_steps << { type: :place, owner: owner, lane: lane, id: id, unit: copy_online_value(unit), energy: after[owner.to_s]['energy'], hand_index: index, duration: 30 }
-        @net_steps << { type: :dice, owner: owner, lane: lane, value: unit['max_hp'] || unit['hp'], duration: 36 }
+        @net_steps << { type: :dice, owner: owner, lane: lane, value: unit['max_hp'] || unit['hp'], duration: 72 }
       elsif discard_owner
         side = discard_owner.to_s
         removed_lane = (0...LANES).find { |i| before[side]['board'][i] && !after[side]['board'][i] }
@@ -1229,7 +1229,6 @@ module Main
     return false unless @run_deck && donor.is_a?(Integer) && recipient.is_a?(Integer) && donor != recipient && donor >= 0 && recipient >= 0 && donor < @run_deck.length && recipient < @run_deck.length
     source = @run_deck[donor]
     target = copy_run_card(@run_deck[recipient])
-    return false if card_sigils(source).empty?
     target[:sigils] = card_sigils(target) + card_sigils(source)
     @run_deck[recipient] = target
     @run_deck.delete_at(donor)
@@ -1298,9 +1297,7 @@ module Main
       x = 640 + (board_lane_x(lane) + 80 - 640) * t
       dest_y = step[:owner] == :me ? 210 : 379
       y = 385 + (dest_y - 385) * t + Math.sin(t * Math::PI) * 30
-      rect(x, y, 23, 23, [210, 0, 0])
-      value = step[:elapsed] < step[:duration] - 6 ? (step[:elapsed] / 4).to_i % 6 + 1 : step[:value]
-      label(x + 11, y + 20, value.to_s, 16, [255, 255, 255], 1)
+      draw_d6(x, y, step[:value], step[:elapsed])
     elsif step && step[:type] == :discard && step[:id]
       t = step[:elapsed].to_f / step[:duration]
       t = 1.0 - (1.0 - t) ** 2
@@ -1361,10 +1358,12 @@ module Main
       x = board_lane_x(i)
       lane = online_lane(view, i)
       rect(x, ENEMY_ROW_Y, CARD_W, CARD_H, [35, 0, 0])
+      scene_primitives << { x: x, y: ENEMY_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
       border(x, ENEMY_ROW_Y, CARD_W, CARD_H, [140, 0, 0])
       u = enemy['board'][lane]
       card(x, ENEMY_ROW_Y + online_attack_offset(:enemy, lane), u['id'], true, false, CARD_W, CARD_H, u['hp'], online_attack_offset(:enemy, lane) == 0) if u
       rect(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 25, 25])
+      scene_primitives << { x: x, y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
       border(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 100, 100])
       u = me['board'][lane]
       if u
@@ -1525,14 +1524,15 @@ module Main
         r2 = point.odd? ? radius : radius * 0.48
         scene_primitives << { x: x, y: y, x2: x + Math.cos(a) * r1, y2: y + Math.sin(a) * r1, x3: x + Math.cos(b) * r2, y3: y + Math.sin(b) * r2, path: :solid, r: 0, g: brightness.to_i, b: brightness.to_i }
       end
-      name = case key
-             when :camp then 'CAMP'
-             when :skull1, :skull2 then 'SKULL'
-             when :boss then 'BOSS'
-             when :bonus1 then @map[:bonuses][0].to_s.upcase
-             else @map[:bonuses][1].to_s.upcase
-             end
-      label(x, y + 5, name, 11, [0, 0, 0], 1)
+      asset = case key
+              when :camp then 'Campfire'
+              when :skull1, :skull2 then 'Cardbattle'
+              when :boss then 'Bossbattle'
+              else
+                type = @map[:bonuses][key == :bonus1 ? 0 : 1]
+                { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Removecard', sacrifice: 'Cardmerge', river: 'Egress', duplicate: 'Duplicatecard', treasure: 'Backpack' }[type]
+              end
+      scene_primitives << { x: x - 24, y: y - 24, w: 49, h: 49, path: "sprites/nest/resources_13830/nodes/#{asset}/art.png", scale_quality_enum: 0 }
       map_choose(key) if hover && @click && available.include?(key)
     end
     position = map_position
@@ -1808,7 +1808,7 @@ module Main
       rolls = Array.new(entry[:dice] || 1) { rand(6) + 1 }
       total = rolls.inject(0) { |sum, value| sum + value }
       @player[event[:lane]] = make_unit(event[:id], event[:foil], total, entry)
-      @animation_queue.unshift({ type: :dice, owner: :player, lane: event[:lane], value: total, rolls: rolls, duration: 36 })
+      @animation_queue.unshift({ type: :dice, owner: :player, lane: event[:lane], value: total, rolls: rolls, duration: 72 })
       @message = 'Play another card or end your turn.'
     when :enemy_draw
       if event[:id]
@@ -1839,7 +1839,7 @@ module Main
       if event[:id]
         play_card_sound
         @enemy[event[:lane]] = make_unit(event[:id], false, rand(6) + 1)
-        @animation_queue.unshift({ type: :dice, owner: :enemy, lane: event[:lane], value: @enemy[event[:lane]][:hp], duration: 36 })
+        @animation_queue.unshift({ type: :dice, owner: :enemy, lane: event[:lane], value: @enemy[event[:lane]][:hp], duration: 72 })
       end
     when :plate
       @energy += 1
@@ -1888,6 +1888,19 @@ module Main
     side == :player ? distance : -distance
   end
 
+  def draw_d6(x, y, value, elapsed)
+    return unless value.is_a?(Numeric) && value.to_i.between?(1, 6)
+    frame = if elapsed < 6
+              'idle_before_anim.png'
+            elsif elapsed < 60
+              number = [[((elapsed - 6) / 6).to_i, 0].max, 8].min
+              "roll_0#{number}.png"
+            else
+              "result/#{value.to_i}.png"
+            end
+    scene_primitives << { x: x, y: y, w: 32, h: 64, path: "sprites/nest/resources_13830/d6/#{frame}", scale_quality_enum: 0 }
+  end
+
   def render_battle_animation
     event = @animation
     if event && event[:type] == :enemy_discard_hand && event[:id]
@@ -1920,9 +1933,7 @@ module Main
       rolls = event[:rolls] || [event[:value]]
       rolls.each_with_index do |roll, i|
         die_x = x - (rolls.length - 1) * 12 + i * 24
-        rect(die_x, y, 23, 23, [210, 0, 0])
-        value = event[:elapsed] < event[:duration] - 6 ? ((event[:elapsed] / 4).to_i + i) % 6 + 1 : roll
-        label(die_x + 11, y + 20, value.to_s, 16, [255, 255, 255], 1)
+        draw_d6(die_x, y, roll, event[:elapsed])
       end
       return
     end
@@ -2184,9 +2195,11 @@ module Main
     LANES.times do |i|
       x = board_lane_x(i)
       rect(x, ENEMY_ROW_Y, CARD_W, CARD_H, [35, 0, 0])
+      scene_primitives << { x: x, y: ENEMY_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
       border(x, ENEMY_ROW_Y, CARD_W, CARD_H, [140, 0, 0])
       card(x, ENEMY_ROW_Y + attack_offset(:enemy, i), @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], attack_offset(:enemy, i) == 0) if @enemy[i]
       rect(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 25, 25])
+      scene_primitives << { x: x, y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
       border(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 100, 100])
       if @player[i]
         begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy?
@@ -2211,9 +2224,9 @@ module Main
     lost_battle if button(1100, 240, 125, 40, 'RETREAT', !battle_busy?)
   end
 
-  BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', river: 'RIVER', treasure: 'TREASURE' }
-  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this run.', sacrifice: "Transfer one card's sigils to another.", river: 'End the run and save found vouchers.', treasure: 'Choose one of two vouchers.' }
-  SHOP_PRICES = { cards: 2, merge: 4, remove: 2, sacrifice: 4, river: 3, treasure: 8 }
+  BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', river: 'RIVER', duplicate: 'DUPLICATE', treasure: 'TREASURE' }
+  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this run.', sacrifice: "Transfer one card's sigils to another.", river: 'End the run and save found vouchers.', duplicate: 'Choose a card to duplicate.', treasure: 'Choose one of two vouchers.' }
+  SHOP_PRICES = { cards: 2, merge: 4, remove: 2, sacrifice: 4, river: 3, duplicate: 3, treasure: 8 }
 
   def enter_map_node(node)
     case node
@@ -2315,17 +2328,19 @@ module Main
 
   def bonus_select_run_card(index)
     return false unless index.is_a?(Integer) && index >= 0 && index < @run_deck.length
+    if @bonus_type == :duplicate
+      copy = copy_run_card(@run_deck[index])
+      copy[:foil] = false
+      @run_deck << copy
+      complete_bonus
+      return true
+    end
     if @bonus_type == :remove
-      return false if @run_deck.length <= 1
       @run_deck.delete_at(index)
       complete_bonus
       return true
     end
     if @bonus_selected.nil?
-      if @bonus_type == :sacrifice && card_sigils(@run_deck[index]).empty?
-        @bonus_message = 'Choose a card with at least one sigil.'
-        return false
-      end
       @bonus_selected = index
       @bonus_message = @bonus_type == :merge ? 'Choose another copy of the same card.' : 'Choose the card to receive its sigils.'
       return true
