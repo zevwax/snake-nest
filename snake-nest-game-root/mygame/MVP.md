@@ -1,3 +1,5 @@
+> Historical prototype notes follow. Current behavior supersedes older references to foils, email-first registration and text-only map nodes: see README.ru.md and RESOURCE_13830_TICKETS.ru.md for the current voucher and resource rules.
+
 # Snake Nest — offline MVP
 
 Launch `dragonruby.exe` from the repository root. Use the mouse. Play → Offline starts a run on the location map. Choose a reachable star; skull battles lead to the shop, and the boss leads to a new location after its shop. Drag a hand card onto an empty lower lane; End Turn resolves attacks. Retreat ends the run. Drag foils between the reserve and the next run in Deck (0–8 selected; at least one is required to start a run or online duel). Collection and selection are saved by DragonRuby in `snake_nest_save.txt`.

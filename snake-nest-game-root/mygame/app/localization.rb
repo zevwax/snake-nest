@@ -75,6 +75,7 @@ module SnakeNestLocalization
     'Campfire: start of the location.' => 'Костёр: начало локации.', 'Skull: battle, then a shop.' => 'Череп: бой, затем магазин.',
     'A bonus encounter.' => 'Бонусная встреча.', 'Boss: battle, then a shop.' => 'Босс: бой, затем магазин.',
     'CAMP' => 'КОСТЁР', 'SKULL' => 'ЧЕРЕП', 'BOSS' => 'БОСС', 'CARDS' => 'КАРТЫ',
+    'STITCH' => 'СШИТЬ',
     'DUPLICATE' => 'КОПИРОВАНИЕ', 'Choose a card to duplicate.' => 'Выбери карту, чтобы получить её копию.',
     'MERGE' => 'ОБЪЕДИНИТЬ', 'REMOVE' => 'УДАЛИТЬ', 'SACRIFICE' => 'ЖЕРТВА', 'RIVER' => 'РЕКА', 'TREASURE' => 'СОКРОВИЩЕ',
     'Drag a card onto an empty lane.' => 'Перетащи карту в пустую ячейку.', 'Dealing cards...' => 'Раздача карт...',

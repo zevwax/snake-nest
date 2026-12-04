@@ -2031,3 +2031,38 @@ def test_sacrifice_without_sigils_is_allowed args, assert
   assert.equal! 1, game.instance_variable_get(:@run_deck).length
   assert.equal! ['ALPHA'], game.card_sigils(game.instance_variable_get(:@run_deck)[0])
 end
+
+def test_merge_encounter_drag_slots_and_same_name_gate args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@run_deck, [{ id: 'snake', dice: 1 }, { id: 'alpha', sigils: ['ALPHA'] }, { id: 'snake', dice: 1 }])
+  game.instance_variable_set(:@bonus_type, :merge)
+  game.instance_variable_set(:@bonus_return, :map)
+  game.instance_variable_set(:@bonus_slots, [nil, nil])
+  game.bonus_drop_card({ kind: :bonus_pool, index: 0, id: 'snake' }, TestClick.new(480, 450))
+  game.bonus_drop_card({ kind: :bonus_pool, index: 1, id: 'alpha' }, TestClick.new(720, 450))
+  assert.equal! false, game.bonus_slots_ready?
+  game.bonus_drop_card({ kind: :bonus_slot, index: 1, id: 'alpha' }, TestClick.new(500, 230))
+  game.bonus_drop_card({ kind: :bonus_pool, index: 2, id: 'snake' }, TestClick.new(720, 450))
+  assert.true! game.bonus_slots_ready?
+  snapshot = game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))
+  assert.equal! [0, 2], snapshot[:bonus_slots]
+  assert.true! game.bonus_confirm_slots
+  assert.equal! 2, game.instance_variable_get(:@run_deck)[0][:dice]
+end
+
+def test_sacrifice_slots_swap_and_left_card_is_donor args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@run_deck, [{ id: 'alpha' }, { id: 'double' }])
+  game.instance_variable_set(:@bonus_type, :sacrifice)
+  game.instance_variable_set(:@bonus_return, :map)
+  game.instance_variable_set(:@bonus_slots, [0, 1])
+  game.bonus_drop_card({ kind: :bonus_slot, index: 0, id: 'alpha' }, TestClick.new(710, 450))
+  assert.equal! [1, 0], game.instance_variable_get(:@bonus_slots)
+  assert.true! game.bonus_confirm_slots
+  result = game.instance_variable_get(:@run_deck)
+  assert.equal! 1, result.length
+  assert.equal! 'alpha', result[0][:id]
+  assert.equal! ['ALPHA', 'DIAGONAL'], game.card_sigils(result[0])
+end

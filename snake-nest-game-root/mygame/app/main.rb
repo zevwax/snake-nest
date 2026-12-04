@@ -61,6 +61,7 @@ module Main
   MAP_EDGES = { camp: [:skull1, :bonus1], skull1: [:skull2, :bonus2],
                 bonus1: [:skull2, :bonus2], skull2: [:boss], bonus2: [:boss], boss: [] }
   MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :duplicate, :treasure]
+  BONUS_ART = { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Removecard', sacrifice: 'Cardmerge', river: 'Egress', duplicate: 'Duplicatecard', treasure: 'Backpack' }
   MAP_MOVE_TICKS = 42
   MAP_HOLD_TICKS = 18
 
@@ -917,6 +918,10 @@ module Main
       @hand[d[:index]]
     elsif d[:kind] == :offline_board && @player[d[:index]]
       @player[d[:index]][:entry]
+    elsif d[:kind] == :bonus_pool
+      @run_deck[d[:index]]
+    elsif d[:kind] == :bonus_slot
+      @run_deck[(@bonus_slots || [])[d[:index]]]
     end
     if [:reserve, :equipped].include?(d[:kind])
       voucher(mouse.x - d[:dx], mouse.y - d[:dy], d[:id], d[:w], d[:h], false)
@@ -934,6 +939,8 @@ module Main
     @drag = nil
     return unless moved
     case d[:kind]
+    when :bonus_pool, :bonus_slot
+      bonus_drop_card(d, up)
     when :reserve
       if up.y >= 105 && up.y < 285 && up.x >= 185 && up.x < 1090 && @equipped.length < 8
         @equipped << d[:index]
@@ -1530,7 +1537,7 @@ module Main
               when :boss then 'Bossbattle'
               else
                 type = @map[:bonuses][key == :bonus1 ? 0 : 1]
-                { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Removecard', sacrifice: 'Cardmerge', river: 'Egress', duplicate: 'Duplicatecard', treasure: 'Backpack' }[type]
+                BONUS_ART[type]
               end
       scene_primitives << { x: x - 24, y: y - 24, w: 49, h: 49, path: "sprites/nest/resources_13830/nodes/#{asset}/art.png", scale_quality_enum: 0 }
       map_choose(key) if hover && @click && available.include?(key)
@@ -2299,6 +2306,7 @@ module Main
     @bonus_type = type
     @bonus_return = return_to
     @bonus_selected = nil
+    @bonus_slots = [nil, nil]
     @bonus_page = 0
     @bonus_message = BONUS_DESCRIPTIONS[type]
     if type == :cards || type == :treasure
@@ -2308,6 +2316,7 @@ module Main
   end
 
   def complete_bonus
+    @bonus_slots = nil
     switch_screen(@bonus_return)
   end
 
@@ -2324,6 +2333,72 @@ module Main
     @bonus_choices = nil
     complete_bonus
     true
+  end
+
+  BONUS_SLOT_X = [465, 695]
+  BONUS_SLOT_Y = 400
+  BONUS_SLOT_W = 120
+  BONUS_SLOT_H = 168
+
+  def bonus_drop_card(drag, point)
+    return unless [:merge, :sacrifice].include?(@bonus_type)
+    @bonus_slots ||= [nil, nil]
+    source = drag[:kind] == :bonus_slot ? drag[:index] : nil
+    index = source.nil? ? drag[:index] : @bonus_slots[source]
+    return unless index.is_a?(Integer) && @run_deck[index] && card_id(@run_deck[index]) == drag[:id]
+    target = BONUS_SLOT_X.each_index.find { |i| point_in?(point, BONUS_SLOT_X[i], BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H) }
+    if target
+      if source.nil?
+        @bonus_slots[target] = index
+      elsif source != target
+        @bonus_slots[source], @bonus_slots[target] = @bonus_slots[target], @bonus_slots[source]
+      end
+    elsif !source.nil? && point_in?(point, 185, 175, 910, 165)
+      @bonus_slots[source] = nil
+    end
+  end
+
+  def bonus_slots_ready?
+    left, right = @bonus_slots || []
+    return false unless left.is_a?(Integer) && right.is_a?(Integer) && left != right && @run_deck[left] && @run_deck[right]
+    @bonus_type != :merge || card_id(@run_deck[left]) == card_id(@run_deck[right])
+  end
+
+  def bonus_confirm_slots
+    return false unless bonus_slots_ready?
+    left, right = @bonus_slots
+    success = @bonus_type == :merge ? merge_run_cards(left, right) : sacrifice_run_card(left, right)
+    complete_bonus if success
+    success
+  end
+
+  def bonus_two_slots_screen
+    @bonus_slots ||= [nil, nil]
+    BONUS_SLOT_X.each_with_index do |x, i|
+      scene_primitives << { x: x, y: BONUS_SLOT_Y, w: BONUS_SLOT_W, h: BONUS_SLOT_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
+      border(x, BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H, [0, 180, 180])
+      index = @bonus_slots[i]
+      entry = index && @run_deck[index]
+      next unless entry
+      begin_card_drag(:bonus_slot, i, card_id(entry), x, BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H, false)
+      card(x, BONUS_SLOT_Y, card_id(entry), false, false, BONUS_SLOT_W, BONUS_SLOT_H, nil, true, entry) unless drag_origin?(:bonus_slot, i)
+    end
+    pages = [((@run_deck.length - 1) / 8).to_i, 0].max
+    @bonus_page = [[@bonus_page || 0, 0].max, pages].min
+    @run_deck[@bonus_page * 8, 8].to_a.each_with_index do |entry, n|
+      index = @bonus_page * 8 + n
+      next if @bonus_slots.include?(index)
+      x = 190 + n * 110
+      begin_card_drag(:bonus_pool, index, card_id(entry), x, 180, 100, 155, false)
+      card(x, 180, card_id(entry), false, false, 100, 155, nil, true, entry) unless drag_origin?(:bonus_pool, index)
+    end
+    finish_card_drag
+    @bonus_page -= 1 if button(310, 125, 120, 40, 'PREV', @bonus_page > 0)
+    @bonus_page += 1 if button(850, 125, 120, 40, 'NEXT', @bonus_page < pages)
+    label(640, 153, "PAGE #{@bonus_page + 1} / #{pages + 1}", 11, [0, 180, 180], 1)
+    action = @bonus_type == :merge ? 'STITCH' : 'SACRIFICE'
+    bonus_confirm_slots if button(480, 75, 320, 45, action, bonus_slots_ready?)
+    complete_bonus if button(1010, 75, 175, 45, 'SKIP')
   end
 
   def bonus_select_run_card(index)
@@ -2384,6 +2459,8 @@ module Main
       x = 215 + index * 295
       rect(x, 260, 265, 300, [0, 25, 25])
       border(x, 260, 265, 300, [0, 160, 160])
+      rect(x + 100, 400, 65, 65, [0, 180, 180])
+      scene_primitives << { x: x + 108, y: 408, w: 49, h: 49, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[type]}/art.png", scale_quality_enum: 0 }
       label(x + 132, 550, BONUS_NAMES[type], 21, [0, 230, 230], 1)
       paragraph(x + 12, 490, BONUS_DESCRIPTIONS[type], 14, 241, [0, 180, 180])
       label(x + 132, 390, "#{SHOP_PRICES[type]} FANGS", 19, [255, 50, 50], 1)
@@ -2394,6 +2471,8 @@ module Main
 
   def bonus_screen
     frame(BONUS_NAMES[@bonus_type], 'RUN ENCOUNTER')
+    rect(1100, 557, 78, 78, [0, 180, 180])
+    scene_primitives << { x: 1107, y: 564, w: 64, h: 64, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
     label(640, 620, @bonus_message, 18, [0, 220, 220], 1)
     if @bonus_type == :cards || @bonus_type == :treasure
       @bonus_choices.each_with_index do |id, index|
@@ -2405,6 +2484,8 @@ module Main
         end
         choose_bonus_card(index) if button(x, 265, 120, 40, 'CHOOSE')
       end if @bonus_choices
+    elsif @bonus_type == :merge || @bonus_type == :sacrifice
+      bonus_two_slots_screen
     elsif @bonus_type == :river
       label(640, 470, "Found vouchers to save: #{@run_earned_foils.length}", 20, [0, 220, 220], 1)
       finish_run_at_river if button(450, 320, 380, 50, 'END RUN AND SAVE VOUCHERS')
