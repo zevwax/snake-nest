@@ -35,6 +35,7 @@ module SnakeNestLocalization
     'EASY *' => 'ЛЕГКО *', 'NORMAL *' => 'НОРМАЛЬНО *', 'HARD *' => 'СЛОЖНО *', 'MASTER *' => 'МАСТЕР *',
     'Win on HARD to unlock MASTER.' => 'Победи на СЛОЖНО, чтобы открыть МАСТЕР.',
     'BEGIN RUN' => 'НАЧАТЬ ЗАБЕГ', 'RUN COMPLETE' => 'ЗАБЕГ ЗАВЕРШЁН', 'LOCATION' => 'ЛОКАЦИЯ',
+    'Finish the run to save vouchers.' => 'Заверши забег, чтобы сохранить ваучеры.',
     'FOUR LOCATIONS CLEARED' => 'ЧЕТЫРЕ ЛОКАЦИИ ПРОЙДЕНЫ', 'Found vouchers have been saved.' => 'Найденные ваучеры сохранены.',
     'MASTER UNLOCKED' => 'МАСТЕР ОТКРЫТ', 'CONTINUE ENDLESS' => 'ПРОДОЛЖИТЬ БЕСКОНЕЧНО',
     'FINISH RUN' => 'ЗАВЕРШИТЬ ЗАБЕГ', 'Four locations cleared.' => 'Четыре локации пройдены.', 'RUN ENDED' => 'ЗАБЕГ ОКОНЧЕН',

@@ -254,7 +254,7 @@ module Main
     cards = (parts[1] || '').split(',')
     indices = (parts[2] || '').split(',').map { |v| v.to_i }
     suspended = (parts[3] || '').split(',')
-    return nil if cards.length < 1 || cards.any? { |id| !CARDS[id] && id != 'fetch' }
+    return nil if cards.any? { |id| !CARDS[id] && id != 'fetch' }
     return nil if suspended.any? { |id| id != 'fetch' }
     return nil if indices.length > 8 || indices.uniq.length != indices.length || indices.any? { |i| i < 0 || i >= cards.length }
     active = []
@@ -267,7 +267,6 @@ module Main
         active << id
       end
     end
-    return nil if active.empty?
     equipped = [0] if equipped.empty? && !indices.empty?
     { foils: active, equipped: equipped, suspended: suspended }
   end
@@ -746,6 +745,7 @@ module Main
     count_completed_run
     @foils.concat(@run_earned_foils || [])
     @run_earned_foils = []
+    @run_staked_indices = nil
     @resume_screen = nil
     @run_deck = nil
     save_collection
@@ -1564,6 +1564,7 @@ module Main
     @run_difficulty = @difficulty
     @location_number = 1
     @run_endless = false
+    @run_staked_indices = @equipped.dup
     @run_deck = @equipped.map { |i| { id: @foils[i], foil: true } }
     @encounter = 0
     @boss_battle = false
@@ -1980,8 +1981,26 @@ module Main
     switch_screen(:encounter_result)
   end
 
+  # Voucher identity is its collection index at run start, not card name.
+  def lose_staked_vouchers
+    lost = (@run_staked_indices || @equipped || []).select { |i| i.is_a?(Integer) && i >= 0 && i < @foils.length }.uniq.sort
+    kept = []
+    index_map = {}
+    @foils.each_with_index do |id, index|
+      next if lost.include?(index)
+      index_map[index] = kept.length
+      kept << id
+    end
+    @foils = kept
+    @equipped = (@equipped || []).map { |i| index_map[i] }.compact
+    @run_staked_indices = nil
+    @run_earned_foils = []
+    save_collection
+  end
+
   def lost_battle
     count_completed_run
+    lose_staked_vouchers
     @result_title = 'DEFEAT'
     @result_text = 'The run is over. Temporary cards are lost.'
     switch_screen(:result)
@@ -2219,9 +2238,6 @@ module Main
     if @shop_after_boss
       if (@location_number || 1) == 4 && !@run_endless
         @master_unlocked = true if @run_difficulty == :hard
-        @foils.concat(@run_earned_foils || [])
-        @run_earned_foils = []
-        save_collection
         switch_screen(:run_victory)
         return
       end
@@ -2242,11 +2258,15 @@ module Main
   def run_victory_screen
     frame('RUN COMPLETE', 'FOUR LOCATIONS CLEARED')
     label(640, 550, 'YOU WIN', 28, [0, 255, 255], 1)
-    label(640, 460, 'Found vouchers have been saved.', 16, [0, 220, 220], 1)
+    label(640, 460, 'Finish the run to save vouchers.', 16, [0, 220, 220], 1)
     label(640, 400, 'MASTER UNLOCKED', 15, [0, 220, 220], 1) if @run_difficulty == :hard
     continue_endless if button(390, 270, 500, 55, 'CONTINUE ENDLESS')
     if button(440, 175, 400, 50, 'FINISH RUN')
       count_completed_run
+      @foils.concat(@run_earned_foils || [])
+      @run_earned_foils = []
+      @run_staked_indices = nil
+      save_collection
       @result_title = 'YOU WIN'
       @result_text = 'Four locations cleared.'
       switch_screen(:result)
@@ -2335,6 +2355,7 @@ module Main
     saved = @run_earned_foils.length
     @foils.concat(@run_earned_foils)
     @run_earned_foils = []
+    @run_staked_indices = nil
     save_collection
     @result_title = 'RUN ENDED'
     @result_text = "Reached the river. #{saved} found voucher(s) saved."

@@ -927,7 +927,10 @@ def test_bonus_foils_only_persist_at_river args, assert
   assert.equal! original, game.instance_variable_get(:@foils)
   assert.equal! [choice], game.instance_variable_get(:@run_earned_foils)
   game.lost_battle
-  assert.equal! original, game.instance_variable_get(:@foils)
+  assert.equal! [], game.instance_variable_get(:@foils)
+  assert.equal! [], game.instance_variable_get(:@run_earned_foils)
+  game.instance_variable_set(:@foils, original.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   assert.equal! [], game.instance_variable_get(:@run_earned_foils)
   game.begin_bonus(:treasure, :map)
@@ -1223,7 +1226,8 @@ def test_four_locations_win_and_endless args, assert
   game.leave_shop
   assert.equal! :run_victory, game.instance_variable_get(:@screen)
   assert.equal! true, game.instance_variable_get(:@master_unlocked)
-  assert.equal! initial + 1, game.instance_variable_get(:@foils).length
+  assert.equal! initial, game.instance_variable_get(:@foils).length
+  assert.equal! ['alpha'], game.instance_variable_get(:@run_earned_foils)
   game.continue_endless
   assert.equal! true, game.instance_variable_get(:@run_endless)
   assert.equal! 5, game.instance_variable_get(:@location_number)
@@ -1972,4 +1976,23 @@ def test_voucher_art_is_used_in_deck_and_treasure_but_not_regular_cards args, as
   args.outputs[:nest_scene].primitives.clear
   game.bonus_screen
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_0 }
+end
+
+def test_loss_removes_only_staked_instances_and_empty_collection_round_trips args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, ['snake', 'alpha', 'snake', 'double'])
+  game.instance_variable_set(:@equipped, [0, 2])
+  game.start_run
+  game.instance_variable_set(:@run_earned_foils, ['moon'])
+  game.lost_battle
+  assert.equal! ['alpha', 'double'], game.instance_variable_get(:@foils)
+  assert.equal! [], game.instance_variable_get(:@equipped)
+  assert.equal! [], game.instance_variable_get(:@run_earned_foils)
+  game.instance_variable_set(:@equipped, [0, 1])
+  game.start_run
+  game.lost_battle
+  assert.equal! [], game.instance_variable_get(:@foils)
+  snapshot = game.progress_validate_snapshot(DR.parse_json(game.progress_snapshot_json))
+  assert.equal! [], snapshot[:foils]
 end

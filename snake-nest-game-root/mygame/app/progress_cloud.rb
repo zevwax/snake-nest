@@ -133,8 +133,10 @@ module SnakeNestProgressCloud
     snapshot = progress_parse_snapshot(data)
     foils = snapshot[:foils]
     indices = snapshot[:equipped]
-    raise 'Invalid collection' unless foils.is_a?(Array) && !foils.empty? && foils.length <= 10000 && foils.all? { |id| Main::CARDS[id] }
+    raise 'Invalid collection' unless foils.is_a?(Array) && foils.length <= 10000 && foils.all? { |id| Main::CARDS[id] }
     raise 'Invalid deck' unless indices.is_a?(Array) && indices.length <= 8 && indices.uniq.length == indices.length && indices.all? { |i| i.is_a?(Integer) && i >= 0 && i < foils.length }
+    staked = snapshot[:run_staked_indices]
+    raise 'Invalid staked vouchers' unless staked.nil? || (staked.is_a?(Array) && staked.uniq.length == staked.length && staked.all? { |i| i.is_a?(Integer) && i >= 0 && i < foils.length })
     raise 'Invalid audio' unless [:music_volume, :sfx_volume].all? { |key| snapshot[key].is_a?(Integer) && snapshot[key].between?(0, 100) }
     raise 'Invalid difficulty' unless [:easy, :normal, :hard, :master].include?(snapshot[:difficulty]) && [true, false].include?(snapshot[:master_unlocked])
     raise 'Invalid language' if snapshot.key?(:language) && !['en', 'ru'].include?(snapshot[:language])
