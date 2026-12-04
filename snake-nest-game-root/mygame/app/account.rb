@@ -263,7 +263,7 @@ module SnakeNestAccount
   # Authentication forms intentionally contain only the requested fields and actions.
   def auth_inline_field(y, name, field)
     caption = translate(name)
-    width = editor_chars(caption).length * 6 * 1280.0 / 509
+    width = editor_chars(caption).length * 6 * 2.0
     unless pixel_grid_text(:nest_auth_text, caption, 380 - width / 2, y + 18, 360, [0, 190, 190])
       label(380, y + 50, name, 13, [0, 190, 190], 2)
     end
@@ -274,7 +274,7 @@ module SnakeNestAccount
     hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     ui_button_background(x, y, w, h, text, color)
-    unless pixel_grid_text(target, translate(text), x + w / 2, y + (h - 8 * 720.0 / 286) / 2.0, w - 4, color)
+    unless pixel_grid_text(target, translate(text), x + w / 2, y + (h - 8 * 2.0) / 2.0, w - 4, color)
       label(x + w / 2, y + h / 2 + 26, text, 21, color, 1)
     end
     enabled && hit?(x, y, w, h)
@@ -332,7 +332,7 @@ module SnakeNestAccount
 
   def account_grid_label(text, x, bottom, align = 0, max_width = 800, color = [0, 220, 220])
     value = translate(text)
-    width = editor_chars(value).length * 6 * 1280.0 / 509
+    width = editor_chars(value).length * 6 * 2.0
     center = align == 2 ? x - width / 2 : (align == 1 ? x : x + width / 2)
     unless pixel_grid_text(:nest_settings_text, value, center, bottom, max_width, color)
       label(x, bottom + 26, text, 10, color, align)

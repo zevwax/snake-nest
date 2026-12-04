@@ -38,8 +38,8 @@ module Main
   STARTER = ['snake', 'snake', 'double', 'alpha']
   TEXT_SCALE = 3
   LANES = 4
-  LOGICAL_W = 509
-  LOGICAL_H = 286
+  LOGICAL_W = 640
+  LOGICAL_H = 360
   PIXEL_X = 1280.0 / LOGICAL_W
   PIXEL_Y = 720.0 / LOGICAL_H
   CARD_W = 43 * PIXEL_X
@@ -170,7 +170,7 @@ module Main
     pixelate_scene_primitives(target.primitives)
   end
 
-  # Rasterize the whole scene on the same 509×286 grid as the menu GIF.
+  # Rasterize the scene on the exact 640×360 art-pixel grid (2×2 output).
   # Input remains in 1280×720 screen coordinates.
   def pixelate_scene_primitives(primitives)
     primitives.each do |p|
@@ -248,13 +248,13 @@ module Main
     path.each_with_index do |entry, index|
       title, destination = entry
       text = translate(title)
-      width = editor_chars(text).length * 6 * 1280.0 / 509
+      width = editor_chars(text).length * 6 * 2.0
       label(x, 714, text, 9, index == path.length - 1 ? [0, 220, 220] : [0, 150, 150])
       breadcrumb_navigate(destination) if interactive && index < path.length - 1 && hit?(x, 690, width, 30)
       x += width
       if index < path.length - 1
         label(x, 714, ' > ', 9, [0, 130, 130])
-        x += 3 * 6 * 1280.0 / 509
+        x += 3 * 6 * 2.0
       end
     end
   end
@@ -317,9 +317,14 @@ module Main
     end
     # The stamp is composited last, including over fully opaque transitions.
     stamp = build_stamp
-    pixel_grid_text(:nest_build_stamp, stamp, 245, 8, 480, [85, 85, 85])
-    @args.outputs.primitives << { x: 0, y: 0, w: 196, h: 13, path: :solid, r: 0, g: 0, b: 0, a: 255 }
-    @args.outputs.primitives << { x: 0, y: 0, w: 512, h: 288, path: :nest_build_stamp, scale_quality_enum: 0 }
+    stamp_target = @args.outputs[:nest_build_stamp]
+    stamp_target.w = 640
+    stamp_target.h = 360
+    stamp_target.background_color = [0, 0, 0, 0]
+    stamp_width = editor_chars(stamp).length * 6
+    card_pixel_text(stamp_target.primitives, stamp, 4 + stamp_width / 2, 4, stamp_width, 1, [85, 85, 85])
+    @args.outputs.primitives << { x: 0, y: 0, w: stamp_width + 8, h: 16, path: :solid, r: 0, g: 0, b: 0, a: 255 }
+    @args.outputs.primitives << { x: 0, y: 0, w: 640, h: 360, path: :nest_build_stamp, scale_quality_enum: 0 }
     error_present
   end
 
@@ -426,20 +431,20 @@ module Main
     scene_primitives << { x: x, y: y, w: w, h: h, r: color[0], g: color[1], b: color[2], primitive_marker: :border }
   end
 
-  # All interface glyphs share the menu's 509x286 pixel grid.
+  # All interface glyphs share the 640×360 art-pixel grid.
   def label(x, y, text, size = 18, color = [0, 220, 220], align = 0)
     value = translate(text.to_s).gsub('—', '-').gsub('–', '-')
     chars = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }
-    gx = (x * 509.0 / 1280).to_i
+    gx = (x * 0.5).to_i
     gx -= (chars.length * 6 / 2).to_i if align == 1
     gx -= chars.length * 6 if align == 2
-    gy = ((y - 21) * 286.0 / 720).to_i
+    gy = ((y - 21) * 0.5).to_i
     chars.each_with_index do |char, i|
       src = card_glyph_position(char)
-      x0 = ((gx + i * 6) * 1280.0 / 509).round
-      x1 = ((gx + i * 6 + 6) * 1280.0 / 509).round
-      y0 = (gy * 720.0 / 286).round
-      y1 = ((gy + 8) * 720.0 / 286).round
+      x0 = ((gx + i * 6) * 2.0).round
+      x1 = ((gx + i * 6 + 6) * 2.0).round
+      y0 = (gy * 2.0).round
+      y1 = ((gy + 8) * 2.0).round
       scene_primitives << { x: x0, y: y0, w: x1 - x0, h: y1 - y0,
         path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: src[0], source_y: 384 - src[1] - 8,
         source_w: 6, source_h: 8, r: color[0], g: color[1], b: color[2], scale_quality_enum: 0,
@@ -448,7 +453,7 @@ module Main
   end
 
   def wrap_text(text, size, width)
-    limit = [(width * 509.0 / 1280 / 6).to_i, 1].max
+    limit = [(width * 0.5 / 6).to_i, 1].max
     lines = []
     current = ''
     (text || '').split(' ').each do |word|
@@ -501,7 +506,7 @@ module Main
     hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     ui_button_background(x, y, w, h, text, color)
-    label(x + w / 2, y + h / 2 + 11, text, 21, color, 1)
+    label(x + w / 2, y + h / 2 + 13, text, 21, color, 1)
     enabled && hit?(x, y, w, h)
   end
 
@@ -514,12 +519,10 @@ module Main
   def menu_background(tick)
     # New source GIF uses two 250 ms frames at 60 Hz.
     frame_number = (tick / 15).to_i % 2
-    "sprites/nest/menu_0#{frame_number}.png"
+    "sprites/nest/grid_2x/menu_0#{frame_number}.png"
   end
 
-  # Menu typography is composited in the source background's 509×286 grid,
-  # then stretched together with it. A glyph pixel follows the same sampling
-  # as a background pixel even though the 1280×720 scale is non-integer.
+  # Text and the rest of the scene share the exact 2×2 output grid.
   def menu_pixel_text(text, center_x, bottom_y, max_width, color = [0, 220, 220])
     ok = pixel_grid_text(:nest_menu_text, translate(text), center_x, bottom_y, max_width, color)
     label(center_x, bottom_y + 34, text, 12, color, 1) unless ok
@@ -527,18 +530,18 @@ module Main
 
   def pixel_grid_text(target_name, text, center_x, bottom_y, max_width, color)
     target = @args.outputs[target_name]
-    target.w = 509
-    target.h = 286
+    target.w = LOGICAL_W
+    target.h = LOGICAL_H
     target.background_color = [0, 0, 0, 0]
-    card_pixel_text(target.primitives, text, (center_x * 509.0 / 1280).to_i,
-      (bottom_y * 286.0 / 720).to_i, (max_width * 509.0 / 1280).to_i, 1, color)
+    card_pixel_text(target.primitives, text, (center_x * 0.5).to_i,
+      (bottom_y * 0.5).to_i, (max_width * 0.5).to_i, 1, color)
   end
 
   def menu_nav_button(x, y, w, h, text)
     hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = hover ? [0, 255, 255] : [0, 145, 145]
     ui_button_background(x, y, w, h, text, color)
-    menu_pixel_text(text, x + w / 2, y + 13, w - 4, color)
+    menu_pixel_text(text, x + w / 2, y + (h - 16) / 2, w - 4, color)
     hit?(x, y, w, h)
   end
 
@@ -1582,7 +1585,7 @@ module Main
     end
     render_online_animation(view)
     slot_hover_sound
-    paragraph(10, 340, @net_leaving ? 'Leaving the duel...' : @net_message, 13, 260, [0, 200, 200]) unless @net_message_error
+    paragraph(10, 230, @net_leaving ? 'Leaving the duel...' : @net_message, 13, 260, [0, 200, 200]) unless @net_message_error
     me['hand'].each_with_index do |id, i|
       x = 274 + i * 105
       begin_card_drag(:online_hand, i, id, x, PLAYER_HAND_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving
@@ -1699,7 +1702,7 @@ module Main
 
   def map_screen
     return unless @map
-    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/pixel_grid/map_bg.png' }
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/grid_2x/map_bg.png' }
     label(640, 665, "#{translate('LOCATION')} #{@location_number || 1}#{@run_endless ? ' / ENDLESS' : ' / 4'}", 15, [0, 230, 230], 1)
     MAP_EDGES.each do |from, destinations|
       destinations.each do |to|
@@ -2478,7 +2481,7 @@ module Main
       end
     end
     slot_hover_sound
-    paragraph(10, 340, @message, 13, 260, [0, 200, 200]) unless @battle_message_error
+    paragraph(10, 230, @message, 13, 260, [0, 200, 200]) unless @battle_message_error
     @hand.each_with_index do |entry, i|
       x = 274 + i * 105
       id = card_id(entry)

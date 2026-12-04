@@ -106,8 +106,8 @@ def test_card_hover_eases_and_returns args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :deck)
-  args.inputs.mouse.x = 285
-  args.inputs.mouse.y = 265
+  args.inputs.mouse.x = 270
+  args.inputs.mouse.y = 230
   game.card 190, 105, 'alpha', true, false, 100, 180
   tilt = game.instance_variable_get(:@card_tilts)['deck:190:105']
   assert.true! tilt[0] > 0
@@ -171,8 +171,8 @@ def test_menu_text_uses_background_pixel_grid args, assert
   args.outputs[:nest_menu_text].primitives.clear
   game.menu
   target = args.outputs[:nest_menu_text]
-  assert.equal! 509, target.w
-  assert.equal! 286, target.h
+  assert.equal! 640, target.w
+  assert.equal! 360, target.h
   glyphs = target.primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
   assert.true! glyphs.length > 20
   assert.true! glyphs.all? { |p| p[:w] == 6 && p[:h] == 8 && p[:scale_quality_enum] == 0 }
@@ -194,11 +194,11 @@ end
 
 def test_menu_animation_uses_existing_frame_names args, assert
   game = new_game
-  assert.equal! 'sprites/nest/menu_00.png', game.menu_background(5)
-  assert.equal! 'sprites/nest/menu_00.png', game.menu_background(14)
-  assert.equal! 'sprites/nest/menu_01.png', game.menu_background(15)
-  assert.equal! 'sprites/nest/menu_01.png', game.menu_background(16)
-  assert.equal! 'sprites/nest/menu_00.png', game.menu_background(30)
+  assert.equal! 'sprites/nest/grid_2x/menu_00.png', game.menu_background(5)
+  assert.equal! 'sprites/nest/grid_2x/menu_00.png', game.menu_background(14)
+  assert.equal! 'sprites/nest/grid_2x/menu_01.png', game.menu_background(15)
+  assert.equal! 'sprites/nest/grid_2x/menu_01.png', game.menu_background(16)
+  assert.equal! 'sprites/nest/grid_2x/menu_00.png', game.menu_background(30)
 end
 
 def test_offline_animations_resolve_each_strike_in_order args, assert
@@ -2301,8 +2301,8 @@ end
 def test_all_scene_sprites_share_menu_grid args, assert
   game = new_game
   game.tick args
-  assert.equal! 509, args.outputs[:nest_scene].w
-  assert.equal! 286, args.outputs[:nest_scene].h
+  assert.equal! 640, args.outputs[:nest_scene].w
+  assert.equal! 360, args.outputs[:nest_scene].h
   assert.equal! 43, (Main::CARD_W / Main::PIXEL_X).round
   assert.equal! 67, (Main::CARD_H / Main::PIXEL_Y).round
   game.start_run
@@ -2310,8 +2310,8 @@ def test_all_scene_sprites_share_menu_grid args, assert
   game.map_screen
   game.pixelate_scene_primitives(args.outputs[:nest_scene].primitives)
   items = args.outputs[:nest_scene].primitives
-  background = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/pixel_grid/map_bg.png' }
-  assert.equal! [509, 286], [background[:w], background[:h]]
+  background = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/grid_2x/map_bg.png' }
+  assert.equal! [640, 360], [background[:w], background[:h]]
   icons = items.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/nodes/') }
   assert.equal! 6, icons.length
   assert.true! icons.all? { |p| p[:w] == 49 && p[:h] == 49 }
@@ -2442,7 +2442,7 @@ def test_small_stamp_leaves_error_text_unscaled args, assert
   args.outputs.primitives.clear
   game.present_scene
   stamp = args.outputs.primitives.find { |p| p.is_a?(Hash) && p[:path] == :nest_build_stamp }
-  assert.equal! [512, 288], [stamp[:w], stamp[:h]]
+  assert.equal! [640, 360], [stamp[:w], stamp[:h]]
   glyph = args.outputs[:nest_build_stamp].primitives[-1]
   assert.equal! [85, 85, 85], [glyph[:r], glyph[:g], glyph[:b]]
   game.error_notify('Test error', Kernel.tick_count - 18)
@@ -2450,4 +2450,25 @@ def test_small_stamp_leaves_error_text_unscaled args, assert
   game.present_scene
   notice = args.outputs.primitives.find { |p| p.is_a?(Hash) && p[:path] == :nest_error_notice }
   assert.equal! [1280, 720], [notice[:w], notice[:h]]
+end
+
+def test_two_by_two_scene_grid_and_stamp_exception args, assert
+  game = new_game
+  game.tick args
+  assert.equal! [640, 360, 2.0, 2.0], [Main::LOGICAL_W, Main::LOGICAL_H, Main::PIXEL_X, Main::PIXEL_Y]
+  samples = [{ x: 13.2, y: 23.7, w: 86, h: 134, path: :sprite },
+             { x: 11.1, y: 25.3, x2: 33.4, y2: 44.2, x3: 55.6, y3: 66.7, path: :solid }]
+  game.pixelate_scene_primitives(samples)
+  assert.equal! [7, 12, 43, 67], [samples[0][:x], samples[0][:y], samples[0][:w], samples[0][:h]]
+  assert.true! samples.all? { |p| [:x, :y, :x2, :y2, :x3, :y3, :w, :h].all? { |k| !p.key?(k) || p[k] == p[k].round } }
+  args.outputs.primitives.clear
+  args.outputs[:nest_build_stamp].primitives.clear
+  game.instance_variable_set(:@error_notice, nil)
+  game.present_scene
+  scene = args.outputs.primitives.find { |p| p.is_a?(Hash) && p[:path] == :nest_scene }
+  stamp = args.outputs.primitives.find { |p| p.is_a?(Hash) && p[:path] == :nest_build_stamp }
+  assert.equal! [1280, 720], [scene[:w], scene[:h]]
+  assert.equal! [640, 360], [stamp[:w], stamp[:h]]
+  glyph = args.outputs[:nest_build_stamp].primitives[0]
+  assert.equal! [6, 8], [glyph[:w], glyph[:h]]
 end

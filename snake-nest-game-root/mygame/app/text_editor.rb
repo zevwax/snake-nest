@@ -150,14 +150,14 @@ module SnakeNestTextEditor
 
   def editor_width(text, size)
     return 0 if text.empty?
-    return editor_chars(text).length * 6 * 1280.0 / 509 if @editor_pixel_mode
+    return editor_chars(text).length * 6 * 2.0 if @editor_pixel_mode
     DR.calcstringbox(text, size_px: size, font: SnakeNestLocalization::FONT)[0]
   end
 
   # Horizontal scrolling keeps the caret visible without dropping text.
   def editor_draw(field, x, y, width, height, size)
-    y += (height - 10 * 720.0 / 286) / 2
-    height = 10 * 720.0 / 286
+    y += (height - 10 * 2.0) / 2
+    height = 10 * 2.0
     value = @account_fields[field] || ''
     chars = editor_chars(value)
     # Keep text, caret, hit testing and selection on the same font metrics.
@@ -206,10 +206,12 @@ module SnakeNestTextEditor
     # Extend the flat middle of the supplied 99-pixel textbox without scaling
     # its one-pixel border away from the common game grid.
     path = 'sprites/nest/resources_56ee/ui/textboxes/textbox_from_0_to_16_chars.png'
-    unit = 1280.0 / 509
-    [[x, unit, 0, 1], [x + unit, width - 2 * unit, 1, 1], [x + width - unit, unit, 98, 1]].each do |part|
-      scene_primitives << { x: part[0], y: y, w: part[1], h: height, path: path,
-        source_x: part[2], source_y: 0, source_w: part[3], source_h: 10, scale_quality_enum: 0 }
+    unit = 2.0
+    columns = [(width / unit).round, 2].max
+    columns.times do |i|
+      source = i == 0 ? 0 : (i == columns - 1 ? 98 : 1)
+      scene_primitives << { x: x + i * unit, y: y, w: unit, h: height, path: path,
+        source_x: source, source_y: 0, source_w: 1, source_h: 10, scale_quality_enum: 0 }
     end
     if focused
       first, last = editor_range
@@ -225,7 +227,7 @@ module SnakeNestTextEditor
     if @editor_pixel_mode
       target = "nest_editor_#{field}".to_sym
       pixel_grid_text(target, visible, x + 10 + editor_width(visible, size) / 2.0,
-        y + (height - 8 * 720.0 / 286) / 2.0, width - 22, [0, 220, 220])
+        y + (height - 8 * 2.0) / 2.0, width - 22, [0, 220, 220])
       scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: target, scale_quality_enum: 0 }
     else
       scene_primitives << { x: x + 10, y: y + (height + size) / 2, text: visible,

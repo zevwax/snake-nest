@@ -71,11 +71,12 @@ module SnakeNestErrorNotice
     fraction = n[:phase] == :enter ? [elapsed.to_f / ERROR_SLIDE_TICKS, 1].min : (n[:phase] == :exit ? 1 - [elapsed.to_f / ERROR_SLIDE_TICKS, 1].min : 1)
     smooth = fraction * fraction * (3 - 2 * fraction)
     chars = editor_chars(n[:text])
-    capacity = ((1280 - 500) / Main::PIXEL_X / 6).to_i
+    stamp_right = editor_chars(build_stamp).length * 6 + 12
+    capacity = ((1280 - stamp_right) / Main::PIXEL_X / 6).to_i
     offset = n[:phase] == :hold && chars.length > capacity ? [((elapsed / 5).to_i), chars.length - capacity].min : 0
     visible = chars[offset, capacity].to_a.join
     width = editor_chars(visible).length * 6 * Main::PIXEL_X
-    pixel_grid_text(:nest_error_notice, visible, 1275 - width / 2, 8 - (1 - smooth) * 32, 780, [255, 0, 0])
+    pixel_grid_text(:nest_error_notice, visible, 1275 - width / 2, 8 - (1 - smooth) * 32, 1280 - stamp_right, [255, 0, 0])
     @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_error_notice, scale_quality_enum: 0 }
   end
 end
