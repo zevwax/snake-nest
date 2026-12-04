@@ -46,15 +46,18 @@ module SnakeNestProgressCloud
           progress_cloud_response(op, DR.parse_json(request[:response_data].to_s))
         rescue
           @progress_error = 'Invalid progress response.'
+          error_notify(@progress_error)
         end
       else
         @progress_error = 'Progress could not be saved or loaded.'
+        error_notify(@progress_error)
         @progress_conflict = true if op == :save
       end
     elsif Kernel.tick_count - @progress_started > 1200
       @progress_request = nil
       # A timed-out save may still have succeeded; reload before another save.
       @progress_error = 'Progress request timed out. Reload before saving.'
+      error_notify(@progress_error)
       @progress_conflict = true if @progress_op == :save
     end
   end
@@ -76,6 +79,7 @@ module SnakeNestProgressCloud
       elsif data['ok'] == false
         @progress_conflict = true
         @progress_error = 'Progress changed on another device. Reload before saving.'
+        error_notify(@progress_error)
       else
         raise 'Invalid save response'
       end
@@ -198,6 +202,7 @@ module SnakeNestProgressCloud
       @progress_loaded = false
       @progress_conflict = true
       @progress_error = 'Progress changed on another device. Local changes are not overwritten.'
+      error_notify(@progress_error)
       return false
     end
     use_cache = cache && cache['dirty'] == true && cache['revision'].to_i == @progress_revision && !same_copy
@@ -219,6 +224,8 @@ module SnakeNestProgressCloud
       @net_searching = false
       @net_search_error = true
       @net_message = 'Search interrupted. Please retry.'
+      @net_message_error = true
+      error_notify(@net_message)
     end
     if @net_searching || [:online, :online_battle].include?(@screen) || [:online, :online_battle].include?(@resume_screen)
       @net_next_poll = Kernel.tick_count
@@ -237,6 +244,7 @@ module SnakeNestProgressCloud
   rescue
     @progress_loaded = false
     @progress_error = 'Invalid saved progress. No data was overwritten.'
+    error_notify(@progress_error)
     false
   end
 
@@ -264,6 +272,7 @@ module SnakeNestProgressCloud
     end
   rescue
     @progress_error = 'Progress could not be encoded. No data was overwritten.'
+    error_notify(@progress_error)
   end
 end
 
@@ -282,6 +291,7 @@ module SnakeNestProgressCloud
           @progress_needs_apply = true
         rescue
           @progress_error = 'Invalid server progress. Local data was kept.'
+          error_notify(@progress_error)
         end
       end
       if button(670, 310, 430, 55, 'USE DEVICE')
@@ -296,7 +306,6 @@ module SnakeNestProgressCloud
         end
       end
     elsif @progress_error
-      paragraph(180, 520, @progress_error, 14, 920)
       progress_cloud_request(:load) if button(430, 310, 420, 55, 'RETRY', !@progress_request)
     else
       label(640, 470, 'Loading account progress...', 18, [0, 220, 220], 1)

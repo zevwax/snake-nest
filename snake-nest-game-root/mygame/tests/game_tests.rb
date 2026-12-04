@@ -688,7 +688,7 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   assert.equal! 2, targets[0][:lane]
   args.outputs[:nest_scene].primitives.clear
   game.render_battle_drop_targets
-  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(2) && p[:y] == Main::PLAYER_ROW_Y && p[:a] == 38 }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(2) && p[:y] == Main::PLAYER_ROW_Y && p[:path].to_s.include?('resources_56ee/card_slots/frames/outline_') }
   game.instance_variable_set(:@energy, 1)
   assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
   game.instance_variable_set(:@drag, { kind: :offline_board, index: 1, id: 'snake' })
@@ -1054,12 +1054,12 @@ def test_threefold_text_and_temporary_card_removal args, assert
   glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
   assert.true! glyphs.any? { |p| p[:source_x] == 24 && p[:source_y] == 344 }
   assert.true! glyphs.any? { |p| p[:source_x] == 36 && p[:source_y] == 352 }
-  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/card_layout/frame_1.png' }
+  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/card_frame.png' }
   assert.equal! 5, args.outputs[:nest_card_0].primitives.count { |p| p.is_a?(Hash) && p[:angle] == 90 }
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_card_0].primitives.clear
   game.card(100, 100, 'alpha', true, true, 101, 141, 5)
-  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/card_layout/frame_2.png' }
+  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/card_frame.png' }
   assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:source_x] == 30 && p[:source_y] == 352 }
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_card_0].primitives.clear
@@ -1968,7 +1968,7 @@ def test_voucher_art_is_used_in_deck_and_treasure_but_not_regular_cards args, as
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_0 }
   art = args.outputs[:nest_voucher_0].primitives
   assert.true! art.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/pixel_grid/cards/snake.png' }
-  assert.true! !art.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_layout') }
+  assert.true! art.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/voucher_frame.png' }
   game.instance_variable_set(:@screen, :bonus)
   game.instance_variable_set(:@bonus_type, :treasure)
   game.instance_variable_set(:@bonus_choices, ['snake'])
@@ -2329,12 +2329,67 @@ def test_all_scene_sprites_share_menu_grid args, assert
   game.battle_screen
   game.pixelate_scene_primitives(args.outputs[:nest_scene].primitives)
   items = args.outputs[:nest_scene].primitives
-  slot = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/card_slot.png' }
+  slot = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card_slots/card_slot.png' }
   assert.equal! [43, 67], [slot[:w], slot[:h]]
   die = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/3.png' }
   assert.equal! [16, 32], [die[:w], die[:h]]
   card_target = args.outputs[:nest_card_0]
   assert.equal! [43, 67], [card_target.w, card_target.h]
-  frame = card_target.primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/card_layout/frame_2.png' }
+  frame = card_target.primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/card_frame.png' }
   assert.equal! [43, 67], [frame[:w], frame[:h]]
+end
+
+def test_error_notice_replacement_and_timing args, assert
+  game = new_game
+  game.instance_variable_set(:@language, 'en')
+  game.error_notify('ABC', 0)
+  game.error_advance(18)
+  n = game.instance_variable_get(:@error_notice)
+  assert.equal! :hold, n[:phase]
+  game.error_notify('XY', 30)
+  assert.equal! :erase, n[:phase]
+  game.error_advance(32)
+  assert.equal! 'AB', n[:text]
+  game.error_advance(34)
+  assert.equal! :type, n[:phase]
+  game.error_advance(37)
+  assert.equal! 'XY', n[:text]
+  assert.equal! :hold, n[:phase]
+  game.error_advance(276)
+  assert.equal! :hold, n[:phase]
+  game.error_advance(277)
+  assert.equal! :exit, n[:phase]
+  game.error_advance(295)
+  assert.equal! nil, game.instance_variable_get(:@error_notice)
+end
+
+def test_error_notice_replaces_unicode_during_typing args, assert
+  game = new_game
+  game.instance_variable_set(:@language, 'en')
+  game.error_notify('ёж', 0)
+  game.error_advance(18)
+  game.error_notify('abcd', 19)
+  game.error_advance(22)
+  game.error_advance(24)
+  n = game.instance_variable_get(:@error_notice)
+  assert.equal! 'a', n[:text]
+  game.error_notify('new', 24)
+  game.error_advance(26)
+  assert.equal! :type, n[:phase]
+  game.error_advance(30)
+  assert.equal! 'new', n[:text]
+end
+
+def test_new_resource_frames_and_button_variants args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :deck)
+  game.instance_variable_set(:@card_index, 0)
+  game.card(100, 100, 'snake')
+  card = args.outputs[:nest_card_0].primitives
+  assert.equal! 'sprites/nest/resources_56ee/card/card_frame.png', card[0][:path]
+  assert.equal! 'sprites/nest/pixel_grid/cards/snake.png', card[1][:path]
+  args.outputs[:nest_scene].primitives.clear
+  game.ui_button_background(100, 100, 240, 40, 'CHECK', [0, 145, 145])
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/ui/buttons/button_from_5_to_8_chars.png' }
 end

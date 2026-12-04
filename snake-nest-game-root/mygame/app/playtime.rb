@@ -49,6 +49,7 @@ module SnakeNestPlaytime
     rows = playtime_read(id)
     current = { 'id' => playtime_uuid, 'elapsed' => 0, 'ack' => 0 }
     rows << current
+    @playtime_error = false
     @playtime_account = id
     @playtime_rows = rows
     @playtime_current = current
@@ -58,6 +59,7 @@ module SnakeNestPlaytime
     @playtime_next_report = 0
     playtime_checkpoint
   rescue
+    error_notify('Playtime could not be saved.') unless @playtime_error
     @playtime_error = true
     @playtime_account = nil
   end
@@ -125,6 +127,7 @@ module SnakeNestPlaytime
       account_headers(@account_token) + ["Content-Length: #{body.bytesize}"])
     @playtime_started = Kernel.tick_count
   rescue
+    error_notify('Playtime could not be saved.') unless @playtime_error
     @playtime_error = true
   end
 

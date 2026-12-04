@@ -101,8 +101,7 @@ module SnakeNestSessions
   def profile_pixel_button(x, y, w, h, text, raw = false)
     hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = hover ? [0, 255, 255] : [0, 145, 145]
-    rect(x, y, w, h, [0, 25, 25])
-    border(x, y, w, h, color)
+    ui_button_background(x, y, w, h, text, color)
     display = raw ? text : translate(text)
     unless pixel_grid_text(:nest_profile_text, display, x + w / 2, y + 14, w - 4, color)
       label(x + w / 2, y + h / 2 + 10, display, 9, color, 1)
@@ -127,6 +126,6 @@ module SnakeNestSessions
     @sessions_page -= 1 if button(230, 130, 140, 45, 'PREV', @sessions_page > 0 && !@account_request)
     @sessions_page += 1 if button(910, 130, 140, 45, 'NEXT', @sessions_page < max_page && !@account_request)
     account_open(:account_login) if button(400, 220, 480, 50, '+ ADD PROFILE', !@account_request)
-    paragraph(110, 55, @account_message, 9, 1060) unless @account_message.to_s.empty?
+    paragraph(110, 55, @account_message, 9, 1060) unless @account_message.to_s.empty? || @account_message_error
   end
 end

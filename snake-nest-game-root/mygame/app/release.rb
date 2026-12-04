@@ -42,10 +42,12 @@ module SnakeNestRelease
             # Keep the last known release on temporary network failures.
           end
         end
+        error_notify('Version check failed. Check connection.') if @release_error
         @release_next_check = Kernel.tick_count + 3600
       elsif Kernel.tick_count - @release_started > 1200
         @release_request = nil
         @release_error = true
+        error_notify('Version check failed. Check connection.')
         @release_next_check = Kernel.tick_count + 3600
       end
     elsif Kernel.tick_count >= (@release_next_check || 0)

@@ -7,6 +7,7 @@ require 'app/account.rb'
 require 'app/progress_codec.rb'
 require 'app/progress_cloud.rb'
 require 'app/sessions.rb'
+require 'app/error_notice.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
@@ -20,6 +21,7 @@ module Main
   include SnakeNestProgressCodec
   include SnakeNestProgressCloud
   include SnakeNestSessions
+  include SnakeNestErrorNotice
   CARDS = {
     'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
     'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
@@ -311,9 +313,10 @@ module Main
     end
     # The stamp is composited last, including over fully opaque transitions.
     stamp = build_stamp
-    pixel_grid_text(:nest_build_stamp, stamp, 245, 8, 480, [0, 255, 255])
+    pixel_grid_text(:nest_build_stamp, stamp, 245, 8, 480, [85, 85, 85])
     @args.outputs.primitives << { x: 0, y: 0, w: 490, h: 32, path: :solid, r: 0, g: 0, b: 0, a: 255 }
     @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_build_stamp, scale_quality_enum: 0 }
+    error_present
   end
 
   def setup
@@ -474,12 +477,27 @@ module Main
     @click && @click.x >= x && @click.x < x + w && @click.y >= y && @click.y < y + h
   end
 
+  def ui_button_background(x, y, w, h, text, color)
+    n = editor_chars(translate(text.to_s)).length
+    if n > 16
+      rect(x, y, w, h, [0, 25, 25])
+      border(x, y, w, h, color)
+      return
+    end
+    group = [[((n - 1) / 4).to_i, 0].max, 3].min
+    widths = [27, 51, 75, 99]
+    names = ['1_to_4', '5_to_8', '9_to_12', '13_to_16']
+    sw = widths[group] * PIXEL_X
+    sh = 10 * PIXEL_Y
+    scene_primitives << { x: x + (w - sw) / 2, y: y + (h - sh) / 2, w: sw, h: sh,
+      path: "sprites/nest/resources_56ee/ui/buttons/button_from_#{names[group]}_chars.png", scale_quality_enum: 0 }
+  end
+
   def button(x, y, w, h, text, enabled = true)
     hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
-    rect(x, y, w, h, [0, 25, 25])
-    border(x, y, w, h, color)
-    label(x + w / 2, y + h / 2 + 26, text, 21, color, 1)
+    ui_button_background(x, y, w, h, text, color)
+    label(x + w / 2, y + h / 2 + 11, text, 21, color, 1)
     enabled && hit?(x, y, w, h)
   end
 
@@ -515,8 +533,7 @@ module Main
   def menu_nav_button(x, y, w, h, text)
     hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = hover ? [0, 255, 255] : [0, 145, 145]
-    rect(x, y, w, h, [0, 25, 25])
-    border(x, y, w, h, color)
+    ui_button_background(x, y, w, h, text, color)
     menu_pixel_text(text, x + w / 2, y + 13, w - 4, color)
     hit?(x, y, w, h)
   end
@@ -597,12 +614,10 @@ module Main
       online_start
     end
     label(640, 180, 'Select at least one voucher for the run deck.', 12, [0, 150, 150], 1) if @equipped.empty?
-    label(640, 150, @net_message, 9, [0, 180, 180], 1) if @net_search_error && !@net_searching
     if release_outdated?
       label(640, 292, 'UPDATE REQUIRED FOR ONLINE', 10, [0, 180, 180], 1)
     elsif !@release_latest
-      status = @release_error ? 'VERSION CHECK FAILED — CHECK CONNECTION' : 'CHECKING FOR UPDATES...'
-      label(640, 292, status, 10, [0, 180, 180], 1)
+      label(640, 292, 'CHECKING FOR UPDATES...', 10, [0, 180, 180], 1) unless @release_error
     end
   end
 
@@ -642,6 +657,7 @@ module Main
     @net_selected = nil
     @net_leaving = false
     @net_message = 'Connecting to the nest...'
+    @net_message_error = false
     online_send('join')
   end
 
@@ -693,10 +709,14 @@ module Main
             online_response(operation, data)
           rescue
             @net_message = 'Invalid server response. Please retry.'
+            @net_message_error = true
+            error_notify(@net_message)
             online_search_failed if operation == 'join'
           end
         else
           @net_message = 'Connection failed. Check your internet and retry.'
+          @net_message_error = true
+          error_notify(@net_message)
           if operation == 'history'
             @net_history_due = true
             @net_history_retry = Kernel.tick_count + 120
@@ -708,6 +728,8 @@ module Main
         operation = @net_op
         @net_request = nil
         @net_message = 'Connection timed out. Check your internet and retry.'
+        @net_message_error = true
+        error_notify(@net_message)
         if operation == 'history'
           @net_history_due = true
           @net_history_retry = Kernel.tick_count + 120
@@ -751,6 +773,8 @@ module Main
   def online_response(operation, data)
     unless data.is_a?(Hash)
       @net_message = 'Invalid server response. Please retry.'
+      @net_message_error = true
+      error_notify(@net_message)
       return
     end
     if data['error']
@@ -764,6 +788,8 @@ module Main
         switch_screen(:play) if @screen == :online || @screen == :online_battle
       end
       @net_message = data['error'].to_s
+      @net_message_error = true
+      error_notify(@net_message)
       online_search_failed if operation == 'join'
       if data['error'] == 'Session expired' || data['error'] == 'Invalid session'
         @net_token = nil
@@ -793,6 +819,7 @@ module Main
     case data['status']
     when 'waiting'
       @net_message = 'Searching for another player...'
+      @net_message_error = false
     when 'matched'
       if @net_searching && !@net_leaving
         online_preserve_run
@@ -801,6 +828,7 @@ module Main
         @drag = nil
       end
       @net_message = 'Opponent found. Loading the duel...'
+      @net_message_error = false
       @net_next_poll = 0
     when 'playing', 'finished'
       online_preserve_run if @net_searching && !@net_leaving
@@ -816,6 +844,7 @@ module Main
       @net_history_due = true if @net_token
       @net_selected = nil if operation == 'play' || operation == 'end'
       @net_message = 'Opponent connected.'
+      @net_message_error = false
       unless @net_leaving
         if @net_searching
           @net_searching = false
@@ -833,6 +862,8 @@ module Main
       switch_screen(:play) if @screen == :online
     else
       @net_message = 'Unexpected server response.'
+      @net_message_error = true
+      error_notify(@net_message)
     end
     if operation == 'leave' && data['status'] == 'finished'
       @net_leaving = false
@@ -869,11 +900,12 @@ module Main
 
   def online_screen
     frame('ONLINE DUEL', 'MATCHMAKING')
-    label(640, 500, @net_message, 21, [0, 220, 220], 1)
+    label(640, 500, @net_message, 21, [0, 220, 220], 1) unless @net_message_error
     label(640, 450, 'Each player brings their selected deck.', 17, [0, 150, 150], 1)
     if !@net_token && !@net_request && !@net_leaving
       if button(520, 340, 240, 50, 'RETRY')
         @net_message = 'Connecting to the nest...'
+        @net_message_error = false
         online_send('join')
       end
     end
@@ -901,7 +933,7 @@ module Main
   end
 
   def card_back(x, y, w, h)
-    scene_primitives << { x: x, y: y, w: CARD_W, h: CARD_H, path: 'sprites/nest/card_back.png', scale_quality_enum: 0 }
+    scene_primitives << { x: x, y: y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_56ee/card/back.png', scale_quality_enum: 0 }
   end
 
   def pile(x, y, title, count, top_id = nil, top_foil = false)
@@ -1011,8 +1043,8 @@ module Main
   def render_battle_drop_targets
     battle_drop_targets.each do |target|
       x, y, w, h = target[:x], target[:y], target[:w], target[:h]
-      rect(x, y, w, h, [0, 255, 255], 38)
-      3.times { |i| border(x + i, y + i, w - i * 2, h - i * 2, [0, 255, 255]) }
+      frame = ((Kernel.tick_count / 6).to_i % 6).to_s.rjust(2, '0')
+      scene_primitives << { x: x, y: y, w: w, h: h, path: "sprites/nest/resources_56ee/card_slots/frames/outline_#{frame}.png", scale_quality_enum: 0 }
     end
   end
 
@@ -1473,7 +1505,7 @@ module Main
       x = board_lane_x(i)
       lane = online_lane(view, i)
       rect(x, ENEMY_ROW_Y, CARD_W, CARD_H, [35, 0, 0])
-      scene_primitives << { x: x, y: ENEMY_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
+      scene_primitives << { x: x, y: ENEMY_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_56ee/card_slots/card_slot.png', scale_quality_enum: 0 }
       border(x, ENEMY_ROW_Y, CARD_W, CARD_H, [140, 0, 0])
       u = enemy['board'][lane]
       if u
@@ -1482,7 +1514,7 @@ module Main
         dice_on_card(x, ENEMY_ROW_Y + offset, u) unless dice_pending?(:enemy, lane, true)
       end
       rect(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 25, 25])
-      scene_primitives << { x: x, y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
+      scene_primitives << { x: x, y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_56ee/card_slots/card_slot.png', scale_quality_enum: 0 }
       border(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 100, 100])
       u = me['board'][lane]
       if u
@@ -1496,7 +1528,7 @@ module Main
     end
     render_online_animation(view)
     slot_hover_sound
-    paragraph(10, 340, @net_leaving ? 'Leaving the duel...' : @net_message, 13, 260, [0, 200, 200])
+    paragraph(10, 340, @net_leaving ? 'Leaving the duel...' : @net_message, 13, 260, [0, 200, 200]) unless @net_message_error
     me['hand'].each_with_index do |id, i|
       x = 274 + i * 105
       begin_card_drag(:online_hand, i, id, x, PLAYER_HAND_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving
@@ -1729,6 +1761,7 @@ module Main
     @energy = 2
     @selected = nil
     @message = 'Drag a card onto an empty lane.'
+    @battle_message_error = false
     switch_screen(:battle)
     @animation_queue = []
     @animation = nil
@@ -1762,8 +1795,12 @@ module Main
     foil = card_foil?(entry)
     if !allowed_lane?(@player, lane)
       @message = 'Lane blocked. An opposing SIREN can force a lane.'
+      @battle_message_error = true
+      error_notify(@message)
     elsif CARDS[id][:cost] > @energy
       @message = 'Not enough energy this turn.'
+      @battle_message_error = true
+      error_notify(@message)
     else
       @energy -= CARDS[id][:cost]
       from_x = @play_from ? @play_from[0] : 274 + @selected * 105
@@ -1772,6 +1809,7 @@ module Main
       @selected = nil
       @animation_queue << { type: :play, id: id, foil: foil, entry: copy_run_card(entry), lane: lane, from_x: from_x, from_y: from_y, duration: 30 }
       @message = 'Playing a card...'
+      @battle_message_error = false
     end
   end
 
@@ -1853,6 +1891,7 @@ module Main
     return if battle_busy?
     @selected = nil
     @message = 'Resolving attacks...'
+    @battle_message_error = false
     queue_attacks(:player)
     @animation_queue << { type: :collect_wounds, duration: 1 }
     @animation_queue << { type: :enemy_draw, duration: 30 }
@@ -1929,6 +1968,7 @@ module Main
       @player[event[:lane]][:dice_rolls] = rolls.dup
       @animation_queue.unshift({ type: :dice, owner: :player, lane: event[:lane], value: total, rolls: rolls, duration: D6_TOTAL_TICKS })
       @message = 'Play another card or end your turn.'
+      @battle_message_error = false
     when :enemy_draw
       if event[:id]
         @enemy_hand << event[:id]
@@ -1996,6 +2036,7 @@ module Main
       @energy = 2
       drawn = queue_draw
       @message = drawn ? 'A new card and 2 plates. The nest watches.' : 'No card drawn. You have 2 plates.'
+      @battle_message_error = false
     end
   end
 
@@ -2220,6 +2261,14 @@ module Main
     older.include?(id) ? "sprites/nest/pixel_grid/cards/#{id}.png" : "sprites/nest/cards/#{id}.png"
   end
 
+  # Foreground badges complement the new card backgrounds.
+  def card_badges(primitives)
+    [[0, 54, 15, 13], [0, 0, 15, 14], [28, 0, 15, 14], [0, 17, 9, 36]].each do |x, y, w, h|
+      primitives << { x: x, y: y, w: w, h: h, path: 'sprites/nest/card_layout/frame_1.png',
+        source_x: x, source_y: y, source_w: w, source_h: h, scale_quality_enum: 0 }
+    end
+  end
+
   # A voucher identifies the card it grants; it is not itself a foil card.
   def voucher(x, y, id, w = 100, h = 180, hoverable = true, immortal = false)
     return unless CARDS[id]
@@ -2232,13 +2281,16 @@ module Main
     target.h = 67
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
-    p << { x: 0, y: 0, w: 43, h: 67, path: :solid, r: 0, g: 25, b: 25 }
-    p << { x: 0, y: 0, w: 43, h: 67, r: 0, g: 190, b: 190, primitive_marker: :border }
-    p << { x: 2, y: 10, w: 40, h: 45, path: card_art_path(id), source_x: 0, source_y: 0, source_w: 40, source_h: 45, scale_quality_enum: 0 }
-    title = editor_chars(translate('VOUCHER'))[0, 7].join
-    card_pixel_text(p, title, 21, 58, 43, 1, [0, 230, 230])
-    name = editor_chars(translate(CARDS[id][:name]))[0, 6].map { |c| card_glyph_position(c) ? c : '?' }.join
-    card_pixel_text(p, name, 21, 1, 43, 1, [0, 230, 230])
+    p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_56ee/card/voucher_frame.png', scale_quality_enum: 0 }
+    p << { x: 9, y: 17, w: 26, h: 36, path: card_art_path(id), source_x: 7, source_y: 10, source_w: 26, source_h: 36, scale_quality_enum: 0 }
+    card_badges(p)
+    editor_chars(translate(CARDS[id][:name]))[0, 6].each_with_index do |char, index|
+      source = card_glyph_position(char) || card_glyph_position('?')
+      p << { x: 1, y: 17 + index * 6, w: 6, h: 8, angle: 90, path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0], source_y: 384 - source[1] - 8, source_w: 6, source_h: 8, r: 0, g: 0, b: 0, scale_quality_enum: 0 }
+    end
+    [[CARDS[id][:cost].to_s, 7, 57], [CARDS[id][:atk].to_s, 7, 3], ['D6', 35, 3]].each do |value, vx, vy|
+      card_pixel_text(p, value, vx, vy, 18, 1, [0, 0, 0])
+    end
     mouse = @args.inputs.mouse
     @tooltip = { id: id, x: mouse.x, y: mouse.y, immortal: immortal } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
     scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, scale_quality_enum: 0 }
@@ -2259,9 +2311,9 @@ module Main
     target.h = 67
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
-    p << { x: 2, y: 6, w: 40, h: 56, path: card_art_path(id), scale_quality_enum: 0 }
-    frame = hp ? 2 : 1
-    p << { x: 0, y: 0, w: 43, h: 67, path: "sprites/nest/card_layout/frame_#{frame}.png", scale_quality_enum: 0 }
+    p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_56ee/card/card_frame.png', scale_quality_enum: 0 }
+    p << { x: 9, y: 17, w: 26, h: 36, path: card_art_path(id), source_x: 7, source_y: 10, source_w: 26, source_h: 36, scale_quality_enum: 0 }
+    card_badges(p)
 
     editor_chars(translate(data[:name]))[0, 6].to_a.each_with_index do |char, index|
       source = card_glyph_position(char) || card_glyph_position('?')
@@ -2348,7 +2400,7 @@ module Main
     LANES.times do |i|
       x = board_lane_x(i)
       rect(x, ENEMY_ROW_Y, CARD_W, CARD_H, [35, 0, 0])
-      scene_primitives << { x: x, y: ENEMY_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
+      scene_primitives << { x: x, y: ENEMY_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_56ee/card_slots/card_slot.png', scale_quality_enum: 0 }
       border(x, ENEMY_ROW_Y, CARD_W, CARD_H, [140, 0, 0])
       if @enemy[i]
         offset = attack_offset(:enemy, i)
@@ -2356,7 +2408,7 @@ module Main
         dice_on_card(x, ENEMY_ROW_Y + offset, @enemy[i]) unless dice_pending?(:enemy, i)
       end
       rect(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 25, 25])
-      scene_primitives << { x: x, y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
+      scene_primitives << { x: x, y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_56ee/card_slots/card_slot.png', scale_quality_enum: 0 }
       border(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 100, 100])
       if @player[i]
         begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy?
@@ -2368,7 +2420,7 @@ module Main
       end
     end
     slot_hover_sound
-    paragraph(10, 340, @message, 13, 260, [0, 200, 200])
+    paragraph(10, 340, @message, 13, 260, [0, 200, 200]) unless @battle_message_error
     @hand.each_with_index do |entry, i|
       x = 274 + i * 105
       id = card_id(entry)
@@ -2463,6 +2515,7 @@ module Main
     @bonus_slots = [nil, nil]
     @bonus_page = 0
     @bonus_message = BONUS_DESCRIPTIONS[type]
+    @bonus_message_error = false
     if type == :cards || type == :treasure
       @bonus_choices = CARDS.keys.shuffle.first(type == :cards ? 3 : 2)
     end
@@ -2480,6 +2533,8 @@ module Main
     foil = @bonus_type == :treasure
     if foil && @account_id && !voucher_record(id)
       @bonus_message = 'Voucher report could not be saved.'
+      @bonus_message_error = true
+      error_notify(@bonus_message)
       return false
     end
     @run_deck << { id: id, foil: foil }
@@ -2529,7 +2584,7 @@ module Main
   def bonus_two_slots_screen
     @bonus_slots ||= [nil, nil]
     BONUS_SLOT_X.each_with_index do |x, i|
-      scene_primitives << { x: x, y: BONUS_SLOT_Y, w: BONUS_SLOT_W, h: BONUS_SLOT_H, path: 'sprites/nest/resources_13830/card_slot.png', scale_quality_enum: 0 }
+      scene_primitives << { x: x, y: BONUS_SLOT_Y, w: BONUS_SLOT_W, h: BONUS_SLOT_H, path: 'sprites/nest/resources_56ee/card_slots/card_slot.png', scale_quality_enum: 0 }
       border(x, BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H, [0, 180, 180])
       index = @bonus_slots[i]
       entry = index && @run_deck[index]
@@ -2572,11 +2627,13 @@ module Main
     if @bonus_selected.nil?
       @bonus_selected = index
       @bonus_message = @bonus_type == :merge ? 'Choose another copy of the same card.' : 'Choose the card to receive its sigils.'
+      @bonus_message_error = false
       return true
     end
     if @bonus_selected == index
       @bonus_selected = nil
       @bonus_message = BONUS_DESCRIPTIONS[@bonus_type]
+      @bonus_message_error = false
       return true
     end
     success = if @bonus_type == :merge
@@ -2590,6 +2647,8 @@ module Main
       complete_bonus
     else
       @bonus_message = 'Those cards cannot be combined.'
+      @bonus_message_error = true
+      error_notify(@bonus_message)
     end
     success
   end
@@ -2627,7 +2686,7 @@ module Main
     frame(BONUS_NAMES[@bonus_type], 'RUN ENCOUNTER')
     rect(1100, 535, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
     scene_primitives << { x: 1102, y: 537, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
-    label(640, 620, @bonus_message, 18, [0, 220, 220], 1)
+    label(640, 620, @bonus_message, 18, [0, 220, 220], 1) unless @bonus_message_error
     if @bonus_type == :cards || @bonus_type == :treasure
       @bonus_choices.each_with_index do |id, index|
         x = 395 + index * 170

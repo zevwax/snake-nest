@@ -156,6 +156,8 @@ module SnakeNestTextEditor
 
   # Horizontal scrolling keeps the caret visible without dropping text.
   def editor_draw(field, x, y, width, height, size)
+    y += (height - 10 * 720.0 / 286) / 2
+    height = 10 * 720.0 / 286
     value = @account_fields[field] || ''
     chars = editor_chars(value)
     # Keep text, caret, hit testing and selection on the same font metrics.
@@ -201,8 +203,14 @@ module SnakeNestTextEditor
       @editor_drag = false
     end
 
-    rect(x, y, width, height, [0, 25, 25])
-    border(x, y, width, height, focused ? [0, 255, 255] : [0, 110, 110])
+    # Extend the flat middle of the supplied 99-pixel textbox without scaling
+    # its one-pixel border away from the common game grid.
+    path = 'sprites/nest/resources_56ee/ui/textboxes/textbox_from_0_to_16_chars.png'
+    unit = 1280.0 / 509
+    [[x, unit, 0, 1], [x + unit, width - 2 * unit, 1, 1], [x + width - unit, unit, 98, 1]].each do |part|
+      scene_primitives << { x: part[0], y: y, w: part[1], h: height, path: path,
+        source_x: part[2], source_y: 0, source_w: part[3], source_h: 10, scale_quality_enum: 0 }
+    end
     if focused
       first, last = editor_range
       left = [[first, start].max, finish].min

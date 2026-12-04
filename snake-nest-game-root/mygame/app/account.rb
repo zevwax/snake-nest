@@ -13,6 +13,7 @@ module SnakeNestAccount
     @editor_drag = false
     @account_focus = :username
     @account_message = ''
+    @account_message_error = false
     @account_token = nil
     @account_refresh_token = nil
     @account_refresh_at = nil
@@ -79,6 +80,7 @@ module SnakeNestAccount
     @account_pending_value = value
     @account_started = Kernel.tick_count
     @account_message = 'Connecting...'
+    @account_message_error = false
   end
 
   def account_update
@@ -99,6 +101,8 @@ module SnakeNestAccount
             DR.start_text_input
           end
           @account_message = 'Invalid server response. Please retry.'
+          @account_message_error = true
+          error_notify(@account_message)
         end
       else
         if action == :resume || action == :get
@@ -118,6 +122,8 @@ module SnakeNestAccount
         end
         code = request[:http_response_code].to_i
         @account_message = code > 0 ? "Account request failed (HTTP #{code}). Please retry." : 'Account request failed. Check your connection and retry.'
+        @account_message_error = true
+        error_notify(@account_message)
       end
     elsif Kernel.tick_count - @account_started > 1200
       @account_request = nil
@@ -130,6 +136,8 @@ module SnakeNestAccount
         DR.start_text_input
       end
       @account_message = 'Connection timed out. Check your internet and retry.'
+      @account_message_error = true
+      error_notify(@account_message)
     end
   end
 
@@ -139,8 +147,11 @@ module SnakeNestAccount
       if data['sent'] == true
         account_open(:account_login)
         @account_message = 'Check your email for your account details.'
+        @account_message_error = false
       else
         @account_message = 'Registration could not be completed. If you have an account, sign in.'
+        @account_message_error = true
+        error_notify(@account_message)
       end
     when :name_register, :name_check, :name_login
       if action == :name_check && data['password_required'] == true
@@ -150,6 +161,7 @@ module SnakeNestAccount
         @account_fields[:password] = ''
         @editor_field = nil
         @account_message = ''
+        @account_message_error = false
       else
         @account_fields[:username] = data['username'] if data['username'].is_a?(String)
         account_response(:login, data)
@@ -167,6 +179,7 @@ module SnakeNestAccount
           account_send(:get)
         else
           @account_message = ''
+          @account_message_error = false
         end
       else
         if action == :resume
@@ -176,6 +189,8 @@ module SnakeNestAccount
           DR.start_text_input
         end
         @account_message = 'Account request failed. Please retry.'
+        @account_message_error = true
+        error_notify(@account_message)
       end
     when :get, :profile
       if data['id'] && data['email'] && data['username']
@@ -185,6 +200,7 @@ module SnakeNestAccount
         @account_fields[:email] = @account_confirmed_email
         @account_fields[:username] = data['username']
         @account_message = ''
+        @account_message_error = false
         session_remember
         if action == :get
           DR.stop_text_input
@@ -203,23 +219,29 @@ module SnakeNestAccount
           DR.start_text_input
         end
         @account_message = 'Account request failed. Please retry.'
+        @account_message_error = true
+        error_notify(@account_message)
       end
     when :username
       @account_fields[:username] = data['username']
       session_remember
       @account_message = 'Username changed.'
+      @account_message_error = false
     when :password
       @account_passwordless = false
       @account_fields[:password] = @account_pending_value
       @account_message = 'Password changed.'
+      @account_message_error = false
     when :email
       @account_fields[:email] = @account_confirmed_email
       @account_message = 'Confirm your email change by email.'
+      @account_message_error = false
     end
   end
 
   def account_open(screen)
     @account_message = ''
+    @account_message_error = false
     @account_focus = screen == :account_password ? :password : :username
     @editor_field = nil
     DR.start_text_input if screen == :account_login || screen == :account_password || screen == :account_register || screen == :account_settings
@@ -251,8 +273,7 @@ module SnakeNestAccount
   def auth_submit_button(x, y, w, h, text, enabled, target = :nest_auth_text)
     hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
-    rect(x, y, w, h, [0, 25, 25])
-    border(x, y, w, h, color)
+    ui_button_background(x, y, w, h, text, color)
     unless pixel_grid_text(target, translate(text), x + w / 2, y + (h - 8 * 720.0 / 286) / 2.0, w - 4, color)
       label(x + w / 2, y + h / 2 + 26, text, 21, color, 1)
     end
@@ -281,7 +302,7 @@ module SnakeNestAccount
     auth_placeholder(:username, 420)
     account_send(:name_check) if auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request)
     account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")
-    paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty?
+    paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty? || @account_message_error
     auth_present_text
   end
 
@@ -290,7 +311,7 @@ module SnakeNestAccount
     auth_inline_field(420, 'Password:', :password)
     account_send(:name_login) if auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request)
     account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")
-    paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty?
+    paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty? || @account_message_error
     auth_present_text
   end
 
@@ -305,7 +326,7 @@ module SnakeNestAccount
     auth_placeholder(:username, 420)
     account_send(:name_register) if auth_submit_button(925, 420, 180, 56, 'PLAY', !@account_request)
     account_open(:account_login) if !@account_request && auth_link(640, 365, 'Have an account? Sign in')
-    paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty?
+    paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty? || @account_message_error
     auth_present_text
   end
 
@@ -331,7 +352,7 @@ module SnakeNestAccount
     account_send(:email, @account_fields[:email].strip) if auth_submit_button(935, 372, 220, 73, (@account_confirmed_email || '').empty? ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
     account_field(335, 260, 'PASSWORD', :password, 580)
     account_send(:password, @account_fields[:password]) if auth_submit_button(935, 252, 220, 73, @account_passwordless ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
-    paragraph(120, 220, @account_message, 9, 1000)
+    paragraph(120, 220, @account_message, 9, 1000) unless @account_message_error
     if auth_submit_button(440, 95, 400, 45, 'SWITCH ACCOUNT', !@account_request, :nest_settings_text)
       @progress_pending_action = :switch_account
       @progress_dirty = true

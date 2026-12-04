@@ -35,6 +35,7 @@ module SnakeNestVoucherTop
     true
   rescue
     @voucher_error = 'Voucher report could not be saved.'
+    error_notify(@voucher_error)
     false
   end
 
@@ -51,10 +52,12 @@ module SnakeNestVoucherTop
           voucher_journal_write(rows)
         rescue
           @voucher_error = 'Voucher report failed; will retry.'
+          error_notify(@voucher_error)
         end
         @voucher_next_report = Kernel.tick_count + 120
       elsif Kernel.tick_count - @voucher_started > 1200
         @voucher_request = nil
+        error_notify('Voucher report timed out; will retry.')
         @voucher_next_report = Kernel.tick_count + 120
       end
       return
@@ -70,6 +73,7 @@ module SnakeNestVoucherTop
     @voucher_started = Kernel.tick_count
   rescue
     @voucher_error = 'Voucher report could not be read.'
+    error_notify(@voucher_error)
     @voucher_next_report = Kernel.tick_count + 120
   end
 end
@@ -98,17 +102,18 @@ module SnakeNestVoucherTop
         @voucher_top_rows = rows
       rescue
         @voucher_top_error = true
+        error_notify('Ranking unavailable.')
       end
     elsif Kernel.tick_count - @voucher_top_started > 1200
       @voucher_top_request = nil
       @voucher_top_error = true
+      error_notify('Ranking unavailable.')
     end
   end
 
   def voucher_top_screen
     frame('ONLINE TOP', 'LAST 14 DAYS')
     if @voucher_top_error
-      label(640, 530, 'RANKING UNAVAILABLE', 18, [0, 200, 200], 1)
       voucher_top_open if button(520, 300, 240, 45, 'RETRY')
     elsif !@voucher_top_rows
       label(640, 530, 'LOADING RANKING...', 18, [0, 200, 200], 1)
