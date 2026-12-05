@@ -1004,13 +1004,19 @@ module Main
     label(x + CARD_W - 5, y + 16, count.nil? ? '' : count.to_s, 12, [0, 220, 220], 2)
   end
 
+  def hand_card_x(index, count)
+    spacing = count > 7 ? [723.0 / (count - 1), 105].min : 105
+    (274 + index * spacing).round
+  end
+
   def battle_table(enemy_hp, player_hp, enemy_energy, player_energy, enemy_hand_count, enemy_deck_count, enemy_discard_id, player_deck_count, player_discard_id, player_discard_foil = false)
     rect(0, 0, 1280, 720, [0, 9, 9])
     [518, 343, 168].each { |y| rect(0, y, 1280, 2, [0, 95, 95]) }
     pile(LEFT_PILE_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id)
     pile(RIGHT_PILE_X, ENEMY_HAND_Y, 'DECK', enemy_deck_count)
-    n = [enemy_hand_count || 0, 7].min
-    n.times { |i| card_back(640 - (n - 1) * 52.5 + i * 105 - CARD_W / 2, ENEMY_HAND_Y, CARD_W, CARD_H) }
+    n = enemy_hand_count || 0
+    spacing = n > 7 ? [723.0 / (n - 1), 105].min : 105
+    n.times { |i| card_back((640 - (n - 1) * spacing / 2 + i * spacing - CARD_W / 2).round, ENEMY_HAND_Y, CARD_W, CARD_H) }
     label(15, 470, "ENEMY PLATES  #{enemy_energy || '?'}", 15, [255, 0, 0])
     label(125, 510, "ENEMY HP  #{enemy_hp}", (@hp_pulse && @hp_pulse > 0 ? 22 : 17), [255, 0, 0], 1)
     label(125, 305, "YOUR HP  #{player_hp}", (@hp_pulse && @hp_pulse > 0 ? 22 : 17), [0, 255, 255], 1)
@@ -1567,7 +1573,7 @@ module Main
     elsif step && step[:type] == :discard && step[:id]
       t = step[:elapsed].to_f / step[:duration]
       t = 1.0 - (1.0 - t) ** 2
-      from_x = step[:lane] ? board_lane_x(online_lane(view, step[:lane])) : (step[:owner] == :me ? 274 + (step[:hand_index] || 0) * 105 : 640)
+      from_x = step[:lane] ? board_lane_x(online_lane(view, step[:lane])) : (step[:owner] == :me ? hand_card_x(step[:hand_index] || 0, view['me']['hand'].length + 1) : 640)
       from_y = step[:lane] ? (step[:owner] == :me ? PLAYER_ROW_Y : ENEMY_ROW_Y) : (step[:owner] == :me ? PLAYER_HAND_Y : ENEMY_HAND_Y)
       to_x, to_y = step[:owner] == :me ? [RIGHT_PILE_X, PLAYER_HAND_Y] : [LEFT_PILE_X, ENEMY_HAND_Y]
       moving_x = from_x + (to_x - from_x) * t
@@ -1579,7 +1585,7 @@ module Main
       t = 1.0 - (1.0 - t) ** 3
       if step[:type] == :deal
         if step[:owner] == :me
-          dest = 274 + view['me']['hand'].length * 105
+          dest = hand_card_x(view['me']['hand'].length, view['me']['hand'].length + 1)
           card(LEFT_PILE_X + (dest - LEFT_PILE_X) * t, PLAYER_HAND_Y, step[:id], true, false, CARD_W, CARD_H, nil, false)
         else
           card_back(RIGHT_PILE_X + (640 - RIGHT_PILE_X) * t, ENEMY_HAND_Y, CARD_W, CARD_H)
@@ -1587,7 +1593,7 @@ module Main
       else
         visual_lane = online_lane(view, step[:lane])
         dest = board_lane_x(visual_lane)
-        start_x = step[:owner] == :me ? 274 + (step[:hand_index] || 0) * 105 : 640
+        start_x = step[:owner] == :me ? hand_card_x(step[:hand_index] || 0, view['me']['hand'].length + 1) : 640
         start_y = step[:owner] == :me ? PLAYER_HAND_Y : ENEMY_HAND_Y
         end_y = step[:owner] == :me ? PLAYER_ROW_Y : ENEMY_ROW_Y
         card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false)
@@ -1648,9 +1654,13 @@ module Main
     render_online_animation(view)
     slot_hover_sound
     paragraph(10, 230, @net_leaving ? 'Leaving the duel...' : @net_message, 13, 260, [0, 200, 200]) unless @net_message_error
+    if my_turn && !@net_request && !@net_leaving
+      (me['hand'].length - 1).downto(0) do |i|
+        begin_card_drag(:online_hand, i, me['hand'][i], hand_card_x(i, me['hand'].length), PLAYER_HAND_Y, CARD_W, CARD_H, true)
+      end
+    end
     me['hand'].each_with_index do |id, i|
-      x = 274 + i * 105
-      begin_card_drag(:online_hand, i, id, x, PLAYER_HAND_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving
+      x = hand_card_x(i, me['hand'].length)
       card(x, PLAYER_HAND_Y, id, true, false, CARD_W, CARD_H) unless reserve_drag_render_slot?(:online_hand, i)
     end
     render_battle_drop_targets
@@ -1899,13 +1909,13 @@ module Main
     @dying = []
     @record_wounds = false
     @hp_pulse = 0
-    3.times { queue_draw }
-    3.times { @animation_queue << { type: :enemy_draw, duration: 30 } }
+    4.times { queue_draw }
+    4.times { @animation_queue << { type: :enemy_draw, duration: 30 } }
     @message = 'Dealing cards...' if battle_busy?
   end
 
   def draw_card
-    @hand << @draw.shift if !@draw.empty? && @hand.length < 7
+    @hand << @draw.shift unless @draw.empty?
   end
 
   def allowed_lane?(side, lane)
@@ -1932,7 +1942,7 @@ module Main
       error_notify(@message)
     else
       @energy -= CARDS[id][:cost]
-      from_x = @play_from ? @play_from[0] : 274 + @selected * 105
+      from_x = @play_from ? @play_from[0] : hand_card_x(@selected, @hand.length)
       from_y = @play_from ? @play_from[1] : PLAYER_HAND_Y
       @hand.delete_at(@selected)
       @selected = nil
@@ -1996,10 +2006,12 @@ module Main
     !!@animation || (@animation_queue && !@animation_queue.empty?)
   end
 
-  def queue_draw
-    return if @hand.length + @animation_queue.count { |event| event[:type] == :draw } >= 7
+  def queue_draw(front = false)
     entry = @draw.shift
-    @animation_queue << { type: :draw, id: card_id(entry), foil: card_foil?(entry), entry: copy_run_card(entry), duration: 30 } if entry
+    return false unless entry
+    event = { type: :draw, id: card_id(entry), foil: card_foil?(entry), entry: copy_run_card(entry), duration: 30 }
+    front ? @animation_queue.unshift(event) : @animation_queue << event
+    true
   end
 
   def queue_attacks(side_name)
@@ -2023,7 +2035,8 @@ module Main
     @battle_message_error = false
     queue_attacks(:player)
     @animation_queue << { type: :collect_wounds, duration: 1 }
-    @animation_queue << { type: :enemy_draw, duration: 30 }
+    @animation_queue << { type: :player_end_draw, duration: 1 }
+    @animation_queue << { type: :enemy_begin, duration: 1 }
     @animation_queue << { type: :enemy_plan, duration: 1 }
     @animation_queue << { type: :enemy_play, duration: 36 }
     @animation_queue << { type: :enemy_phase, duration: 1 }
@@ -2048,8 +2061,7 @@ module Main
       @animation = @animation_queue.shift
       @animation[:elapsed] = 0
       if @animation[:type] == :enemy_draw
-        @enemy_energy = 2
-        @animation[:id] = @enemy_draw.shift if @enemy_hand.length < 7
+        @animation[:id] = @enemy_draw.shift
       elsif @animation[:type] == :enemy_play
         choices = (0...LANES).to_a.select { |i| allowed_lane?(@enemy, i) }
         @animation[:lane] = choices.sample unless choices.empty?
@@ -2104,6 +2116,10 @@ module Main
         play_card_sound
       end
       @message = 'Drag a card onto an empty lane.' if @animation_queue.empty?
+    when :player_end_draw
+      queue_draw(true)
+    when :enemy_begin
+      @enemy_energy = 2
     when :enemy_plan
       planned = @enemy_hand.dup
       available = @enemy_energy
@@ -2135,6 +2151,7 @@ module Main
     when :enemy_phase
       queue_attacks(:enemy)
       @animation_queue << { type: :collect_wounds, duration: 1 }
+      @animation_queue << { type: :enemy_draw, duration: 30 }
       @animation_queue << { type: :new_turn, duration: 1 }
     when :collect_wounds
       @animation_queue.unshift({ type: :resolve_wounds, duration: 1 })
@@ -2163,8 +2180,7 @@ module Main
     when :new_turn
       @turn += 1
       @energy = 2
-      drawn = queue_draw
-      @message = drawn ? 'A new card and 2 plates. The nest watches.' : 'No card drawn. You have 2 plates.'
+      @message = 'Your turn. You have 2 plates.'
       @battle_message_error = false
     end
   end
@@ -2269,7 +2285,7 @@ module Main
     progress = [event[:elapsed].to_f / event[:duration], 1.0].min
     eased = 1.0 - (1.0 - progress) ** 3
     if event[:type] == :draw
-      target_x = 274 + @hand.length * 105
+      target_x = hand_card_x(@hand.length, @hand.length + 1)
       card(LEFT_PILE_X + (target_x - LEFT_PILE_X) * eased, PLAYER_HAND_Y, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
     elsif event[:type] == :play
       target_x = board_lane_x(event[:lane])
@@ -2555,11 +2571,16 @@ module Main
     end
     slot_hover_sound
     paragraph(10, 230, @message, 13, 260, [0, 200, 200]) unless @battle_message_error
+    unless battle_busy?
+      (@hand.length - 1).downto(0) do |i|
+        entry = @hand[i]
+        begin_card_drag(:offline_hand, i, card_id(entry), hand_card_x(i, @hand.length), PLAYER_HAND_Y, CARD_W, CARD_H, card_foil?(entry))
+      end
+    end
     @hand.each_with_index do |entry, i|
-      x = 274 + i * 105
+      x = hand_card_x(i, @hand.length)
       id = card_id(entry)
       foil = card_foil?(entry)
-      begin_card_drag(:offline_hand, i, id, x, PLAYER_HAND_Y, CARD_W, CARD_H, foil) unless battle_busy?
       card(x, PLAYER_HAND_Y, id, foil, false, CARD_W, CARD_H, nil, true, entry) unless reserve_drag_render_slot?(:offline_hand, i)
     end
     render_battle_drop_targets

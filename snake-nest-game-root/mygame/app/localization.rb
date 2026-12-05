@@ -83,6 +83,7 @@ module SnakeNestLocalization
     'Lane blocked. An opposing SIREN can force a lane.' => 'Ячейка недоступна: сирена может ограничивать розыгрыш.',
     'Not enough energy this turn.' => 'Недостаточно пластин.', 'Playing a card...' => 'Розыгрыш карты...',
     'Resolving attacks...' => 'Карты атакуют...', 'Play another card or end your turn.' => 'Разыграй карту или заверши ход.',
+    'Your turn. You have 2 plates.' => 'Твой ход. У тебя 2 пластины.',
     'A new card and 2 plates. The nest watches.' => 'Новая карта и 2 пластины. Гнездо наблюдает.',
     'No card drawn. You have 2 plates.' => 'Карта не получена. У тебя 2 пластины.',
     'The run is over. Temporary cards are lost.' => 'Забег окончен. Временные карты потеряны.',
