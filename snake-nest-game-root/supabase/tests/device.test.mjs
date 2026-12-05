@@ -85,3 +85,21 @@ test('auto login denies occupied account without exposing created auth session',
  const result=await deviceService(request({action:'auto_login',installation_id:installation,installation_key:key},{'cf-connecting-ip':'192.0.2.1'}),env,fetcher);
  assert.equal(result.status,409); assert.deepEqual(await result.json(),{error:'Someone is already playing on this account'});
 });
+
+
+test('release accepts empty PostgREST void response', async () => {
+ const fetcher=async(url)=>url.endsWith('/auth/v1/user')?ok({id:user}):new Response(null,{status:204});
+ const r=await deviceService(request({action:'release',lease_token:lease}),env,fetcher);
+ assert.equal(r.status,200); assert.deepEqual(await r.json(),{released:true});
+});
+
+test('failed last-online update releases newly claimed lease', async () => {
+ let released=false; const fetcher=async(url)=>{
+  if(url.endsWith('/auth/v1/user'))return ok({id:user});
+  if(url.endsWith('/snake_nest_claim_active_account'))return ok({claimed:true,lease_token:lease});
+  if(url.endsWith('/snake_nest_touch_trusted_devices'))return new Response('',{status:500});
+  if(url.endsWith('/snake_nest_release_active_account')){released=true;return new Response(null,{status:204});}
+  throw new Error('unexpected');
+ };
+ const r=await deviceService(request({action:'claim'}),env,fetcher); assert.equal(r.status,503); assert.equal(released,true);
+});

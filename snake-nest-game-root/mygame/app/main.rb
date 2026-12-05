@@ -223,7 +223,7 @@ module Main
   end
 
   def breadcrumb_navigate(destination)
-    return if @account_request || @progress_request
+    return if @account_request || @progress_request || @device_request
     if @screen == :online_battle
       @net_leaving = true
       return

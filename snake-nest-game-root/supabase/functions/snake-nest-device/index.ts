@@ -12,7 +12,9 @@ type Env = { get(name: string): string | undefined };
 export async function deviceService(request: Request, env: Env, fetcher = fetch): Promise<Response> {
   if (request.method !== 'POST') return reply({ error: 'Method not allowed' }, 405);
   const base = env.get('SUPABASE_URL'), service = env.get('SUPABASE_SERVICE_ROLE_KEY'), anon = env.get('SUPABASE_ANON_KEY');
-  const encryption = env.get('SNAKE_NEST_DEVICE_ENCRYPTION_KEY');
+  // Stable dedicated key is preferred. On existing deployments the service
+  // key is the fallback; rotating it requires re-encrypting trusted keys first.
+  const encryption = env.get('SNAKE_NEST_DEVICE_ENCRYPTION_KEY') || service;
   if (!base || !service || !anon || !encryption || encryption.length < 32) return reply({ error: 'Device service unavailable' }, 503);
   let input: any;
   try {
@@ -26,6 +28,7 @@ export async function deviceService(request: Request, env: Env, fetcher = fetch)
   const rpc = async (name: string, body: object) => {
     const result = await fetcher(`${base}/rest/v1/rpc/${name}`, { method: 'POST', headers: admin, body: JSON.stringify(body) });
     if (!result.ok) throw new Error('RPC failed');
+    if (result.status === 204) return null;
     return result.json();
   };
   const parseSession = (token: string) => {
@@ -78,7 +81,8 @@ export async function deviceService(request: Request, env: Env, fetcher = fetch)
         await rpc('snake_nest_release_active_account', { target, auth_session: identity.session, lease_token: lease.lease_token });
         return reply({ trusted: false });
       }
-      await rpc('snake_nest_touch_trusted_devices', { target });
+      try { await rpc('snake_nest_touch_trusted_devices', { target }); }
+      catch { await rpc('snake_nest_release_active_account', { target, auth_session: identity.session, lease_token: lease.lease_token }); throw new Error('Account unavailable'); }
       return reply({ trusted: true, access_token: tokens.access_token, refresh_token: tokens.refresh_token, expires_in: tokens.expires_in, lease_token: lease.lease_token });
     }
     const authorization = request.headers.get('authorization') || '';
@@ -89,7 +93,8 @@ export async function deviceService(request: Request, env: Env, fetcher = fetch)
     if (input.action === 'claim') {
       const lease = await claim(target, auth_session);
       if (!lease?.claimed || !secretPattern.test(lease.lease_token || '')) return reply({ error: 'Someone is already playing on this account' }, 409);
-      await rpc('snake_nest_touch_trusted_devices', { target });
+      try { await rpc('snake_nest_touch_trusted_devices', { target }); }
+      catch { await rpc('snake_nest_release_active_account', { target, auth_session, lease_token: lease.lease_token }); throw new Error('Account unavailable'); }
       return reply(lease);
     }
     if (typeof input.lease_token !== 'string' || !secretPattern.test(input.lease_token)) return reply({ error: 'Invalid session' }, 401);
