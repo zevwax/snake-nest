@@ -82,6 +82,11 @@ module SnakeNestDevice
 
   def device_update
     now = Time.now.to_i
+    if @device_logout_request && (@device_logout_request[:complete] || now - @device_logout_started > 15)
+      DR.http_post_body("#{SnakeNestAccount::AUTH_ROOT}/auth/v1/logout?scope=local", '{}', @device_logout_headers + ['Content-Length: 2'])
+      @device_logout_request = nil
+      @device_logout_headers = nil
+    end
     if @device_lease && @device_deadline && now >= @device_deadline
       progress_cache_write(progress_snapshot_json, true) if @progress_loaded && @account_id
       progress_cloud_reset
@@ -177,10 +182,15 @@ module SnakeNestDevice
     auth_present_text(:nest_settings_text)
   end
 
-  def device_release
+  def device_release(revoke_auth = false)
     return unless @device_lease && @account_token
     body = '{"action":"release","lease_token":' + account_json_string(@device_lease) + '}'
-    DR.http_post_body(DEVICE_URL, body, account_headers(@account_token) + ["Content-Length: #{body.bytesize}"])
+    release = DR.http_post_body(DEVICE_URL, body, account_headers(@account_token) + ["Content-Length: #{body.bytesize}"])
+    if revoke_auth
+      @device_logout_request = release
+      @device_logout_headers = account_headers(@account_token)
+      @device_logout_started = Time.now.to_i
+    end
     @device_lease = nil
     @device_request = nil
   end
