@@ -3218,3 +3218,33 @@ def test_trust_choice_survives_password_prompt args, assert
   assert.equal! :account_password, game.instance_variable_get(:@screen)
   assert.equal! true, game.instance_variable_get(:@device_trust_checked)
 end
+
+def test_trusted_device_view_renders_complete_combination args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :account_devices)
+  game.instance_variable_set(:@device_rows, [{ 'id' => '12345678-1234-1234-1234-123456789abc', 'address' => '192.0.2.1', 'installation_id' => 'abcdefab-1234-1234-1234-123456789abc', 'installation_key' => 'a' * 64 }])
+  args.outputs[:nest_scene].primitives.clear
+  game.device_screen
+  text = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.true! text.include?('IP: 192.0.2.1')
+  assert.true! text.include?('ID: abcdefab-1234-1234-1234-123456789abc')
+  assert.true! text.include?('KEY: ' + 'a' * 64)
+end
+
+def test_device_deadline_stops_game_and_preserves_progress args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_set(:@account_token, 'token')
+  game.instance_variable_set(:@device_lease, 'a' * 64)
+  game.instance_variable_set(:@device_deadline, Time.now.to_i - 1)
+  game.instance_variable_set(:@progress_loaded, true)
+  def game.progress_snapshot_json; '{"snapshot":true}'; end
+  def game.progress_cache_write(snapshot, dirty); @captured_device_cache = [snapshot,dirty]; end
+  def game.device_release; @device_lease = nil; end
+  game.device_update
+  assert.equal! ['{"snapshot":true}', true], game.instance_variable_get(:@captured_device_cache)
+  assert.equal! :account_login, game.instance_variable_get(:@screen)
+  assert.equal! nil, game.instance_variable_get(:@account_token)
+end
