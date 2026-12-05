@@ -303,11 +303,11 @@ def test_drag_only_and_foil_survives_play_and_discard args, assert
   game.instance_variable_set(:@energy, 4)
   game.instance_variable_set(:@hand, [{ id: 'alpha', foil: true }])
   mouse = args.inputs.mouse
-  mouse.buttons.left.down = TestClick.new(320, 50)
-  game.begin_card_drag(:offline_hand, 0, 'alpha', 305, 20, 82, 120, true)
+  mouse.buttons.left.down = TestClick.new(Main::HAND_LEFT + 15, Main::PLAYER_HAND_Y + 30)
+  game.begin_card_drag(:offline_hand, 0, 'alpha', Main::HAND_LEFT, Main::PLAYER_HAND_Y, 82, 120, true)
   assert.true! !!game.instance_variable_get(:@drag)
   mouse.buttons.left.down = nil
-  mouse.buttons.left.up = TestClick.new(370, 280)
+  mouse.buttons.left.up = TestClick.new(game.board_lane_x(0) + 30, Main::PLAYER_ROW_Y + 50)
   game.finish_card_drag
   mouse.buttons.left.up = nil
   assert.equal! nil, game.instance_variable_get(:@drag)
@@ -480,10 +480,10 @@ def test_discard_hand_and_board_grant_plates_after_flight args, assert
   240.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, [{ id: 'snake', foil: true }])
   mouse = args.inputs.mouse
-  mouse.buttons.left.down = TestClick.new(320, 50)
-  game.begin_card_drag(:offline_hand, 0, 'snake', 305, 20, 82, 120, true)
+  mouse.buttons.left.down = TestClick.new(Main::HAND_LEFT + 15, Main::PLAYER_HAND_Y + 30)
+  game.begin_card_drag(:offline_hand, 0, 'snake', Main::HAND_LEFT, Main::PLAYER_HAND_Y, 82, 120, true)
   mouse.buttons.left.down = nil
-  mouse.buttons.left.up = TestClick.new(1100, 50)
+  mouse.buttons.left.up = TestClick.new(Main::RIGHT_PILE_X + 10, Main::PLAYER_HAND_Y + 30)
   game.finish_card_drag
   mouse.buttons.left.up = nil
   assert.equal! 0, game.instance_variable_get(:@hand).length
@@ -496,7 +496,7 @@ def test_discard_hand_and_board_grant_plates_after_flight args, assert
   mouse.buttons.left.down = TestClick.new(game.board_lane_x(2) + 25, 260)
   game.begin_card_drag(:offline_board, 2, 'alpha', game.board_lane_x(2) + 19, 252, 82, 120, true)
   mouse.buttons.left.down = nil
-  mouse.buttons.left.up = TestClick.new(1100, 50)
+  mouse.buttons.left.up = TestClick.new(Main::RIGHT_PILE_X + 10, Main::PLAYER_HAND_Y + 30)
   game.finish_card_drag
   mouse.buttons.left.up = nil
   assert.equal! nil, game.instance_variable_get(:@player)[2]
@@ -997,7 +997,7 @@ def test_battle_layout_follows_resource_dimensions args, assert
   game.start_run
   game.start_battle
   240.times { game.update_battle_animation }
-  assert.equal! [294, 491, 688, 885], (0...4).map { |i| game.board_lane_x(i) }
+  assert.equal! [470, 556, 642, 728], (0...4).map { |i| game.board_lane_x(i) }
   assert.equal! 43, (Main::CARD_W / Main::PIXEL_X).round
   assert.equal! 67, (Main::CARD_H / Main::PIXEL_Y).round
   game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: game.card_id(game.instance_variable_get(:@hand)[0]) })
@@ -1683,10 +1683,10 @@ def test_release_gate_and_banner args, assert
   game.instance_variable_set(:@in_tick, false)
   game.instance_variable_set(:@release_latest, nil)
   assert.equal! false, game.online_start
-  game.release_apply({ 'latest_version' => 16, 'download_url' => nil }, false)
+  game.release_apply({ 'latest_version' => 17, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 17, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
+  game.release_apply({ 'latest_version' => 18, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
@@ -1696,8 +1696,8 @@ def test_release_gate_and_banner args, assert
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
-  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 17 })
-  assert.equal! 17, game.instance_variable_get(:@release_latest)
+  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 18 })
+  assert.equal! 18, game.instance_variable_get(:@release_latest)
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
 end
 
@@ -1762,8 +1762,8 @@ end
 def test_build_stamp_is_last_even_over_transition args, assert
   game = new_game
   game.tick args
-  assert.equal! 'V 0016  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
-  assert.equal! 'V 0016  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
+  assert.equal! 'V 0017  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
+  assert.equal! 'V 0017  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
   args.outputs.primitives.clear
   args.outputs[:nest_build_stamp].primitives.clear
   game.instance_variable_set(:@transition, { to: :play, elapsed: 15 })
@@ -1774,7 +1774,7 @@ def test_build_stamp_is_last_even_over_transition args, assert
   assert.equal! 255, output[-3][:a], 'stamp remains over fully black transition'
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! 16, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
+  assert.equal! 17, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
 end
 
 def test_voucher_reward_gives_normal_card_and_is_staged args, assert
@@ -3455,7 +3455,7 @@ def test_online_deck_drag_sends_one_selected_operation args, assert
   [[:online_main_deck, 'alpha', 'end_main'], [:online_side_deck, 'mouse', 'end_side']].each do |kind, id, op|
     game.instance_variable_set(:@test_ops, [])
     game.instance_variable_set(:@drag, { kind: kind, index: 0, id: id, dx: 0, dy: 0, start_x: 100, start_y: 20 })
-    mouse.buttons.left.up = TestClick.new(500, 40)
+    mouse.buttons.left.up = TestClick.new(500, Main::PLAYER_HAND_Y + 10)
     assert.true! game.perform_card_drop
     assert.equal! [[op, nil, nil]], game.instance_variable_get(:@test_ops)
   end
@@ -3474,4 +3474,27 @@ def test_offline_opponent_uses_side_deck_after_main_runs_out args, assert
   game.instance_variable_set(:@enemy_hand, [])
   game.update_battle_animation
   assert.equal! ['mouse'], game.instance_variable_get(:@enemy_hand)
+end
+
+def test_new_battle_blueprint_uses_player_names_and_saved_rubies args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'ru')
+  game.instance_variable_get(:@account_fields)[:username] = 'my_username'
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_table(9, 8, 2, 5, 0, 0, nil, 0, nil, false, 'rival_name', 4, 7)
+  parts = args.outputs[:nest_scene].primitives
+  texts = parts.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.true! texts.include?('my_username')
+  assert.true! texts.include?('rival_name')
+  assert.true! texts.include?('РУБИНЫ 7')
+  assert.true! texts.include?('РУБИНЫ 4')
+  assert.true! texts.include?('САЙД')
+  assert.true! texts.include?('СБРОС')
+  assert.true! parts.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('resources_9fd8ab4/screens/battle/hand_player.png') }
+  assert.equal! 24, parts.count { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/heart.png') }
+  assert.equal! 24, parts.count { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/plate.png') }
+  assert.true! Main::PLAYER_HAND_Y + Main::CARD_H <= 188
+  assert.true! Main::PLAYER_ROW_Y + Main::CARD_H <= Main::ENEMY_ROW_Y
+  assert.true! Main::ENEMY_HAND_Y + Main::CARD_H < 690
 end

@@ -5,7 +5,9 @@ module SnakeNestLocalization
     'IMMORTAL - Cannot be lost on defeat.' => 'БЕССМЕРТНЫЙ - Не теряется при поражении.',
     'ACCOUNT' => 'АККАУНТ', 'SIGN IN OR CREATE ACCOUNT' => 'ВОЙТИ ИЛИ СОЗДАТЬ АККАУНТ',
     'SIGN IN' => 'ВОЙТИ', 'SIGN UP' => 'РЕГИСТРАЦИЯ', 'CREATE ACCOUNT' => 'СОЗДАТЬ АККАУНТ', 'SIGN OUT' => 'ВЫЙТИ',
-    'MOUSE' => 'МЫШЬ', 'NUTRITIOUS' => 'ПИТАТЕЛЬНЫЙ', 'SIDE' => 'САЙД', 'MAIN' => 'ОСНОВ',
+    'RUBIES' => 'РУБИНЫ', 'PLAYER' => 'ИГРОК', 'OPPONENT' => 'СОПЕРНИК', 'COMPUTER' => 'КОМПЬЮТЕР',
+    'DISCARD' => 'СБРОС', 'HAND' => 'РУКА', 'TABLE' => 'СТОЛ',
+    'MOUSE' => 'МЫШЬ', 'NUTRITIOUS' => 'ПИТАТЕЛЬНЫЙ', 'SIDE' => 'САЙД', 'MAIN' => 'ОСНОВНАЯ',
     'NUTRITIOUS - Discard from hand for 2 plates.' => 'ПИТАТЕЛЬНЫЙ - За сброс с руки даёт 2 пластины.',
     'Play a card or drag a deck card into your hand.' => 'Разыграй карту или перетащи карту из колоды в руку.',
     'HACKER' => 'ХАКЕР', 'BALLAST' => 'БАЛЛАСТ', 'KILL HACKER' => 'УБИТЬ ХАКЕРА', 'CLOSE' => 'ЗАКРЫТЬ',
@@ -127,7 +129,7 @@ module SnakeNestLocalization
     'Choose a card with at least one sigil.' => 'Выбери карту хотя бы с одним сигилом.',
     'Choose another copy of the same card.' => 'Выбери вторую такую же карту.', 'Choose the card to receive its sigils.' => 'Выбери карту, которая получит сигилы.',
     'Those cards cannot be combined.' => 'Эти карты нельзя объединить.',
-    'THE SHOP' => 'МАГАЗИН', 'SPEND FANGS ON BONUS ENCOUNTERS' => 'ТРАТЬ КЛЫКИ НА БОНУСНЫЕ ВСТРЕЧИ',
+    'THE SHOP' => 'МАГАЗИН', 'SPEND RUBIES ON BONUS ENCOUNTERS' => 'ТРАТЬ РУБИНЫ НА БОНУСНЫЕ ВСТРЕЧИ',
     'BUY' => 'КУПИТЬ', 'LEAVE SHOP' => 'ПОКИНУТЬ МАГАЗИН', 'RUN ENCOUNTER' => 'ВСТРЕЧА В ЗАБЕГЕ',
     'CHOOSE' => 'ВЫБРАТЬ', 'END RUN AND SAVE VOUCHERS' => 'ЗАВЕРШИТЬ ЗАБЕГ И СОХРАНИТЬ ВАУЧЕРЫ', 'CONTINUE RUN' => 'ПРОДОЛЖИТЬ ЗАБЕГ',
     'SELECT' => 'ВЫБРАТЬ', 'SKIP' => 'ПРОПУСТИТЬ', 'THE RUN IS OVER' => 'ЗАБЕГ ЗАВЕРШЁН',
@@ -155,7 +157,7 @@ module SnakeNestLocalization
       ['RUN DECK', 'КОЛОДА'], ['RESERVE PAGE', 'СТРАНИЦА ЗАПАСА'], ['RESERVE', 'ЗАПАС'],
       ['Found vouchers to save:', 'Найдено ваучеров для сохранения:'], ['Reached the river.', 'Река достигнута.'],
       ['found voucher(s) saved.', 'найденных ваучеров сохранено.'], ['ENCOUNTER', 'ВСТРЕЧА'], ['BOSS', 'БОСС'],
-      ['PLATES', 'ПЛАСТИНЫ'], ['FANGS', 'КЛЫКИ'], ['TURN', 'ХОД'], ['PAGE', 'СТРАНИЦА'], [' OF ', ' ИЗ ']
+      ['PLATES', 'ПЛАСТИНЫ'], ['RUBIES', 'РУБИНЫ'], ['TURN', 'ХОД'], ['PAGE', 'СТРАНИЦА'], [' OF ', ' ИЗ ']
     ]
     replacements.each { |from, to| value = value.gsub(from, to) }
     value

@@ -6,7 +6,7 @@ module SnakeNestProgressCodec
     :completed_runs, :run_counted, :counted_match_token, :started_battles, :counted_started_match_token, :difficulty, :master_unlocked, :run_difficulty, :location_number, :run_endless,
     :run_deck, :run_earned_foils, :run_staked_indices, :encounter, :boss_battle, :fangs, :map,
     :player, :enemy, :hand, :draw, :discard, :player_hp, :enemy_hp,
-    :enemy_energy, :enemy_discard, :enemy_draw, :enemy_hand, :turn, :energy, :hacker_autoplay_done,
+    :enemy_energy, :enemy_fangs, :enemy_discard, :enemy_draw, :enemy_hand, :turn, :energy, :hacker_autoplay_done,
     :selected, :message, :animation_queue, :animation, :battle_outcome, :wounds,
     :dying, :record_wounds, :hp_pulse, :shop_offers, :shop_after_boss,
     :bonus_type, :bonus_return, :bonus_selected, :bonus_page, :bonus_message,
