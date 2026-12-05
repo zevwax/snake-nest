@@ -25,6 +25,7 @@ module Main
   include SnakeNestDevice
   include SnakeNestErrorNotice
   CARDS = {
+    'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
     'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
     'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
@@ -52,6 +53,7 @@ module Main
   PLAYER_HAND_Y = 0
   ENEMY_HAND_Y = 520
   LEFT_PILE_X = 97
+  SIDE_PILE_X = 188
   RIGHT_PILE_X = 1083
   SAVE = 'snake_nest_save.txt'
   AUDIO_SAVE = 'snake_nest_audio.txt'
@@ -777,11 +779,11 @@ module Main
     headers = ["Content-Type: application/json", "apikey: #{ONLINE_KEY}",
                "Authorization: Bearer #{online_authorization}", "Content-Length: #{payload.bytesize}"]
     url = if op == 'history'
-            ONLINE_URL.sub('snake_nest_duel', 'snake_nest_history')
+            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_history_v4')
           elsif op == 'join'
-            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_join_v3')
+            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_join_v4')
           else
-            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_duel_v3')
+            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_duel_v4')
           end
     headers << "x-snake-lease: #{@device_lease}" if @device_lease
     @net_request = DR.http_post_body url, payload, headers
@@ -944,7 +946,7 @@ module Main
       end
       @net_view = data
       @net_history_due = true if @net_token
-      @net_selected = nil if operation == 'play' || operation == 'end'
+      @net_selected = nil if ['play', 'end_main', 'end_side'].include?(operation)
       @net_message = 'Opponent connected.'
       @net_message_error = false
       unless @net_leaving
@@ -1063,6 +1065,8 @@ module Main
     [518, 343, 168].each { |y| rect(0, y, 1280, 2, [0, 95, 95]) }
     pile(LEFT_PILE_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id)
     pile(RIGHT_PILE_X, ENEMY_HAND_Y, 'DECK', enemy_deck_count)
+    card_back(RIGHT_PILE_X - 91, ENEMY_HAND_Y, CARD_W, CARD_H)
+    label(RIGHT_PILE_X - 91 + CARD_W / 2, ENEMY_HAND_Y + 25, 'SIDE', 12, [255, 0, 0], 1)
     n = enemy_hand_count || 0
     spacing = n > 7 ? [723.0 / (n - 1), 105].min : 105
     n.times { |i| card_back((640 - (n - 1) * spacing / 2 + i * spacing - CARD_W / 2).round, ENEMY_HAND_Y, CARD_W, CARD_H) }
@@ -1071,6 +1075,9 @@ module Main
     label(125, 305, "YOUR HP  #{player_hp}", (@hp_pulse && @hp_pulse > 0 ? 22 : 17), [0, 255, 255], 1)
     label(1260, 480, "PLATES  #{player_energy}", 15, [0, 210, 210], 2)
     pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', player_deck_count)
+    label(LEFT_PILE_X + CARD_W / 2, PLAYER_HAND_Y + CARD_H - 3, 'MAIN', 12, [0, 220, 220], 1)
+    card_back(SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
+    label(SIDE_PILE_X + CARD_W / 2, PLAYER_HAND_Y + 25, 'SIDE', 12, [0, 220, 220], 1)
     pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil)
   end
 
@@ -1086,6 +1093,7 @@ module Main
   end
 
   CARD_DESCRIPTIONS = {
+    'mouse' => 'NUTRITIOUS - Discard from hand for 2 plates.',
     'hacker' => 'HACKER - Link your email to kill this card and protect your Snake Nest account. BALLAST - This card cannot be sacrificed.',
     'snake' => 'A simple snake. No sigil.',
     'double' => 'Attacks adjacent opposing lanes.',
@@ -1223,7 +1231,9 @@ module Main
     elsif d[:kind] == :bonus_slot
       @run_deck[(@bonus_slots || [])[d[:index]]]
     end
-    if [:reserve, :equipped].include?(d[:kind])
+    if [:offline_main_deck, :offline_side_deck, :online_main_deck, :online_side_deck].include?(d[:kind])
+      card_back(x, y, d[:w], d[:h])
+    elsif [:reserve, :equipped].include?(d[:kind])
       voucher(x, y, d[:id], d[:w], d[:h], false, false, d[:render_index])
     else
       online_view = @net_visual || @net_view
@@ -1277,6 +1287,17 @@ module Main
     @drag = nil
     return unless moved
     case d[:kind]
+    when :offline_main_deck, :offline_side_deck, :online_main_deck, :online_side_deck
+      return false unless point_in?(up, 274, PLAYER_HAND_Y, RIGHT_PILE_X - 274, CARD_H)
+      side = d[:kind] == :offline_side_deck || d[:kind] == :online_side_deck
+      if @screen == :battle && !battle_busy? && (d[:kind] == :offline_main_deck || d[:kind] == :offline_side_deck)
+        return !!end_turn(side ? :side : :main)
+      elsif @screen == :online_battle && @net_view && @net_view['status'] == 'playing' && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving && (d[:kind] == :online_main_deck || d[:kind] == :online_side_deck)
+        return false if !side && (@net_view['me']['deck'] || []).empty?
+        online_send(side ? 'end_side' : 'end_main')
+        return true
+      end
+      return false
     when :bonus_pool, :bonus_slot
       return !!bonus_drop_card(d, up)
     when :reserve
@@ -1294,8 +1315,9 @@ module Main
     when :offline_hand, :offline_board, :online_hand, :online_board
       if point_in?(up, RIGHT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
         if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[d[:index]]) == d[:id]
-          @discard << @hand.delete_at(d[:index])
-          @animation_queue << { type: :plate, duration: 30 }
+          entry = @hand.delete_at(d[:index])
+          @discard << entry
+          [1, sigil_count(entry, 'NUTRITIOUS') * 2].max.times { @animation_queue << { type: :plate, duration: 30 } }
           play_card_sound
           return true
         elsif d[:kind] == :offline_board && @screen == :battle && !battle_busy? && @player[d[:index]] && @player[d[:index]][:id] == d[:id]
@@ -1450,7 +1472,7 @@ module Main
         id = unit['id']
         index = owner == :me ? before['me']['hand'].index(id) : nil
         @net_steps << { type: :place, owner: owner, lane: lane, id: id, unit: copy_online_value(unit), energy: after[owner.to_s]['energy'], hand_index: index, duration: 30 }
-        @net_steps << { type: :dice, owner: owner, lane: lane, value: unit['max_hp'] || unit['hp'], duration: D6_TOTAL_TICKS } unless id == 'hacker'
+        @net_steps << { type: :dice, owner: owner, lane: lane, value: unit['max_hp'] || unit['hp'], duration: D6_TOTAL_TICKS } unless id == 'hacker' || id == 'mouse'
       elsif discard_owner
         side = discard_owner.to_s
         removed_lane = (0...LANES).find { |i| before[side]['board'][i] && !after[side]['board'][i] }
@@ -1462,6 +1484,13 @@ module Main
         # Linked email removes the Hacker without inventing an attack.
       elsif before['turn'] != after['turn'] || before['me']['hp'] != after['me']['hp'] || before['enemy']['hp'] != after['enemy']['hp'] || before['me']['board'] != after['me']['board'] || before['enemy']['board'] != after['enemy']['board']
         owner = before['turn'] == before['player'] ? :me : :enemy
+        if after['me']['hand'].length > before['me']['hand'].length
+          source = after['me']['deck'].length < before['me']['deck'].length ? :main : :side
+          @net_steps << { type: :deal, owner: :me, id: after['me']['hand'][-1], source: source, duration: 30 }
+        elsif after['enemy']['hand_count'] > before['enemy']['hand_count']
+          source = after['enemy']['deck_count'] < before['enemy']['deck_count'] ? :main : :side
+          @net_steps << { type: :deal, owner: :enemy, source: source, duration: 30 }
+        end
         order = (0...LANES).to_a
         order.reverse! if owner == :enemy
         order.each do |visual_lane|
@@ -1474,17 +1503,6 @@ module Main
           targets.each { |target| @net_steps << { type: :strike, owner: owner, lane: logical_lane, target_lane: target, duration: 32 } }
         end
         @net_steps << { type: :collect, duration: 1 }
-        if after['me']['hand'].length > before['me']['hand'].length
-          @net_steps << { type: :deal, owner: :me, id: after['me']['hand'][-1], duration: 30 }
-        elsif after['enemy']['hand_count'] > before['enemy']['hand_count']
-          @net_steps << { type: :deal, owner: :enemy, duration: 30 }
-        end
-      elsif before['turn'] != after['turn']
-        if after['me']['hand'].length > before['me']['hand'].length
-          @net_steps << { type: :deal, owner: :me, id: after['me']['hand'][-1], duration: 30 }
-        elsif after['enemy']['hand_count'] > before['enemy']['hand_count']
-          @net_steps << { type: :deal, owner: :enemy, duration: 30 }
-        end
       end
     end
     @net_steps << { type: :sync, view: after, duration: 1 }
@@ -1546,10 +1564,10 @@ module Main
     when :deal
       if step[:owner] == :me
         @net_visual['me']['hand'] << step[:id]
-        @net_visual['me']['deck'].shift unless @net_visual['me']['deck'].empty?
+        @net_visual['me']['deck'].shift unless step[:source] == :side || @net_visual['me']['deck'].empty?
       else
         @net_visual['enemy']['hand_count'] += 1
-        @net_visual['enemy']['deck_count'] = [@net_visual['enemy']['deck_count'] - 1, 0].max
+        @net_visual['enemy']['deck_count'] = [@net_visual['enemy']['deck_count'] - 1, 0].max unless step[:source] == :side
       end
       play_card_sound
     when :collect
@@ -1706,9 +1724,11 @@ module Main
       if step[:type] == :deal
         if step[:owner] == :me
           dest = hand_card_x(view['me']['hand'].length, view['me']['hand'].length + 1)
-          card(LEFT_PILE_X + (dest - LEFT_PILE_X) * t, PLAYER_HAND_Y, step[:id], true, false, CARD_W, CARD_H, nil, false)
+          source_x = step[:source] == :side ? SIDE_PILE_X : LEFT_PILE_X
+          card(source_x + (dest - source_x) * t, PLAYER_HAND_Y, step[:id], true, false, CARD_W, CARD_H, nil, false)
         else
-          card_back(RIGHT_PILE_X + (640 - RIGHT_PILE_X) * t, ENEMY_HAND_Y, CARD_W, CARD_H)
+          source_x = step[:source] == :side ? RIGHT_PILE_X - 91 : RIGHT_PILE_X
+          card_back(source_x + (640 - source_x) * t, ENEMY_HAND_Y, CARD_W, CARD_H)
         end
       else
         visual_lane = online_lane(view, step[:lane])
@@ -1775,6 +1795,8 @@ module Main
     slot_hover_sound
     paragraph(10, 230, @net_leaving ? 'Leaving the duel...' : @net_message, 13, 260, [0, 200, 200]) unless @net_message_error
     if my_turn && !@net_request && !@net_leaving
+      begin_card_drag(:online_main_deck, 0, me['deck'][0], LEFT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H) if me['deck'] && !me['deck'].empty?
+      begin_card_drag(:online_side_deck, 0, 'mouse', SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
       (me['hand'].length - 1).downto(0) do |i|
         begin_card_drag(:online_hand, i, me['hand'][i], hand_card_x(i, me['hand'].length), PLAYER_HAND_Y, CARD_W, CARD_H, true)
       end
@@ -1785,8 +1807,7 @@ module Main
     end
     render_battle_drop_targets
     finish_card_drag
-    with_button_group(['END TURN', 'RETREAT']) do
-      online_send('end') if button(1100, 400, 125, 45, 'END TURN', my_turn && !@net_request && !@net_leaving && !@drag)
+    with_button_group(['RETREAT']) do
       @net_leaving = true if button(1100, 345, 125, 40, 'RETREAT', !@net_leaving)
     end
   end
@@ -2021,7 +2042,7 @@ module Main
     @hacker_autoplay_done = false
     @energy = 2
     @selected = nil
-    @message = 'Drag a card onto an empty lane.'
+    @message = 'Play a card or drag a deck card into your hand.'
     @battle_message_error = false
     switch_screen(:battle)
     @animation_queue = []
@@ -2149,10 +2170,10 @@ module Main
     !!@animation || (@animation_queue && !@animation_queue.empty?)
   end
 
-  def queue_draw(front = false)
-    entry = @draw.shift
+  def queue_draw(front = false, source = :main)
+    entry = source == :side ? { id: 'mouse', foil: false } : @draw.shift
     return false unless entry
-    event = { type: :draw, id: card_id(entry), foil: card_foil?(entry), entry: copy_run_card(entry), duration: 30 }
+    event = { type: :draw, id: card_id(entry), foil: card_foil?(entry), entry: copy_run_card(entry), source: source, duration: 30 }
     front ? @animation_queue.unshift(event) : @animation_queue << event
     true
   end
@@ -2171,18 +2192,19 @@ module Main
     end
   end
 
-  def end_turn
-    return if battle_busy?
+  def end_turn(source = :main)
+    return false if battle_busy? || ![:main, :side].include?(source)
+    return false unless queue_draw(false, source)
     @selected = nil
     @message = 'Resolving attacks...'
     @battle_message_error = false
     queue_attacks(:player)
     @animation_queue << { type: :collect_wounds, duration: 1 }
-    @animation_queue << { type: :player_end_draw, duration: 1 }
     @animation_queue << { type: :enemy_begin, duration: 1 }
     @animation_queue << { type: :enemy_plan, duration: 1 }
     @animation_queue << { type: :enemy_play, duration: 36 }
     @animation_queue << { type: :enemy_phase, duration: 1 }
+    true
   end
 
   def update_battle_animation
@@ -2205,6 +2227,10 @@ module Main
       @animation[:elapsed] = 0
       if @animation[:type] == :enemy_draw
         @animation[:id] = @enemy_draw.shift
+        if !@animation[:id] && @animation[:fallback_side]
+          @animation[:id] = 'mouse'
+          @animation[:source] = :side
+        end
       elsif @animation[:type] == :enemy_play
         choices = (0...LANES).to_a.select { |i| allowed_lane?(@enemy, i) }
         @animation[:lane] = choices.sample unless choices.empty?
@@ -2246,12 +2272,14 @@ module Main
     when :play
       play_card_sound
       entry = event[:entry] || { id: event[:id], foil: event[:foil] }
-      rolls = Array.new(entry[:dice] || 1) { rand(6) + 1 }
-      total = rolls.inject(0) { |sum, value| sum + value }
+      rolls = event[:id] == 'mouse' ? [] : Array.new(entry[:dice] || 1) { rand(6) + 1 }
+      total = event[:id] == 'mouse' ? 1 : rolls.inject(0) { |sum, value| sum + value }
       @player[event[:lane]] = make_unit(event[:id], event[:foil], total, entry)
-      @player[event[:lane]][:dice_rolls] = rolls.dup
-      @animation_queue.unshift({ type: :dice, owner: :player, lane: event[:lane], value: total, rolls: rolls, duration: D6_TOTAL_TICKS })
-      @message = 'Play another card or end your turn.'
+      unless rolls.empty?
+        @player[event[:lane]][:dice_rolls] = rolls.dup
+        @animation_queue.unshift({ type: :dice, owner: :player, lane: event[:lane], value: total, rolls: rolls, duration: D6_TOTAL_TICKS })
+      end
+      @message = 'Play a card or drag a deck card into your hand.'
       @battle_message_error = false
     when :enemy_draw
       if event[:id]
@@ -2270,10 +2298,11 @@ module Main
       actions = []
       can_play = (0...LANES).any? { |i| allowed_lane?(@enemy, i) }
       while can_play && planned.length > 1 && !planned.any? { |id| CARDS[id][:cost] <= available }
-        planned.pop
-        available += 1
+        discarded = planned.pop
+        gained = discarded == 'mouse' ? 2 : 1
+        available += gained
         actions << { type: :enemy_discard_hand, duration: 24 }
-        actions << { type: :enemy_plate, duration: 30 }
+        gained.times { actions << { type: :enemy_plate, duration: 30 } }
       end
       actions.reverse.each { |action| @animation_queue.unshift(action) }
     when :enemy_discard_hand
@@ -2286,16 +2315,19 @@ module Main
     when :enemy_play
       if event[:id]
         play_card_sound
-        @enemy[event[:lane]] = make_unit(event[:id], false, rand(6) + 1)
-        @enemy[event[:lane]][:dice_rolls] = [@enemy[event[:lane]][:max_hp]]
-        @animation_queue.unshift({ type: :dice, owner: :enemy, lane: event[:lane], value: @enemy[event[:lane]][:hp], duration: D6_TOTAL_TICKS })
+        hp = event[:id] == 'mouse' ? 1 : rand(6) + 1
+        @enemy[event[:lane]] = make_unit(event[:id], false, hp)
+        if event[:id] != 'mouse'
+          @enemy[event[:lane]][:dice_rolls] = [hp]
+          @animation_queue.unshift({ type: :dice, owner: :enemy, lane: event[:lane], value: hp, duration: D6_TOTAL_TICKS })
+        end
       end
     when :plate
       @energy += 1
     when :enemy_phase
       queue_attacks(:enemy)
       @animation_queue << { type: :collect_wounds, duration: 1 }
-      @animation_queue << { type: :enemy_draw, duration: 30 }
+      @animation_queue << { type: :enemy_draw, fallback_side: true, duration: 30 }
       @animation_queue << { type: :new_turn, duration: 1 }
     when :collect_wounds
       @animation_queue.unshift({ type: :resolve_wounds, duration: 1 })
@@ -2359,6 +2391,7 @@ module Main
 
   def dice_values(unit)
     return [] unless unit
+    return [] if (unit[:id] || unit['id']) == 'mouse'
     rolls = unit[:dice_rolls] || unit['dice_rolls']
     return rolls if rolls.is_a?(Array) && !rolls.empty? && rolls.all? { |v| v.is_a?(Integer) && v.between?(1, 6) }
     # Online authoritative units and old single-die saves include max_hp.
@@ -2430,12 +2463,14 @@ module Main
     eased = 1.0 - (1.0 - progress) ** 3
     if event[:type] == :draw
       target_x = hand_card_x(@hand.length, @hand.length + 1)
-      card(LEFT_PILE_X + (target_x - LEFT_PILE_X) * eased, PLAYER_HAND_Y, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
+      source_x = event[:source] == :side ? SIDE_PILE_X : LEFT_PILE_X
+      card(source_x + (target_x - source_x) * eased, PLAYER_HAND_Y, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
     elsif event[:type] == :play
       target_x = board_lane_x(event[:lane])
       card(event[:from_x] + (target_x - event[:from_x]) * eased, event[:from_y] + (PLAYER_ROW_Y - event[:from_y]) * eased, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
     elsif event[:type] == :enemy_draw
-      card_back(RIGHT_PILE_X + (640 - RIGHT_PILE_X) * eased, ENEMY_HAND_Y, CARD_W, CARD_H)
+      source_x = event[:source] == :side ? RIGHT_PILE_X - 91 : RIGHT_PILE_X
+      card_back(source_x + (640 - source_x) * eased, ENEMY_HAND_Y, CARD_W, CARD_H)
     else
       target_x = board_lane_x(event[:lane])
       card(640 + (target_x - 640) * eased, ENEMY_HAND_Y + (ENEMY_ROW_Y - ENEMY_HAND_Y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false)
@@ -2621,7 +2656,7 @@ module Main
     end
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
-    health_text = hp ? hp.to_s : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6')
+    health_text = hp ? hp.to_s : (id == 'mouse' ? '1' : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6'))
     [[data[:cost].to_s, 7, 57], [translate(attack_text.to_s), 7, 3], [health_text, 35, 3]].each do |value, vx, vy|
       safe = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }[0, 3].join
       card_pixel_text(p, safe, vx, vy, 18, 1, [0, 0, 0])
@@ -2720,6 +2755,8 @@ module Main
     slot_hover_sound
     paragraph(10, 230, @message, 13, 260, [0, 200, 200]) unless @battle_message_error
     unless battle_busy?
+      begin_card_drag(:offline_main_deck, 0, card_id(@draw[0]), LEFT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H) unless @draw.empty?
+      begin_card_drag(:offline_side_deck, 0, 'mouse', SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
       (@hand.length - 1).downto(0) do |i|
         entry = @hand[i]
         begin_card_drag(:offline_hand, i, card_id(entry), hand_card_x(i, @hand.length), PLAYER_HAND_Y, CARD_W, CARD_H, card_foil?(entry))
@@ -2736,8 +2773,7 @@ module Main
     render_battle_animation
     render_dying_cards
     render_wounds
-    with_button_group(['END TURN', 'RETREAT']) do
-      end_turn if button(1100, 400, 125, 45, 'END TURN', !battle_busy? && !@drag)
+    with_button_group(['RETREAT']) do
       lost_battle if button(1100, 345, 125, 40, 'RETREAT', !battle_busy?)
     end
   end
@@ -2824,7 +2860,7 @@ module Main
     @bonus_message = BONUS_DESCRIPTIONS[type]
     @bonus_message_error = false
     if type == :cards || type == :treasure
-      @bonus_choices = (CARDS.keys - ['hacker']).shuffle.first(type == :cards ? 3 : 2)
+      @bonus_choices = (CARDS.keys - ['hacker', 'mouse']).shuffle.first(type == :cards ? 3 : 2)
     end
     switch_screen(:bonus)
   end

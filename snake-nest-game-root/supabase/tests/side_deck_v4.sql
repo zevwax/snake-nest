@@ -1,0 +1,42 @@
+begin;
+do $$
+declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); su uuid:=gen_random_uuid(); sv uuid:=gen_random_uuid(); ku text; kv text; a jsonb; b jsonb; token1 text; token2 text; r jsonb; h jsonb;
+begin
+ insert into auth.users(id,email,encrypted_password,email_confirmed_at) values (u,'side-'||u||'@snake-nest.invalid','x',now()),(v,'side-'||v||'@snake-nest.invalid','x',now());
+ insert into auth.sessions(id,user_id) values(su,u),(sv,v);
+ ku:=public.snake_nest_claim_active_account(u,su)->>'lease_token'; kv:=public.snake_nest_claim_active_account(v,sv)->>'lease_token';
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'session_id',su)::text,true);
+ perform set_config('request.headers',jsonb_build_object('x-snake-lease',ku)::text,true);
+ a:=public.snake_nest_join_v4('["snake","double","alpha","snake","siren"]',16,0); token1:=a->>'token';
+ if a->>'status'<>'waiting' then raise exception 'first join %',a; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',v,'session_id',sv)::text,true);
+ perform set_config('request.headers',jsonb_build_object('x-snake-lease',kv)::text,true);
+ b:=public.snake_nest_join_v4('["snake","double","alpha","snake","siren"]',16,0); token2:=b->>'token';
+ if b->>'status'<>'matched' then raise exception 'second join %',b; end if;
+ r:=public.snake_nest_duel_v4('end_side',16,token2,null,null,0);
+ if r->>'error'<>'Not your turn' then raise exception 'out of turn %',r; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'session_id',su)::text,true);
+ perform set_config('request.headers',jsonb_build_object('x-snake-lease',ku)::text,true);
+ r:=public.snake_nest_duel_v4('end',16,token1,null,null,0);
+ if r->>'error'<>'Invalid operation' then raise exception 'old end operation accepted %',r; end if;
+ r:=public.snake_nest_duel_v4('end_side',16,token1,null,null,0);
+ if r->>'turn'<>'1' or r->'me'->'hand'->>4<>'mouse' or jsonb_array_length(r->'me'->'deck')<>1 then raise exception 'side selection failed %',r; end if;
+ h:=public.snake_nest_history_v4(token1,16,0);
+ if jsonb_array_length(h->'events')<1 then raise exception 'history failed %',h; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',v,'session_id',sv)::text,true);
+ perform set_config('request.headers',jsonb_build_object('x-snake-lease',kv)::text,true);
+ r:=public.snake_nest_duel_v4('end_main',16,token2,null,null,0);
+ if r->>'turn'<>'0' or jsonb_array_length(r->'me'->'deck')<>0 or jsonb_array_length(r->'me'->'hand')<>5 then raise exception 'main selection failed %',r; end if;
+ r:=public.snake_nest_duel_v4('end_main',16,token2,null,null,0);
+ if r->>'error'<>'Not your turn' then raise exception 'duplicate accepted %',r; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'session_id',su)::text,true);
+ perform set_config('request.headers',jsonb_build_object('x-snake-lease',ku)::text,true);
+ r:=public.snake_nest_duel_v4('discard_hand',16,token1,null,4,0);
+ if r->'me'->>'energy'<>'4' then raise exception 'nutrition failed %',r; end if;
+ perform set_config('request.headers','{}',true);
+ begin
+  perform public.snake_nest_duel_v4('poll',16,token1,null,null,0);
+  raise exception 'missing lease accepted';
+ exception when invalid_authorization_specification then null; end;
+end $$;
+rollback;
