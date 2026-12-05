@@ -71,11 +71,18 @@ export async function nameAuth(request: Request, env: Env, fetcher = fetch): Pro
     const budget = await fetcher(`${base}/rest/v1/rpc/snake_nest_reserve_login`, { method: 'POST', headers: admin, body: JSON.stringify({ login_name: username }) });
     if (!budget.ok) throw new Error('Budget unavailable');
     if (await budget.json() !== true) return json({ error: 'Please try again later' }, 429);
-    const lookup = await fetcher(`${base}/rest/v1/snake_nest_profiles?username=eq.${encodeURIComponent(username)}&select=id,passwordless`, { headers: admin });
+    const lookup = await fetcher(`${base}/rest/v1/snake_nest_profiles?username=eq.${encodeURIComponent(username)}&select=id,passwordless,password_email_notice_pending`, { headers: admin });
     if (!lookup.ok) throw new Error('Profile unavailable');
     const rows = await lookup.json();
     if (!Array.isArray(rows) || rows.length !== 1 || !uuid.test(rows[0].id)) return json({ error: 'Account not found' }, 404);
-    if (action === 'check' && !rows[0].passwordless) return json({ password_required: true });
+    if (action === 'check' && !rows[0].passwordless) {
+      if (!rows[0].password_email_notice_pending) return json({ password_required: true });
+      const detail = await fetcher(`${base}/auth/v1/admin/users/${encodeURIComponent(rows[0].id)}`, { headers: admin });
+      if (!detail.ok) throw new Error('Account unavailable');
+      const info = await detail.json();
+      const email = typeof info.email === 'string' && !info.email.toLowerCase().endsWith('@snake-nest.invalid') ? info.email : '';
+      return json(email ? { password_required: true, password_sent_email: email } : { password_required: true });
+    }
     if (action === 'login' && rows[0].passwordless) return json({ error: 'Password not set' }, 400);
     const user = await fetcher(`${base}/auth/v1/admin/users/${encodeURIComponent(rows[0].id)}`, { headers: admin });
     if (!user.ok) throw new Error('Account unavailable');
@@ -91,7 +98,14 @@ export async function nameAuth(request: Request, env: Env, fetcher = fetch): Pro
     const token = await fetcher(`${base}/auth/v1/token?grant_type=password`, { method: 'POST', headers: publicHeaders, body: JSON.stringify({ email: userInfo.email, password }) });
     if (token.status === 429) return json({ error: 'Please try again later' }, 429);
     if (!token.ok) return json({ error: 'Invalid credentials' }, 401);
-    return session(await token.json(), username);
+    const loggedIn = await token.json();
+    if (rows[0].password_email_notice_pending) {
+      // Never suppress a successful sign-in if clearing the informational flag fails.
+      await fetcher(`${base}/rest/v1/snake_nest_profiles?id=eq.${encodeURIComponent(rows[0].id)}`, {
+        method: 'PATCH', headers: admin, body: JSON.stringify({ password_email_notice_pending: false }),
+      }).catch(() => {});
+    }
+    return session(loggedIn, username);
   } catch {
     await cleanup();
     return json({ error: 'Account service unavailable' }, 503);

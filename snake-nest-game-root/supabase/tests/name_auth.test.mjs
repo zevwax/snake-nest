@@ -83,3 +83,34 @@ test('password login delegates verification to auth', async () => {
   assert.equal(result.status,200); assert.equal(passwordSeen,'my-password');
   assert.deepEqual(await result.json(),{...sess,username:'snake'});
 });
+
+
+test('pending first password login displays email, then successful login clears notice', async () => {
+  const calls = [];
+  const fetcher = async (url, opts) => {
+    calls.push([url, opts]);
+    if (url.endsWith('snake_nest_reserve_login')) return ok(true);
+    if (url.includes('/snake_nest_profiles?') && opts.method === 'PATCH') return ok([]);
+    if (url.includes('/snake_nest_profiles?')) return ok([{ id, passwordless: false, password_email_notice_pending: true }]);
+    if (url.includes('/admin/users/')) return ok({ id, email: 'player@example.com' });
+    if (url.includes('/auth/v1/token?')) return ok(sess);
+    throw Error(url);
+  };
+  const check = await nameAuth(req({ action: 'check', username: 'snake' }), env, fetcher);
+  assert.deepEqual(await check.json(), { password_required: true, password_sent_email: 'player@example.com' });
+  const login = await nameAuth(req({ action: 'login', username: 'snake', password: 'blue_chair' }), env, fetcher);
+  assert.equal(login.status, 200);
+  assert.ok(calls.some(([, opts]) => opts.method === 'PATCH' && JSON.parse(opts.body).password_email_notice_pending === false));
+});
+
+test('failed password login leaves the pending email notice intact', async () => {
+  let patched = false;
+  const result = await nameAuth(req({ action: 'login', username: 'snake', password: 'bad' }), env, async (url, opts) => {
+    if (url.endsWith('snake_nest_reserve_login')) return ok(true);
+    if (url.includes('/snake_nest_profiles?')) { if (opts.method === 'PATCH') patched = true; return ok([{ id, passwordless: false, password_email_notice_pending: true }]); }
+    if (url.includes('/admin/users/')) return ok({ id, email: 'player@example.com' });
+    if (url.includes('/auth/v1/token?')) return new Response('', { status: 401 });
+    throw Error(url);
+  });
+  assert.equal(result.status, 401); assert.equal(patched, false);
+});

@@ -19,6 +19,7 @@ module SnakeNestAccount
     @account_refresh_at = nil
     @account_id = nil
     @account_passwordless = false
+    @password_sent_email = nil
     @account_confirmed_email = ''
     @account_request = nil
     @account_action = nil
@@ -161,6 +162,7 @@ module SnakeNestAccount
         @screen = :account_password
         @account_focus = :password
         @account_fields[:password] = ''
+        @password_sent_email = data['password_sent_email'].is_a?(String) ? data['password_sent_email'] : nil
         @editor_field = nil
         @account_message = ''
         @account_message_error = false
@@ -314,6 +316,9 @@ module SnakeNestAccount
 
   def account_password_screen
     account_text_input
+    unless (@password_sent_email || '').empty?
+      paragraph(180, 510, translate('We sent your password to: %{email}').gsub('%{email}', @password_sent_email), 9, 920)
+    end
     auth_inline_field(420, 'Password:', :password)
     account_send(:name_login) if auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request)
     account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")

@@ -5,6 +5,7 @@ module SnakeNestLocalization
     'IMMORTAL - Cannot be lost on defeat.' => 'БЕССМЕРТНЫЙ - Не теряется при поражении.',
     'ACCOUNT' => 'АККАУНТ', 'SIGN IN OR CREATE ACCOUNT' => 'ВОЙТИ ИЛИ СОЗДАТЬ АККАУНТ',
     'SIGN IN' => 'ВОЙТИ', 'SIGN UP' => 'РЕГИСТРАЦИЯ', 'CREATE ACCOUNT' => 'СОЗДАТЬ АККАУНТ', 'SIGN OUT' => 'ВЫЙТИ',
+    'We sent your password to: %{email}' => 'Мы отправили ваш пароль на эл. почту: %{email}',
     'Name:' => 'Имя:', 'CHECK' => 'ПРОВЕРИТЬ',
     'Email:' => 'Почта:', 'Username:' => 'Имя:', 'Password:' => 'Пароль:',
     'Have an account? Sign in' => 'Есть аккаунт? Войти', "Don't have an account? Sign up" => 'Нет аккаунта? Регистрация',

@@ -3109,3 +3109,16 @@ def test_started_battles_count_across_offline_and_online_once args, assert
   game.count_started_battle('another-duel')
   assert.equal! 3, game.instance_variable_get(:@started_battles)
 end
+
+def test_password_check_displays_sent_email_before_first_login args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'ru')
+  game.account_response(:name_check, { 'password_required' => true, 'password_sent_email' => 'player@example.com' })
+  assert.equal! :account_password, game.instance_variable_get(:@screen)
+  assert.equal! 'player@example.com', game.instance_variable_get(:@password_sent_email)
+  args.outputs[:nest_scene].primitives.clear
+  game.account_password_screen
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }.join(' ')
+  assert.true! labels.include?('player@example.com')
+end
