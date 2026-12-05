@@ -1,0 +1,187 @@
+# Trusted installation and per-process account lease. Installation keys are
+# issued by the server's cryptographic RNG, never by DragonRuby's srand UUID.
+module SnakeNestDevice
+  DEVICE_FILE = 'snake_nest_installation.json'
+  DEVICE_URL = 'https://ieypkiicvvnmvnvkxlea.supabase.co/functions/v1/snake-nest-device'
+
+  def device_setup
+    @device_request = nil
+    @device_lease = nil
+    @device_trust_checked = false
+    @device_installation = nil
+    begin
+      raw = DR.read_file(DEVICE_FILE)
+      data = DR.parse_json(raw) if raw && !raw.empty?
+      if data.is_a?(Hash) && device_valid_uuid?(data['installation_id']) && device_valid_key?(data['installation_key'])
+        @device_installation = data
+      end
+    rescue
+      @device_installation = nil
+    end
+    device_send(:auto_login) if @device_installation
+  end
+
+  def device_valid_uuid?(value)
+    return false unless value.is_a?(String) && value.length == 36
+    value.chars.each_with_index.all? { |c,i| [8,13,18,23].include?(i) ? c == '-' : ('0'..'9').include?(c) || ('a'..'f').include?(c) }
+  end
+
+  def device_valid_key?(value)
+    value.is_a?(String) && value.length == 64 && value.chars.all? { |c| ('0'..'9').include?(c) || ('a'..'f').include?(c) }
+  end
+
+  def device_send(action, extra = {})
+    return false if @device_request
+    body = '{"action":' + account_json_string(action.to_s)
+    if [:trust, :auto_login].include?(action)
+      return false unless @device_installation
+      body += ',"installation_id":' + account_json_string(@device_installation['installation_id'])
+      body += ',"installation_key":' + account_json_string(@device_installation['installation_key'])
+    end
+    body += ',"lease_token":' + account_json_string(@device_lease) if @device_lease && [:trust,:heartbeat,:release,:list,:delete].include?(action)
+    extra.each { |key,value| body += ',' + account_json_string(key) + ':' + account_json_string(value) }
+    body += '}'
+    @device_action = action
+    @device_sent_at = Time.now.to_i
+    @device_request = DR.http_post_body(DEVICE_URL, body, account_headers(@account_token) + ["Content-Length: #{body.bytesize}"])
+    true
+  end
+
+  def device_claim_login
+    @device_lease = nil
+    @screen = :account_loading
+    @transition = nil
+    device_send(:claim)
+  end
+
+  def device_login_failed(message)
+    device_release if @device_lease && @account_token
+    @account_token = nil
+    @account_refresh_token = nil
+    @device_lease = nil
+    @transition = nil
+    @screen = :account_login
+    @account_focus = :username
+    DR.start_text_input
+    @account_message = message
+    @account_message_error = true
+    error_notify(message)
+  end
+
+  def device_continue_login
+    if @device_trust_checked
+      if @device_installation
+        device_send(:trust)
+      else
+        device_send(:new_installation)
+      end
+    else
+      account_send(:get)
+    end
+  end
+
+  def device_update
+    now = Time.now.to_i
+    if @device_lease && @device_deadline && now >= @device_deadline
+      progress_cache_write(progress_snapshot_json, true) if @progress_loaded && @account_id
+      progress_cloud_reset
+      device_login_failed('Session expired. Please sign in again.')
+      return
+    end
+    if @device_request
+      request = @device_request
+      action = @device_action
+      if request[:complete]
+        @device_request = nil
+        begin
+          data = DR.parse_json(request[:response_data].to_s)
+          if request[:http_response_code] != 200
+            raise(data.is_a?(Hash) && data['error'].is_a?(String) ? data['error'] : 'Device service unavailable')
+          end
+          raise 'Invalid server response' unless data.is_a?(Hash)
+          if action == :auto_login
+            return unless @screen == :auth_choice && !@account_request && !@account_token
+            if data['trusted'] == true && device_valid_key?(data['lease_token']) && data['access_token'].is_a?(String) && data['refresh_token'].is_a?(String)
+              @device_lease = data['lease_token']
+              @device_deadline = @device_sent_at + 75
+              @device_heartbeat_at = now + 25
+              account_response(:resume, data)
+            end
+          elsif action == :claim
+            raise 'Someone is already playing on this account' unless data['claimed'] == true && device_valid_key?(data['lease_token'])
+            @device_lease = data['lease_token']
+            @device_deadline = @device_sent_at + 75
+            @device_heartbeat_at = now + 25
+            device_continue_login
+          elsif action == :new_installation
+            raise 'Invalid server response' unless device_valid_uuid?(data['installation_id']) && device_valid_key?(data['installation_key'])
+            @device_installation = { 'installation_id' => data['installation_id'], 'installation_key' => data['installation_key'] }
+            DR.write_file(DEVICE_FILE, '{"installation_id":' + account_json_string(data['installation_id']) + ',"installation_key":' + account_json_string(data['installation_key']) + '}')
+            device_send(:trust)
+          elsif action == :trust
+            raise 'Device service unavailable' unless data['trusted'] == true
+            account_send(:get)
+          elsif action == :heartbeat
+            raise 'Session expired. Please sign in again.' unless data['active'] == true
+            @device_deadline = @device_sent_at + 75
+            @device_heartbeat_at = now + 25
+          elsif action == :list
+            @device_rows = data['devices'].is_a?(Array) ? data['devices'] : []
+          elsif action == :delete
+            device_send(:list)
+          end
+        rescue => e
+          if action == :auto_login
+            @account_message = e.message
+            @account_message_error = true
+            error_notify(@account_message) unless @account_message.empty?
+          elsif action == :heartbeat
+            @device_heartbeat_at = now + 5
+          elsif [:claim,:new_installation,:trust].include?(action)
+            device_login_failed(e.message)
+          else
+            error_notify('Device service unavailable')
+          end
+        end
+      elsif now - @device_sent_at > 15
+        @device_request = nil
+        if action == :heartbeat
+          @device_heartbeat_at = now + 5
+        elsif [:claim,:new_installation,:trust].include?(action)
+          device_login_failed('Device service unavailable')
+        end
+      end
+    elsif @device_lease && now >= (@device_heartbeat_at || 0)
+      device_send(:heartbeat)
+    end
+  end
+
+  def device_screen
+    rect(0, 0, 1280, 720, [0, 9, 9])
+    label(60, 625, 'TRUSTED DEVICES', 10, [0, 210, 210])
+    rows = @device_rows || []
+    last_page = [[((rows.length - 1) / 3).to_i, 0].max, 0].max
+    @device_page = [[@device_page || 0, 0].max, last_page].min
+    rows[(@device_page * 3), 3].to_a.each_with_index do |row, index|
+      y = 555 - index * 145
+      label(65, y, "IP: #{row['address']}", 6, [0, 190, 190])
+      label(65, y - 27, "ID: #{row['installation_id']}", 6, [0, 190, 190])
+      label(65, y - 54, "KEY: #{row['installation_key']}", 5, [0, 190, 190])
+      if device_valid_uuid?(row['id']) && auth_submit_button(1030, y - 65, 180, 45, 'DELETE', !@device_request, :nest_settings_text)
+        device_send(:delete, { 'device_id' => row['id'] })
+      end
+    end
+    @device_page -= 1 if @device_page > 0 && auth_submit_button(300, 65, 180, 45, 'PREV', !@device_request, :nest_settings_text)
+    @device_page += 1 if @device_page < last_page && auth_submit_button(800, 65, 180, 45, 'NEXT', !@device_request, :nest_settings_text)
+    account_open(:account_settings) if auth_submit_button(530, 65, 220, 45, 'BACK', !@device_request, :nest_settings_text)
+    auth_present_text(:nest_settings_text)
+  end
+
+  def device_release
+    return unless @device_lease && @account_token
+    body = '{"action":"release","lease_token":' + account_json_string(@device_lease) + '}'
+    DR.http_post_body(DEVICE_URL, body, account_headers(@account_token) + ["Content-Length: #{body.bytesize}"])
+    @device_lease = nil
+    @device_request = nil
+  end
+end

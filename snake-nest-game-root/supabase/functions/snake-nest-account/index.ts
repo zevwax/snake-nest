@@ -48,12 +48,17 @@ export async function account(request: Request, env: { get(name: string): string
     body = JSON.parse(raw);
     if (!body || typeof body.action !== 'string') throw new Error();
   } catch { return response({ error: 'Invalid request' }, 400); }
-  const headers = { apikey: anon, Authorization: bearer, 'Content-Type': 'application/json' };
+  // Forward the per-process lease to PostgREST so restrictive profile
+  // policies can authorize reads and writes after lease enforcement is enabled.
+  const lease = request.headers.get('x-snake-lease') || '';
+  const headers = { apikey: anon, Authorization: bearer, 'Content-Type': 'application/json', ...(lease ? { 'x-snake-lease': lease } : {}) };
   try {
     const current = await fetcher(`${base}/auth/v1/user`, { headers });
     if (!current.ok) return response({ error: 'Unauthorized' }, 401);
     const user = await current.json();
     if (typeof user.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(user.id)) return response({ error: 'Unauthorized' }, 401);
+    const live = await fetcher(`${base}/rest/v1/rpc/snake_nest_require_active_account_lease`, { method: 'POST', headers, body: '{}' });
+    if (!live.ok) return response({ error: 'Session expired' }, 401);
     const profileUrl = `${base}/rest/v1/snake_nest_profiles?id=eq.${encodeURIComponent(user.id)}`;
     if (body.action === 'get') {
       const profile = await fetcher(`${profileUrl}&select=username,passwordless,linked_email`, { headers });

@@ -340,6 +340,7 @@ module SnakeNestProgressCloud
     @progress_pending_action = nil
     playtime_stop
     if action == :quit
+      device_release
       DR.request_quit
     elsif action == :sign_out || action == :switch_account || action == :switch_to_profile || action == :add_profile || action == :go_root
       if action == :sign_out
@@ -347,6 +348,7 @@ module SnakeNestProgressCloud
         # Local logout revokes this session without invalidating other devices.
         DR.http_post_body("#{SnakeNestAccount::AUTH_ROOT}/auth/v1/logout?scope=local", '{}', account_headers(@account_token) + ['Content-Length: 2']) if @account_token
       end
+      device_release
       @previous_account_id = @account_id unless action == :sign_out
       profile_id = @pending_profile_id
       @pending_profile_id = nil

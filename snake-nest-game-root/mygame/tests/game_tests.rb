@@ -1908,10 +1908,11 @@ def test_name_registration_accepts_session_and_assigned_name args, assert
   game = new_game
   game.tick args
   def game.account_send(action, value = nil); @sent_action = action; end
+  def game.device_claim_login; @sent_action = :claim; end
   game.account_response(:name_register, { 'username' => 'snake_1234', 'access_token' => 'token', 'refresh_token' => 'refresh', 'expires_in' => 3600 })
   assert.equal! 'snake_1234', game.instance_variable_get(:@account_fields)[:username]
   assert.equal! 'token', game.instance_variable_get(:@account_token)
-  assert.equal! :get, game.instance_variable_get(:@sent_action)
+  assert.equal! :claim, game.instance_variable_get(:@sent_action)
 end
 
 def test_email_reminder_requires_two_runs_more_than_fifteen_minutes_and_no_email args, assert
@@ -3179,4 +3180,41 @@ def test_hacker_removed_when_email_linked args, assert
   game.account_response(:link_email, { 'linked' => true, 'email' => 'player@example.com' })
   assert.equal! nil, game.instance_variable_get(:@enemy)[0]
   assert.equal! 'snake', game.instance_variable_get(:@enemy)[1][:id]
+end
+
+def test_device_claim_required_before_loading_account args, assert
+  game = new_game
+  game.tick args
+  def game.account_send(action, value = nil); @sent_action = action; end
+  game.instance_variable_set(:@device_trust_checked, false)
+  game.instance_variable_set(:@account_token, 'token')
+  game.instance_variable_set(:@device_action, :claim)
+  game.instance_variable_set(:@device_sent_at, Time.now.to_i)
+  game.instance_variable_set(:@device_request, { complete: true, http_response_code: 200, response_data: '{"claimed":true,"lease_token":"' + 'a' * 64 + '"}' })
+  game.device_update
+  assert.equal! 'a' * 64, game.instance_variable_get(:@device_lease)
+  assert.equal! :get, game.instance_variable_get(:@sent_action)
+  assert.true! game.account_headers('token').include?('x-snake-lease: ' + 'a' * 64)
+end
+
+def test_device_busy_account_rejects_login args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_token, 'token')
+  game.instance_variable_set(:@device_action, :claim)
+  game.instance_variable_set(:@device_sent_at, Time.now.to_i)
+  game.instance_variable_set(:@device_request, { complete: true, http_response_code: 409, response_data: '{"error":"Someone is already playing on this account"}' })
+  game.device_update
+  assert.equal! nil, game.instance_variable_get(:@account_token)
+  assert.equal! :account_login, game.instance_variable_get(:@screen)
+  assert.equal! 'Someone is already playing on this account', game.instance_variable_get(:@account_message)
+end
+
+def test_trust_choice_survives_password_prompt args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@device_trust_checked, true)
+  game.account_response(:name_check, { 'password_required' => true })
+  assert.equal! :account_password, game.instance_variable_get(:@screen)
+  assert.equal! true, game.instance_variable_get(:@device_trust_checked)
 end

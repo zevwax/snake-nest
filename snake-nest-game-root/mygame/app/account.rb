@@ -8,6 +8,7 @@ module SnakeNestAccount
   end
 
   def account_setup
+    @device_trust_checked = false
     @account_fields = { email: '', password: '', username: '' }
     @editor_field = nil
     @editor_drag = false
@@ -44,7 +45,9 @@ module SnakeNestAccount
   end
 
   def account_headers(token = nil)
-    ["Content-Type: application/json", "apikey: #{Main::ONLINE_KEY}", "Authorization: Bearer #{token || Main::ONLINE_KEY}"]
+    headers = ["Content-Type: application/json", "apikey: #{Main::ONLINE_KEY}", "Authorization: Bearer #{token || Main::ONLINE_KEY}"]
+    headers << "x-snake-lease: #{@device_lease}" if @device_lease && token
+    headers
   end
 
   def account_send(action, value = nil)
@@ -180,7 +183,7 @@ module SnakeNestAccount
         @account_refresh_at = Kernel.tick_count + [duration - 120, 60].max * 60
         session_remember if action == :refresh || action == :resume
         if action == :login || action == :resume
-          account_send(:get)
+          action == :resume && @device_lease ? account_send(:get) : device_claim_login
         else
           @account_message = ''
           @account_message_error = false
@@ -312,8 +315,8 @@ module SnakeNestAccount
   def auth_choice_screen
     rect(0, 0, 1280, 720, [0, 9, 9])
     with_button_group(['SIGN UP', 'SIGN IN']) do
-      account_open(:account_register) if auth_submit_button(400, 420, 480, 56, 'SIGN UP', !@account_request)
-      account_open(:account_login) if auth_submit_button(400, 335, 480, 56, 'SIGN IN', !@account_request)
+      account_open(:account_register) if auth_submit_button(400, 420, 480, 56, 'SIGN UP', !@account_request && !@device_request)
+      account_open(:account_login) if auth_submit_button(400, 335, 480, 56, 'SIGN IN', !@account_request && !@device_request)
     end
     auth_present_text
   end
@@ -324,7 +327,12 @@ module SnakeNestAccount
     auth_placeholder(:username, 420)
     account_send(:name_check) if auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request)
     account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")
-    paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty? || @account_message_error
+    rect(420, 280, 24, 24, [0, 10, 10])
+    border(420, 280, 24, 24, [0, 190, 190])
+    rect(425, 285, 14, 14, [0, 220, 220]) if @device_trust_checked
+    @device_trust_checked = !@device_trust_checked if !@account_request && hit?(420, 280, 24, 24)
+    label(456, 302, 'Trust this device', 9, [0, 190, 190])
+    paragraph(180, 240, @account_message, 9, 920) unless @account_message.to_s.empty? || @account_message_error
     auth_present_text
   end
 
@@ -390,6 +398,13 @@ module SnakeNestAccount
       end
     end
     paragraph(120, 220, @account_message, 9, 1000) unless @account_message_error
+    if auth_submit_button(440, 155, 400, 45, 'TRUSTED DEVICES', !@account_request && !@device_request, :nest_settings_text)
+      @device_rows = []
+      @device_page = 0
+      device_send(:list)
+      DR.stop_text_input
+      switch_screen(:account_devices)
+    end
     if auth_submit_button(440, 95, 400, 45, 'SWITCH ACCOUNT', !@account_request, :nest_settings_text)
       @progress_pending_action = :switch_account
       @progress_dirty = true

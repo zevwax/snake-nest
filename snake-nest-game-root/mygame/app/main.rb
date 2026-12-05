@@ -7,6 +7,7 @@ require 'app/account.rb'
 require 'app/progress_codec.rb'
 require 'app/progress_cloud.rb'
 require 'app/sessions.rb'
+require 'app/device.rb'
 require 'app/error_notice.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
@@ -21,6 +22,7 @@ module Main
   include SnakeNestProgressCodec
   include SnakeNestProgressCloud
   include SnakeNestSessions
+  include SnakeNestDevice
   include SnakeNestErrorNotice
   CARDS = {
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
@@ -84,6 +86,7 @@ module Main
     @card_index = 0
     @tooltip = nil
     account_update if @account_request
+    device_update
     progress_cloud_poll if @progress_request
     progress_apply_loaded if @progress_needs_apply
     release_update
@@ -146,6 +149,7 @@ module Main
     when :account_password then account_password_screen
     when :account_register then account_register_screen
     when :account_settings then account_settings_screen
+    when :account_devices then device_screen
     when :account_loading then progress_loading_screen
     when :menu then menu
     when :play then play_menu
@@ -196,6 +200,7 @@ module Main
     when :account_login then root + [['SIGN IN', :account_login]]
     when :account_password then root + [['SIGN IN', :account_login], ['PASSWORD', :account_password]]
     when :accounts, :account_loading then root + [['ACCOUNTS', :accounts]]
+    when :account_devices then root + [['MENU', :menu], ['ACCOUNT', :account_settings], ['TRUSTED DEVICES', :account_devices]]
     else
       root += [['MENU', :menu]]
       case @screen
@@ -361,6 +366,7 @@ module Main
     # Saved refresh tokens alone are not proof that this installation and
     # current network have been trusted. Start at SN until trust is verified.
     DR.start_text_input
+    device_setup
   end
 
   # The temporarily disabled Fetch cards are hidden but preserved in saves.
@@ -777,6 +783,7 @@ module Main
           else
             ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_duel_v3')
           end
+    headers << "x-snake-lease: #{@device_lease}" if @device_lease
     @net_request = DR.http_post_body url, payload, headers
     @net_op = op
     @net_started = Kernel.tick_count

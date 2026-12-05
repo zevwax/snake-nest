@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { account } from '../functions/snake-nest-account/index.ts';
+import { account as realAccount } from '../functions/snake-nest-account/index.ts';
+const account = (request, env, fetcher) => realAccount(request, env, (url, opts) => url.endsWith('/snake_nest_require_active_account_lease') ? Promise.resolve(new Response('null', {status:200})) : fetcher(url,opts));
 const env = { get: n => ({ SUPABASE_URL: 'https://example.invalid', SUPABASE_ANON_KEY: 'anon' })[n] };
 const id = '0e44e138-cefb-45c1-9881-296f5a81ec81';
 const req = body => new Request('https://example.invalid', { method: 'POST', headers: { authorization: 'Bearer valid.token' }, body: JSON.stringify(body) });
@@ -107,4 +108,17 @@ test('rejected or ambiguous delivery never invokes account finalization', async 
     assert.equal(result.status,503);
     assert.equal(calls.some(url=>url.endsWith('/snake_nest_finish_email_link')),false);
   }
+});
+
+
+test('forwards per-process lease to profile requests', async () => {
+ const seen=[]; const req=new Request('https://example.invalid',{method:'POST',headers:{authorization:'Bearer valid.token','x-snake-lease':'a'.repeat(64)},body:JSON.stringify({action:'get'})});
+ const r=await account(req,env,async (url,opts)=>{seen.push(opts.headers);return url.endsWith('/auth/v1/user')?ok({id,email:'a@example.invalid',created_at:'2026-01-01T00:00:00Z'}):ok([{username:'snake',passwordless:true}]);});
+ assert.equal(r.status,200); assert.equal(seen[1]['x-snake-lease'],'a'.repeat(64));
+});
+
+
+test('account service rejects requests without a live account lease', async () => {
+ const calls=[]; const r=await realAccount(req({action:'password',value:'safe_password'}),env,async (url,opts)=>{calls.push(url); if(url.endsWith('/auth/v1/user'))return ok({id}); if(url.endsWith('/snake_nest_require_active_account_lease'))return new Response('',{status:401});throw new Error('unexpected');});
+ assert.equal(r.status,401); assert.equal((await r.json()).error,'Session expired'); assert.equal(calls.length,2);
 });
