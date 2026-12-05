@@ -3092,3 +3092,20 @@ def test_email_reminder_edits_inline_without_opening_settings args, assert
   assert.equal! [:email, 'test@example.com'], game.instance_variable_get(:@sent_action)
   assert.equal! :menu, game.instance_variable_get(:@screen)
 end
+
+
+def test_started_battles_count_across_offline_and_online_once args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_set(:@started_battles, 0)
+  game.count_started_battle
+  game.count_started_battle('duel-token')
+  game.count_started_battle('duel-token')
+  assert.equal! 2, game.instance_variable_get(:@started_battles)
+  snapshot = game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))
+  assert.equal! 2, snapshot[:started_battles]
+  assert.equal! 'duel-token', snapshot[:counted_started_match_token]
+  game.count_started_battle('another-duel')
+  assert.equal! 3, game.instance_variable_get(:@started_battles)
+end

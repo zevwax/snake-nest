@@ -632,6 +632,18 @@ module Main
     paragraph(100, 535, @account_message, 9, 780) unless @account_message.to_s.empty? || @account_message_error
   end
 
+  # This is account progress, not a trusted anti-cheat counter. Existing saves
+  # did not record battles, so their earlier total cannot be reconstructed.
+  def count_started_battle(match_token = nil)
+    return unless @account_id
+    if match_token
+      return if @counted_started_match_token == match_token
+      @counted_started_match_token = match_token
+    end
+    @started_battles = (@started_battles || 0) + 1
+    @progress_dirty = true
+  end
+
   def count_completed_run
     return if @run_counted
     @run_counted = true
@@ -882,6 +894,7 @@ module Main
       return
     end
     @net_token = data['token'] if data['token']
+    count_started_battle(@net_token) if @net_token && ['matched', 'playing', 'finished'].include?(data['status'])
     @net_next_poll = Kernel.tick_count + 120
     case data['status']
     when 'waiting'
@@ -1897,6 +1910,7 @@ module Main
   end
 
   def start_battle
+    count_started_battle
     @player = Array.new(LANES)
     @enemy = Array.new(LANES)
     @hand = []

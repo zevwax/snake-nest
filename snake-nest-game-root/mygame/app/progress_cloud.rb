@@ -122,6 +122,8 @@ module SnakeNestProgressCloud
     @equipped = [0, 1, 2, 3]
     @suspended_foils = []
     @completed_runs = 0
+    @started_battles = 0
+    @counted_started_match_token = nil
     @run_counted = false
     @counted_match_token = nil
     @difficulty = :normal
@@ -138,6 +140,10 @@ module SnakeNestProgressCloud
     snapshot = progress_parse_snapshot(data)
     foils = snapshot[:foils]
     indices = snapshot[:equipped]
+    count = snapshot[:started_battles]
+    raise 'Invalid battle count' unless count.nil? || (count.is_a?(Integer) && count >= 0)
+    match_token = snapshot[:counted_started_match_token]
+    raise 'Invalid battle token' unless match_token.nil? || (match_token.is_a?(String) && match_token.length <= 256)
     raise 'Invalid collection' unless foils.is_a?(Array) && foils.length <= 10000 && foils.all? { |id| Main::CARDS[id] }
     raise 'Invalid deck' unless indices.is_a?(Array) && indices.length <= 8 && indices.uniq.length == indices.length && indices.all? { |i| i.is_a?(Integer) && i >= 0 && i < foils.length }
     immortal = snapshot[:immortal_voucher_indices]
