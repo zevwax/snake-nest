@@ -428,7 +428,7 @@ def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
   mouse.buttons.left.down = TestClick.new(200, 150)
   game.begin_card_drag(:equipped, 0, 'snake', 190, 105, 100, 180, true)
   mouse.buttons.left.down = nil
-  mouse.buttons.left.up = TestClick.new(200, 400)
+  mouse.buttons.left.up = TestClick.new(200, 450)
   game.finish_card_drag
   mouse.buttons.left.up = nil
   assert.equal! [], game.instance_variable_get(:@equipped)
@@ -2523,16 +2523,16 @@ def test_middle_voucher_drag_keeps_render_targets_stable args, assert
   game.deck_screen
   before = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(Symbol) && p[:path].to_s.start_with?('nest_voucher_') }
   assert.equal! [:nest_voucher_0, :nest_voucher_1, :nest_voucher_2, :nest_voucher_3], before.map { |p| p[:path] }
-  game.instance_variable_set(:@drag, { kind: :equipped, index: 1, id: 'alpha', x: 300, y: 105, w: Main::CARD_W, h: Main::CARD_H, dx: 10, dy: 10, start_x: 310, start_y: 115 })
-  args.inputs.mouse.x = 310
-  args.inputs.mouse.y = 115
+  game.instance_variable_set(:@drag, { kind: :equipped, index: 1, id: 'alpha', x: 535, y: 115, w: Main::CARD_W, h: Main::CARD_H, dx: 10, dy: 10, start_x: 545, start_y: 125 })
+  args.inputs.mouse.x = 545
+  args.inputs.mouse.y = 125
   args.outputs[:nest_scene].primitives.clear
   game.instance_variable_set(:@card_index, 0)
   game.deck_screen
   game.render_dragged_card
   drawn = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(Symbol) && p[:path].to_s.start_with?('nest_voucher_') }
   assert.equal! [:nest_voucher_0, :nest_voucher_2, :nest_voucher_3, :nest_voucher_1], drawn.map { |p| p[:path] }
-  assert.equal! [190, 410, 520, 300], drawn.map { |p| p[:x] }
+  assert.equal! [425, 645, 755, 535], drawn.map { |p| p[:x] }
   assert.equal! 4, game.instance_variable_get(:@card_index)
   game.instance_variable_set(:@return_drag, game.instance_variable_get(:@drag))
   game.instance_variable_set(:@drag, nil)
@@ -2685,4 +2685,36 @@ def test_expanded_button_hit_area_and_group_scope args, assert
   assert.equal! true, clicked
   assert.equal! nil, game.instance_variable_get(:@button_group_chars)
   assert.equal! 150, game.ui_button_width('RETREAT')
+end
+
+
+def test_deck_screen_centers_rows_and_paginates_reserve args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :deck)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@foils, ['snake'] * 14)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.instance_variable_set(:@deck_page, 1)
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.deck_screen
+  cards = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(Symbol) && p[:path].to_s.start_with?('nest_voucher_') }
+  assert.equal! [535, 645], cards[0, 2].map { |p| p[:x] }
+  assert.equal! [425, 535, 645, 755], cards[2, 4].map { |p| p[:x] }
+  assert.equal! [420, 420, 115, 115, 115, 115], cards.map { |p| p[:y] }
+  texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.true! texts.include?('2 / 2')
+  assert.true! texts.include?('1 / 1')
+  assert.true! !texts.any? { |text| text.include?('RESERVE PAGE') || text.include?('OF 8') }
+  game.instance_variable_set(:@drag, { kind: :reserve, index: 12, start_x: 545, start_y: 430 })
+  args.inputs.mouse.buttons.left.up = TestClick.new(640, 150)
+  assert.equal! true, game.perform_card_drop
+  args.inputs.mouse.buttons.left.up = nil
+  assert.true! game.instance_variable_get(:@equipped).include?(12)
+  game.instance_variable_set(:@drag, { kind: :equipped, index: 12, start_x: 640, start_y: 150 })
+  args.inputs.mouse.buttons.left.up = TestClick.new(640, 450)
+  assert.equal! true, game.perform_card_drop
+  args.inputs.mouse.buttons.left.up = nil
+  assert.true! !game.instance_variable_get(:@equipped).include?(12)
 end

@@ -1190,13 +1190,13 @@ module Main
     when :bonus_pool, :bonus_slot
       return !!bonus_drop_card(d, up)
     when :reserve
-      if up.y >= 105 && up.y < 285 && up.x >= 185 && up.x < 1090 && @equipped.length < 8
+      if up.y >= 115 && up.y < 295 && up.x >= 185 && up.x < 1090 && @equipped.length < 8
         @equipped << d[:index]
         save_collection
         return true
       end
     when :equipped
-      if up.y >= 380 && up.y < 560 && up.x >= 185 && up.x < 1090
+      if up.y >= 420 && up.y < 600 && up.x >= 185 && up.x < 1090
         @equipped.delete(d[:index])
         save_collection
         return true
@@ -1683,29 +1683,36 @@ module Main
 
   def deck_screen
     frame('YOUR DECK', '')
-    label(190, 632, "RESERVE  /  #{@foils.length - @equipped.length}", 17)
-    label(190, 324, "RUN DECK  /  #{@equipped.length} OF 8", 17)
-    rect(185, 295, 910, 1, [0, 85, 85])
+    label(640, 632, 'RESERVE', 17, [0, 220, 220], 1)
+    label(640, 310, 'RUN DECK', 17, [0, 220, 220], 1)
+    rect(185, 335, 910, 1, [0, 85, 85])
     reserve = (0...@foils.length).to_a.reject { |i| @equipped.include?(i) }
     # Page the reserve, so rare rewards remain reachable even in long-term play.
     @deck_page ||= 0
     max_page = [((reserve.length - 1) / 8).to_i, 0].max
     @deck_page = [[@deck_page, 0].max, max_page].min
-    reserve[@deck_page * 8, 8].each_with_index do |idx, n|
-      x = 190 + (n % 8) * 110
-      begin_card_drag(:reserve, idx, @foils[idx], x, 380, 100, 180, true)
-      voucher(x, 380, @foils[idx], 100, 180, true, immortal_voucher?(idx)) unless reserve_drag_render_slot?(:reserve, idx)
+    visible_reserve = reserve[@deck_page * 8, 8]
+    reserve_x = 640 - (visible_reserve.length * 110 - 10) / 2
+    visible_reserve.each_with_index do |idx, n|
+      x = reserve_x + n * 110
+      begin_card_drag(:reserve, idx, @foils[idx], x, 420, 100, 180, true)
+      voucher(x, 420, @foils[idx], 100, 180, true, immortal_voucher?(idx)) unless reserve_drag_render_slot?(:reserve, idx)
     end
-    label(640, 352, "RESERVE PAGE #{@deck_page + 1} / #{max_page + 1}", 14, [0, 150, 150], 1)
-    @deck_page -= 1 if button(270, 335, 150, 45, 'PREV', @deck_page > 0)
-    @deck_page += 1 if button(860, 335, 150, 45, 'NEXT', @deck_page < max_page)
+    label(640, 411, "#{@deck_page + 1} / #{max_page + 1}", 14, [0, 150, 150], 1)
+    @deck_page -= 1 if button(270, 375, 150, 45, 'PREV', @deck_page > 0)
+    @deck_page += 1 if button(860, 375, 150, 45, 'NEXT', @deck_page < max_page)
+    equipped_x = 640 - (@equipped.length * 110 - 10) / 2
     @equipped.dup.each_with_index do |idx, n|
-      x = 190 + n * 110
-      begin_card_drag(:equipped, idx, @foils[idx], x, 105, 100, 180, true)
-      voucher(x, 105, @foils[idx], 100, 180, true, immortal_voucher?(idx)) unless reserve_drag_render_slot?(:equipped, idx)
+      x = equipped_x + n * 110
+      begin_card_drag(:equipped, idx, @foils[idx], x, 115, 100, 180, true)
+      voucher(x, 115, @foils[idx], 100, 180, true, immortal_voucher?(idx)) unless reserve_drag_render_slot?(:equipped, idx)
     end
+    # A run deck is limited to eight vouchers, so it always occupies one page.
+    label(640, 71, '1 / 1', 14, [0, 150, 150], 1)
+    button(270, 35, 150, 45, 'PREV', false)
+    button(860, 35, 150, 45, 'NEXT', false)
     finish_card_drag
-    label(190, 70, 'Select at least one voucher for the run deck.', 14, [0, 150, 150]) if @equipped.empty?
+    label(640, 95, 'Select at least one voucher for the run deck.', 14, [0, 150, 150], 1) if @equipped.empty?
   end
 
   # A location is a small directed graph. Both first choices converge on the
