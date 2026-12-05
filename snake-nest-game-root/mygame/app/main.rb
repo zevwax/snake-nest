@@ -2837,6 +2837,7 @@ module Main
         end
         choose_bonus_card(index) if button(x, 265, 120, 40, 'CHOOSE')
       end if @bonus_choices
+      complete_bonus if @bonus_type == :cards && button(1010, 75, 175, 45, 'SKIP')
     elsif @bonus_type == :merge || @bonus_type == :sacrifice
       bonus_two_slots_screen
     elsif @bonus_type == :river

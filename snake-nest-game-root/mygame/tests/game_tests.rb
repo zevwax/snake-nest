@@ -2772,3 +2772,46 @@ def test_merge_and_sacrifice_use_card_slot_sprites_without_rectangular_borders a
     end
   end
 end
+
+
+def test_card_choice_can_be_skipped_but_treasure_cannot args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@account_id, nil)
+  game.instance_variable_set(:@run_deck, [{ id: 'snake' }])
+  game.instance_variable_set(:@run_earned_foils, ['alpha'])
+  [:map, :shop].each do |destination|
+    ['en', 'ru'].each do |language|
+      game.instance_variable_set(:@language, language)
+      game.instance_variable_set(:@click, nil)
+      game.begin_bonus(:cards, destination)
+      args.outputs[:nest_scene].primitives.clear
+      game.bonus_screen
+      texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+      assert.equal! 3, texts.count { |text| text == game.translate('CHOOSE') }
+      assert.true! texts.include?(game.translate('SKIP'))
+      game.instance_variable_set(:@click, TestClick.new(1090, 95))
+      game.bonus_screen
+      assert.equal! destination, game.instance_variable_get(:@screen)
+      assert.equal! [{ id: 'snake' }], game.instance_variable_get(:@run_deck)
+      assert.equal! ['alpha'], game.instance_variable_get(:@run_earned_foils)
+    end
+  end
+  game.instance_variable_set(:@click, nil)
+  game.begin_bonus(:treasure, :map)
+  game.instance_variable_set(:@click, TestClick.new(1090, 95))
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_screen
+  texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.equal! 2, texts.count { |text| text == game.translate('CHOOSE') }
+  assert.true! !texts.include?(game.translate('SKIP'))
+  assert.equal! :bonus, game.instance_variable_get(:@screen)
+  assert.equal! ['alpha'], game.instance_variable_get(:@run_earned_foils)
+  chosen = game.instance_variable_get(:@bonus_choices)[0]
+  game.instance_variable_set(:@click, TestClick.new(455, 285))
+  game.bonus_screen
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  assert.equal! ['alpha', chosen], game.instance_variable_get(:@run_earned_foils)
+end
