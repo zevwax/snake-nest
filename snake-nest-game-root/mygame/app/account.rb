@@ -123,7 +123,7 @@ module SnakeNestAccount
           DR.stop_text_input
         end
         code = request[:http_response_code].to_i
-        @account_message = code > 0 ? "Account request failed (HTTP #{code}). Please retry." : 'Account request failed. Check your connection and retry.'
+        @account_message = code > 0 ? translate('Account request failed (HTTP %{code}). Please retry.').gsub('%{code}', code.to_s) : 'Account request failed. Check your connection and retry.'
         @account_message_error = true
         error_notify(@account_message)
       end

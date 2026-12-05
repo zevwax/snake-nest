@@ -840,7 +840,8 @@ module Main
         @net_searching = false
         switch_screen(:play) if @screen == :online || @screen == :online_battle
       end
-      @net_message = data['error'].to_s
+      server_error = data['error'].to_s
+      @net_message = @language == 'ru' && !SnakeNestLocalization::RU.key?(server_error) ? 'Unexpected server response.' : server_error
       @net_message_error = true
       error_notify(@net_message)
       online_search_failed if operation == 'join'

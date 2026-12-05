@@ -2993,3 +2993,57 @@ def test_login_and_register_placeholder_use_same_textbox_inset args, assert
   game.auth_placeholder(:username, 420)
   assert.equal! 0, args.outputs[:nest_auth_text].primitives.length
 end
+
+def test_account_error_localization_for_http_and_connection args, assert
+  game = new_game
+  game.tick args
+  ['ru', 'en'].each do |lang|
+    game.instance_variable_set(:@language, lang)
+    [404, 401, 429, 503, 0].each do |code|
+      game.instance_variable_set(:@error_notice, nil)
+      game.instance_variable_set(:@account_action, :name_check)
+      game.instance_variable_set(:@account_request, { complete: true, http_response_code: code })
+      game.account_update
+      text = game.instance_variable_get(:@error_notice)[:text]
+      if lang == 'ru'
+        assert.true! text.start_with?('Ошибка аккаунта')
+        assert.true! text.include?("HTTP #{code}") if code > 0
+        assert.true! text.include?('Проверь соединение') if code == 0
+        assert.true! !text.include?('Please retry')
+      else
+        assert.true! text.start_with?('Account request failed')
+        assert.true! text.include?("HTTP #{code}") if code > 0
+        assert.true! text.include?('Check your connection') if code == 0
+      end
+    end
+  end
+end
+
+def test_error_notices_are_translated_in_russian args, assert
+  game = new_game
+  game.tick args
+  messages = [
+    'Account request failed. Please retry.', 'Account request failed. Check your connection and retry.',
+    'Invalid server response. Please retry.', 'Connection failed. Check your internet and retry.',
+    'Connection timed out. Check your internet and retry.', 'Version check failed. Check connection.',
+    'Invalid progress response.', 'Progress could not be saved or loaded.',
+    'Progress request timed out. Reload before saving.', 'Progress changed on another device. Reload before saving.',
+    'Progress changed on another device. Local changes are not overwritten.', 'Invalid saved progress. No data was overwritten.',
+    'Progress could not be encoded. No data was overwritten.', 'Invalid server progress. Local data was kept.',
+    'Search interrupted. Please retry.', 'Playtime could not be saved.', 'Voucher report could not be saved.',
+    'Voucher report failed; will retry.', 'Voucher report timed out; will retry.', 'Voucher report could not be read.',
+    'Ranking unavailable.', 'Lane blocked. An opposing SIREN can force a lane.', 'Not enough energy this turn.',
+    'Those cards cannot be combined.', 'Update required', 'Invalid deck', 'Session expired'
+  ]
+  game.instance_variable_set(:@language, 'ru')
+  messages.each do |message|
+    game.instance_variable_set(:@error_notice, nil)
+    game.error_notify(message, 0)
+    text = game.instance_variable_get(:@error_notice)[:text]
+    assert.true! text != message, message
+    assert.true! !text.include?('?'), message
+  end
+  game.instance_variable_set(:@error_notice, nil)
+  game.online_response('poll', { 'error' => 'Unrecognized server error' })
+  assert.equal! game.translate('Unexpected server response.'), game.instance_variable_get(:@error_notice)[:text]
+end
