@@ -2584,11 +2584,11 @@ def test_main_menu_buttons_match_longest_label_in_both_languages args, assert
       args.outputs[:nest_scene].primitives.clear
       game.menu
       buttons = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/ui/buttons/button_from_') }
-      assert.equal! resume ? 5 : 4, buttons.length
+      assert.equal! resume ? 6 : 5, buttons.length
       assert.equal! 1, buttons.map { |p| p[:w] }.uniq.length
       assert.equal! 1, buttons.map { |p| p[:path] }.uniq.length
       assert.equal! 1, buttons.map { |p| p[:x] }.uniq.length
-      expected = game.ui_button_width(lang == 'ru' ? 'SETTINGS' : (resume ? 'CONTINUE' : 'SETTINGS'))
+      expected = game.ui_button_width('ONLINE TOP')
       assert.equal! expected, buttons[0][:w]
     end
   end
@@ -2620,10 +2620,9 @@ def test_vertical_button_groups_match_on_all_standard_screens args, assert
     assert.equal! a[0][1], a[1][1]
     game.instance_variable_set(:@button_audit, [])
     game.play_menu
-    a = game.recorded_widths.select { |v| ['OFFLINE  /  BEGIN A RUN', 'ONLINE  /  DUEL'].include?(v[0]) }
+    a = game.recorded_widths.select { |v| ['OFFLINE', 'ONLINE'].include?(v[0]) }
     assert.equal! 2, a.length
     assert.equal! a[0][1], a[1][1]
-    assert.true! a[0][1] >= 340
     game.instance_variable_set(:@button_audit, [])
     game.instance_variable_set(:@net_token, nil)
     game.instance_variable_set(:@net_request, nil)
@@ -2717,4 +2716,34 @@ def test_deck_screen_centers_rows_and_paginates_reserve args, assert
   assert.equal! true, game.perform_card_drop
   args.inputs.mouse.buttons.left.up = nil
   assert.true! !game.instance_variable_get(:@equipped).include?(12)
+end
+
+
+def test_online_top_is_in_main_menu_and_modes_are_short args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@screen, :play)
+  game.instance_variable_set(:@click, nil)
+  ['en', 'ru'].each do |language|
+    game.instance_variable_set(:@language, language)
+    args.outputs[:nest_scene].primitives.clear
+    game.play_menu
+    texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+    assert.true! texts.include?(language == 'ru' ? 'ОФЛАЙН' : 'OFFLINE')
+    assert.true! texts.include?(language == 'ru' ? 'ОНЛАЙН' : 'ONLINE')
+    assert.true! !texts.include?(language == 'ru' ? 'ОНЛАЙН ТОП' : 'ONLINE TOP')
+  end
+  def game.voucher_top_open; @top_opened = true; end
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@account_id, nil)
+  game.instance_variable_set(:@account_token, nil)
+  game.instance_variable_set(:@click, TestClick.new(640, 100))
+  game.menu
+  assert.equal! nil, game.instance_variable_get(:@top_opened)
+  game.instance_variable_set(:@account_token, 'token')
+  game.menu
+  assert.equal! true, game.instance_variable_get(:@top_opened)
+  game.instance_variable_set(:@screen, :voucher_top)
+  assert.equal! [['SN', :auth_choice], ['MENU', :menu], ['ONLINE TOP', :voucher_top]], game.breadcrumb_path
 end

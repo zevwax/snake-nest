@@ -49,7 +49,7 @@ module SnakeNestLocalization
     'MUSIC AND SOUND EFFECTS' => 'МУЗЫКА И ЗВУКОВЫЕ ЭФФЕКТЫ', 'MUSIC' => 'МУЗЫКА', 'SOUND EFFECTS' => 'ЗВУКОВЫЕ ЭФФЕКТЫ',
     'PLAY' => 'ИГРАТЬ', 'DECK' => 'КОЛОДА', 'EXIT' => 'ВЫХОД', 'BACK' => 'НАЗАД',
     'CHOOSE YOUR PATH' => 'ВЫБЕРИ СВОЙ ПУТЬ', 'A path opens beneath the table.' => 'Под столом открывается путь.',
-    'OFFLINE  /  BEGIN A RUN' => 'ОФЛАЙН  /  НАЧАТЬ ЗАБЕГ', 'ONLINE  /  DUEL' => 'ОНЛАЙН  /  ДУЭЛЬ',
+    'OFFLINE' => 'ОФЛАЙН', 'ONLINE' => 'ОНЛАЙН',
     'ONLINE TOP' => 'ОНЛАЙН ТОП', 'LAST 14 DAYS' => 'ПОСЛЕДНИЕ 14 ДНЕЙ', 'LOADING RANKING...' => 'ЗАГРУЗКА РЕЙТИНГА...',
     'RANKING UNAVAILABLE' => 'РЕЙТИНГ НЕДОСТУПЕН', 'NO VOUCHERS YET' => 'ВАУЧЕРОВ ПОКА НЕТ',
     'ONLINE DUEL' => 'ОНЛАЙН-ДУЭЛЬ', 'MATCHMAKING' => 'ПОИСК СОПЕРНИКА', 'MATCH COMPLETE' => 'ДУЭЛЬ ЗАВЕРШЕНА',

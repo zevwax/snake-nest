@@ -203,7 +203,7 @@ module Main
       when :deck then root + [['DECK', :deck]]
       when :play then root + [['PLAY', :play]]
       when :difficulty then root + [['PLAY', :play], ['DIFFICULTY', :difficulty]]
-      when :voucher_top then root + [['PLAY', :play], ['ONLINE TOP', :voucher_top]]
+      when :voucher_top then root + [['ONLINE TOP', :voucher_top]]
       when :online, :online_battle, :online_result then root + [['PLAY', :play], ['ONLINE', :online]]
       when :map, :battle, :shop, :bonus, :encounter_result, :run_victory, :result
         root + [['PLAY', :play], ['RUN', @screen]]
@@ -575,25 +575,26 @@ module Main
       bottom_y.round, max_width.round, 2, color)
   end
 
-  def menu_nav_button(x, y, w, h, text)
+  def menu_nav_button(x, y, w, h, text, enabled = true)
     hit_width = [w, ui_button_width(text, false, w)].max
     hit_x = x + (w - hit_width) / 2
     hover = @args.inputs.mouse.x >= hit_x && @args.inputs.mouse.x < hit_x + hit_width && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
-    color = hover ? [0, 255, 255] : [0, 145, 145]
+    color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     ui_button_background(x, y, w, h, text, color)
     menu_pixel_text(text, x + w / 2, y + (h - 16) / 2, hit_width - 4, color)
-    hit?(hit_x, y, hit_width, h)
+    enabled && hit?(hit_x, y, hit_width, h)
   end
 
   def menu
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: menu_background(Kernel.tick_count), scale_quality_enum: 0 }
-    items = ['PLAY', 'DECK', 'SETTINGS', 'EXIT']
+    items = ['PLAY', 'DECK', 'SETTINGS', 'ONLINE TOP', 'EXIT']
     items << 'CONTINUE' if @resume_screen
     with_button_group(items) do
       switch_screen(:play) if menu_nav_button(520, 250, 240, 46, 'PLAY')
       switch_screen(:deck) if menu_nav_button(520, 195, 240, 46, 'DECK')
       switch_screen(:settings) if menu_nav_button(520, 140, 240, 46, 'SETTINGS')
-      switch_screen(:quit) if menu_nav_button(520, 85, 240, 46, 'EXIT')
+      voucher_top_open if menu_nav_button(520, 85, 240, 46, 'ONLINE TOP', !!@account_token)
+      switch_screen(:quit) if menu_nav_button(520, 30, 240, 46, 'EXIT')
       if @resume_screen && menu_nav_button(520, 305, 240, 46, 'CONTINUE')
         destination = @resume_screen
         @resume_screen = nil
@@ -657,15 +658,14 @@ module Main
 
   def play_menu
     frame('PLAY', '')
-    with_button_group(['OFFLINE  /  BEGIN A RUN', 'ONLINE  /  DUEL'], [], 340) do
-      if button(470, 390, 340, 60, 'OFFLINE  /  BEGIN A RUN', !@equipped.empty?)
+    with_button_group(['OFFLINE', 'ONLINE']) do
+      if button(470, 390, 340, 60, 'OFFLINE', !@equipped.empty?)
         switch_screen(:difficulty)
       end
-      if button(470, 310, 340, 60, 'ONLINE  /  DUEL', !!release_available? && !@equipped.empty? && !@net_searching)
+      if button(470, 310, 340, 60, 'ONLINE', !!release_available? && !@equipped.empty? && !@net_searching)
         online_start
       end
     end
-    voucher_top_open if button(850, 310, 300, 60, 'ONLINE TOP', !!@account_token)
     label(640, 180, 'Select at least one voucher for the run deck.', 12, [0, 150, 150], 1) if @equipped.empty?
     if release_outdated?
       label(640, 292, 'UPDATE REQUIRED FOR ONLINE', 10, [0, 180, 180], 1)
