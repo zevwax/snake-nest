@@ -38,10 +38,10 @@ module Main
   STARTER = ['snake', 'snake', 'double', 'alpha']
   TEXT_SCALE = 3
   LANES = 4
-  LOGICAL_W = 640
-  LOGICAL_H = 360
-  PIXEL_X = 1280.0 / LOGICAL_W
-  PIXEL_Y = 720.0 / LOGICAL_H
+  LOGICAL_W = 1280
+  LOGICAL_H = 720
+  PIXEL_X = 2.0
+  PIXEL_Y = 2.0
   CARD_W = 43 * PIXEL_X
   CARD_H = 67 * PIXEL_Y
   PLAYER_ROW_Y = 170
@@ -167,16 +167,17 @@ module Main
     render_card_tooltip if @tooltip && !@drag
     online_search_panel if @net_searching && interactive
     breadcrumbs(interactive)
-    pixelate_scene_primitives(target.primitives)
+    snap_scene_primitives(target.primitives)
   end
 
-  # Rasterize the scene on the exact 640×360 art-pixel grid (2×2 output).
-  # Input remains in 1280×720 screen coordinates.
-  def pixelate_scene_primitives(primitives)
+  # Positions are rounded in DragonRuby logical pixels, not to a shared
+  # two-pixel lattice. Sprite source pixels are scaled independently by 2.
+  def snap_scene_primitives(primitives)
     primitives.each do |p|
       next unless p.is_a?(Hash)
-      [:x, :x2, :x3, :w].each { |key| p[key] = (p[key] / PIXEL_X).round if p[key].is_a?(Numeric) }
-      [:y, :y2, :y3, :h].each { |key| p[key] = (p[key] / PIXEL_Y).round if p[key].is_a?(Numeric) }
+      [:x, :y, :x2, :y2, :x3, :y3, :w, :h].each do |key|
+        p[key] = p[key].round if p[key].is_a?(Numeric)
+      end
       p[:w] = 1 if p[:w].is_a?(Numeric) && p[:w] < 1
       p[:h] = 1 if p[:h].is_a?(Numeric) && p[:h] < 1
     end
@@ -431,20 +432,20 @@ module Main
     scene_primitives << { x: x, y: y, w: w, h: h, r: color[0], g: color[1], b: color[2], primitive_marker: :border }
   end
 
-  # All interface glyphs share the 640×360 art-pixel grid.
+  # Each glyph uses 2×2 logical pixels, with independently positioned origins.
   def label(x, y, text, size = 18, color = [0, 220, 220], align = 0)
     value = translate(text.to_s).gsub('—', '-').gsub('–', '-')
     chars = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }
-    gx = (x * 0.5).to_i
-    gx -= (chars.length * 6 / 2).to_i if align == 1
-    gx -= chars.length * 6 if align == 2
-    gy = ((y - 21) * 0.5).to_i
+    gx = x.round
+    gx -= chars.length * 6 if align == 1
+    gx -= chars.length * 12 if align == 2
+    gy = (y - 21).round
     chars.each_with_index do |char, i|
       src = card_glyph_position(char)
-      x0 = ((gx + i * 6) * 2.0).round
-      x1 = ((gx + i * 6 + 6) * 2.0).round
-      y0 = (gy * 2.0).round
-      y1 = ((gy + 8) * 2.0).round
+      x0 = gx + i * 12
+      x1 = x0 + 12
+      y0 = gy
+      y1 = y0 + 16
       scene_primitives << { x: x0, y: y0, w: x1 - x0, h: y1 - y0,
         path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: src[0], source_y: 384 - src[1] - 8,
         source_w: 6, source_h: 8, r: color[0], g: color[1], b: color[2], scale_quality_enum: 0,
@@ -522,7 +523,7 @@ module Main
     "sprites/nest/grid_2x/menu_0#{frame_number}.png"
   end
 
-  # Text and the rest of the scene share the exact 2×2 output grid.
+  # Text glyphs use their source pixels at 2×2; positions are logical integers.
   def menu_pixel_text(text, center_x, bottom_y, max_width, color = [0, 220, 220])
     ok = pixel_grid_text(:nest_menu_text, translate(text), center_x, bottom_y, max_width, color)
     label(center_x, bottom_y + 34, text, 12, color, 1) unless ok
@@ -533,8 +534,9 @@ module Main
     target.w = LOGICAL_W
     target.h = LOGICAL_H
     target.background_color = [0, 0, 0, 0]
-    card_pixel_text(target.primitives, text, (center_x * 0.5).to_i,
-      (bottom_y * 0.5).to_i, (max_width * 0.5).to_i, 1, color)
+    return false if editor_chars(text).length * 12 > max_width
+    card_pixel_text(target.primitives, text, center_x.round,
+      bottom_y.round, max_width.round, 2, color)
   end
 
   def menu_nav_button(x, y, w, h, text)
@@ -1702,7 +1704,8 @@ module Main
 
   def map_screen
     return unless @map
-    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/grid_2x/map_bg.png' }
+    # Crop the 960×720 source at 2×, rather than resampling it to the screen.
+    scene_primitives << { x: -320, y: -360, w: 1920, h: 1440, path: 'sprites/nest/map/bg.png', scale_quality_enum: 0 }
     label(640, 665, "#{translate('LOCATION')} #{@location_number || 1}#{@run_endless ? ' / ENDLESS' : ' / 4'}", 15, [0, 230, 230], 1)
     MAP_EDGES.each do |from, destinations|
       destinations.each do |to|
@@ -2303,7 +2306,8 @@ module Main
     return true if chars.empty?
     scale = [max_scale, (max_width / (chars.length * 6)).to_i].min
     return false if scale < 1
-    x = center_x - chars.length * 6 * scale / 2
+    x = (center_x - chars.length * 6 * scale / 2).round
+    y = y.round
     chars.each_with_index do |char, index|
       source = card_glyph_position(char)
       primitives << { x: x + index * 6 * scale, y: y, w: 6 * scale, h: 8 * scale,
@@ -2395,7 +2399,7 @@ module Main
     rolls = dice_values(die_unit)
     rolls.each_with_index do |value, index|
       step = rolls.length > 1 ? [16, (43 - 16) / (rolls.length - 1)].min : 0
-      dx = 43 - 16 - step * (rolls.length - 1) + index * step
+      dx = (43 - 16 - step * (rolls.length - 1) + index * step).round
       p << { x: dx, y: 0, w: 16, h: 32, path: "sprites/nest/resources_13830/d6/result/#{value}.png", scale_quality_enum: 0 }
     end
     p << { x: 0, y: 0, w: 43, h: 67, r: 255, g: 0, b: 0, primitive_marker: :border } if selected
