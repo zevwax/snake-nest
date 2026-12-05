@@ -71,16 +71,13 @@ export async function nameAuth(request: Request, env: Env, fetcher = fetch): Pro
     const budget = await fetcher(`${base}/rest/v1/rpc/snake_nest_reserve_login`, { method: 'POST', headers: admin, body: JSON.stringify({ login_name: username }) });
     if (!budget.ok) throw new Error('Budget unavailable');
     if (await budget.json() !== true) return json({ error: 'Please try again later' }, 429);
-    const lookup = await fetcher(`${base}/rest/v1/snake_nest_profiles?username=eq.${encodeURIComponent(username)}&select=id,passwordless,password_email_notice_pending`, { headers: admin });
+    const lookup = await fetcher(`${base}/rest/v1/snake_nest_profiles?username=eq.${encodeURIComponent(username)}&select=id,passwordless,password_email_notice_pending,linked_email`, { headers: admin });
     if (!lookup.ok) throw new Error('Profile unavailable');
     const rows = await lookup.json();
     if (!Array.isArray(rows) || rows.length !== 1 || !uuid.test(rows[0].id)) return json({ error: 'Account not found' }, 404);
     if (action === 'check' && !rows[0].passwordless) {
       if (!rows[0].password_email_notice_pending) return json({ password_required: true });
-      const detail = await fetcher(`${base}/auth/v1/admin/users/${encodeURIComponent(rows[0].id)}`, { headers: admin });
-      if (!detail.ok) throw new Error('Account unavailable');
-      const info = await detail.json();
-      const email = typeof info.email === 'string' && !info.email.toLowerCase().endsWith('@snake-nest.invalid') ? info.email : '';
+      const email = typeof rows[0].linked_email === 'string' ? rows[0].linked_email : '';
       return json(email ? { password_required: true, password_sent_email: email } : { password_required: true });
     }
     if (action === 'login' && rows[0].passwordless) return json({ error: 'Password not set' }, 400);

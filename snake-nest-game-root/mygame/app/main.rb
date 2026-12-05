@@ -23,6 +23,7 @@ module Main
   include SnakeNestSessions
   include SnakeNestErrorNotice
   CARDS = {
+    'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
     'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
     'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
     'alpha' => { name: 'ALPHA', atk: 1, hp: 3, cost: 4, sigil: 'ALPHA' },
@@ -136,6 +137,8 @@ module Main
     target.h = LOGICAL_H
     target.background_color = [0, 0, 0, 255]
     @click = nil unless interactive
+    panel_click = @click if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
+    @click = nil if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
     case @screen
     when :auth_choice then auth_choice_screen
     when :accounts then sessions_screen
@@ -164,7 +167,9 @@ module Main
     end
     render_dragged_card if interactive && @drag
     render_returning_card if @return_drag && @return_drag[:screen] == @screen
-    render_card_tooltip if @tooltip && !@drag
+    render_card_tooltip if @tooltip && !@drag && !@hacker_notice_open
+    @click = panel_click if @hacker_notice_open && panel_click
+    render_hacker_notice if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
     online_search_panel if @net_searching && interactive
     breadcrumbs(interactive)
     snap_scene_primitives(target.primitives)
@@ -627,7 +632,7 @@ module Main
     account_text_input if @account_focus == :email
     editor_draw(:email, 150, 555, 480, 42, 33)
     DR.start_text_input if @account_focus == :email
-    account_send(:email, @account_fields[:email].strip) if auth_submit_button(655, 555, 180, 42, 'ADD', !@account_request)
+    account_send(:link_email, @account_fields[:email].strip) if auth_submit_button(655, 555, 180, 42, 'ADD', !@account_request)
     auth_present_text
     paragraph(100, 535, @account_message, 9, 780) unless @account_message.to_s.empty? || @account_message_error
   end
@@ -746,11 +751,17 @@ module Main
     token.is_a?(String) && !token.empty? ? token : ONLINE_KEY
   end
 
+  def online_prior_battles
+    count = @started_battles || 0
+    count -= 1 if @net_token && @counted_started_match_token == @net_token
+    [count, 0].max
+  end
+
   def online_send(op, lane = nil, index = nil)
     return if @net_request || !release_available?
     if op == 'join'
       cards = @equipped.map { |i| '"' + @foils[i] + '"' }.join(',')
-      payload = '{"selected":[' + cards + '],"client_version":' + SnakeNestRelease::CLIENT_VERSION.to_s + '}'
+      payload = '{"selected":[' + cards + '],"client_version":' + SnakeNestRelease::CLIENT_VERSION.to_s + ',"prior_battles":' + online_prior_battles.to_s + '}'
     elsif op == 'history'
       payload = "{\"token\":\"#{@net_token}\",\"after_id\":#{@net_seq || 0},\"client_version\":#{SnakeNestRelease::CLIENT_VERSION}}"
     else
@@ -758,6 +769,7 @@ module Main
       payload += ",\"token\":\"#{@net_token}\"" if @net_token
       payload += ",\"lane\":#{lane}" unless lane.nil?
       payload += ",\"card_index\":#{index}" unless index.nil?
+      payload += ",\"prior_battles\":#{online_prior_battles}"
       payload += '}'
     end
     headers = ["Content-Type: application/json", "apikey: #{ONLINE_KEY}",
@@ -765,9 +777,9 @@ module Main
     url = if op == 'history'
             ONLINE_URL.sub('snake_nest_duel', 'snake_nest_history')
           elsif op == 'join'
-            ONLINE_URL.sub('snake_nest_duel', 'snake_nest_join')
+            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_join_v3')
           else
-            ONLINE_URL
+            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_duel_v3')
           end
     @net_request = DR.http_post_body url, payload, headers
     @net_op = op
@@ -1071,6 +1083,7 @@ module Main
   end
 
   CARD_DESCRIPTIONS = {
+    'hacker' => 'HACKER - Link your email to kill this card and protect your Snake Nest account. BALLAST - This card cannot be sacrificed.',
     'snake' => 'A simple snake. No sigil.',
     'double' => 'Attacks adjacent opposing lanes.',
     'alpha' => 'Adjacent allies gain +1 attack.',
@@ -1091,7 +1104,7 @@ module Main
   def begin_card_drag(kind, index, id, x, y, w, h, foil = false)
     w, h = CARD_W, CARD_H
     down = @args.inputs.mouse.down
-    return if @transition
+    return if @transition || @hacker_notice_open
     return unless !@drag && !@return_drag && point_in?(down, x, y, w, h)
     @drag = { kind: kind, index: index, id: id, x: x, y: y, w: w, h: h,
               dx: down.x - x, dy: down.y - y, start_x: down.x, start_y: down.y, foil: foil }
@@ -1250,6 +1263,7 @@ module Main
           return true
         elsif d[:kind] == :offline_board && @screen == :battle && !battle_busy? && @player[d[:index]] && @player[d[:index]][:id] == d[:id]
           u = @player[d[:index]]
+          return false if sigil_count(u, 'BALLAST') > 0
           @discard << copy_run_card(u[:entry] || u)
           @player[d[:index]] = nil
           2.times { @animation_queue << { type: :plate, duration: 30 } }
@@ -1260,6 +1274,7 @@ module Main
             online_send('discard_hand', nil, d[:index])
             return true
           elsif d[:kind] == :online_board && @net_view['me']['board'][d[:index]] && @net_view['me']['board'][d[:index]]['id'] == d[:id]
+            return false if d[:id] == 'hacker'
             online_send('discard_board', d[:index])
             return true
           end
@@ -1317,6 +1332,37 @@ module Main
     lines.each_with_index { |line, index| label(x + 10, y - 53 - index * 28, line, 13, [0, 190, 190]) }
   end
 
+  def render_hacker_notice
+    present = if @screen == :battle
+                (@enemy || []).any? { |unit| unit && unit[:id] == 'hacker' }
+              else
+                @net_view && @net_view['enemy'] && (@net_view['enemy']['board'] || []).any? { |unit| unit && unit['id'] == 'hacker' }
+              end
+    if !present || !@account_id || !(@account_confirmed_email || '').empty?
+      @hacker_notice_open = false
+      return
+    end
+    rect(390, 245, 540, 310, [0, 12, 12], 250)
+    border(390, 245, 540, 310, [0, 200, 200])
+    label(410, 540, 'HACKER', 17, [0, 255, 255])
+    paragraph(410, 508, 'Link your email to kill this card and protect your Snake Nest account. We will send your login details by email.', 13, 500)
+    paragraph(410, 405, 'BALLAST - This card cannot be sacrificed.', 13, 500)
+    label(410, 326, 'Email:', 13, [0, 220, 220])
+    account_text_input if @account_focus == :email
+    editor_draw(:email, 490, 300, 320, 42, 33)
+    DR.start_text_input if @account_focus == :email
+    if auth_submit_button(545, 264, 220, 34, 'KILL HACKER', !@account_request)
+      account_send(:link_email, @account_fields[:email].strip)
+    end
+    if auth_submit_button(820, 264, 90, 34, 'CLOSE', true)
+      @hacker_notice_open = false
+      @account_focus = nil
+      @editor_field = nil
+      DR.stop_text_input
+    end
+    auth_present_text
+  end
+
   # The server journals every committed state transition. These copies are
   # presentation-only; authoritative rules and turn validation stay server-side.
   def copy_online_value(value)
@@ -1367,7 +1413,7 @@ module Main
         id = unit['id']
         index = owner == :me ? before['me']['hand'].index(id) : nil
         @net_steps << { type: :place, owner: owner, lane: lane, id: id, unit: copy_online_value(unit), energy: after[owner.to_s]['energy'], hand_index: index, duration: 30 }
-        @net_steps << { type: :dice, owner: owner, lane: lane, value: unit['max_hp'] || unit['hp'], duration: D6_TOTAL_TICKS }
+        @net_steps << { type: :dice, owner: owner, lane: lane, value: unit['max_hp'] || unit['hp'], duration: D6_TOTAL_TICKS } unless id == 'hacker'
       elsif discard_owner
         side = discard_owner.to_s
         removed_lane = (0...LANES).find { |i| before[side]['board'][i] && !after[side]['board'][i] }
@@ -1375,6 +1421,8 @@ module Main
         index = discard_owner == :me && !removed_lane ? before['me']['hand'].index(id) : nil
         @net_steps << { type: :discard, owner: discard_owner, lane: removed_lane, hand_index: index, id: id, unit: removed_lane ? copy_online_value(before[side]['board'][removed_lane]) : nil, duration: 24 }
         (after[side]['energy'].to_i - before[side]['energy'].to_i).times { @net_steps << { type: :plate, owner: discard_owner, duration: 30 } }
+      elsif before['turn'] == after['turn'] && [:me, :enemy].any? { |side| (0...LANES).any? { |i| before[side.to_s]['board'][i] && before[side.to_s]['board'][i]['id'] == 'hacker' && !after[side.to_s]['board'][i] } }
+        # Linked email removes the Hacker without inventing an attack.
       elsif before['turn'] != after['turn'] || before['me']['hp'] != after['me']['hp'] || before['enemy']['hp'] != after['enemy']['hp'] || before['me']['board'] != after['me']['board'] || before['enemy']['board'] != after['enemy']['board']
         owner = before['turn'] == before['player'] ? :me : :enemy
         order = (0...LANES).to_a
@@ -1429,7 +1477,7 @@ module Main
       elsif step[:type] == :place
         if step[:owner] == :me && step[:hand_index]
           @net_visual['me']['hand'].delete_at(step[:hand_index])
-        elsif step[:owner] == :enemy
+        elsif step[:owner] == :enemy && step[:id] != 'hacker'
           @net_visual['enemy']['hand_count'] -= 1
         end
       end
@@ -1504,6 +1552,7 @@ module Main
       return entry[:sigils].dup
     end
     id = entry.is_a?(Hash) ? (entry[:id] || entry['id']) : entry
+    return ['HACKER', 'BALLAST'] if id == 'hacker'
     sigil = CARDS[id][:sigil]
     ['NONE', 'WOUNDS', 'ALLIES', 'EMPTY'].include?(sigil) ? [] : [sigil]
   end
@@ -1932,6 +1981,7 @@ module Main
     @enemy_draw = (enemy_pool + enemy_pool + ['snake', 'snake']).shuffle
     @enemy_hand = []
     @turn = 1
+    @hacker_autoplay_done = false
     @energy = 2
     @selected = nil
     @message = 'Drag a card onto an empty lane.'
@@ -1947,6 +1997,27 @@ module Main
     4.times { queue_draw }
     4.times { @animation_queue << { type: :enemy_draw, duration: 30 } }
     @message = 'Dealing cards...' if battle_busy?
+  end
+
+  def hacker_offline_begin_turn
+    return if @hacker_autoplay_done || !@account_id || !(@account_confirmed_email || '').empty? || (@started_battles || 0) < 2
+    lane = @enemy.index(nil)
+    return if lane.nil?
+    @enemy[lane] = make_unit('hacker', false, 999)
+    @hacker_autoplay_done = true
+    @progress_dirty = true
+    play_card_sound
+  end
+
+  def hacker_email_linked
+    @hacker_notice_open = false
+    @account_focus = nil
+    @editor_field = nil
+    DR.stop_text_input
+    if @enemy
+      @enemy.map! { |unit| unit && unit[:id] == 'hacker' ? nil : unit }
+      @progress_dirty = true
+    end
   end
 
   def draw_card
@@ -2155,6 +2226,7 @@ module Main
       queue_draw(true)
     when :enemy_begin
       @enemy_energy = 2
+      hacker_offline_begin_turn
     when :enemy_plan
       planned = @enemy_hand.dup
       available = @enemy_energy
@@ -2438,6 +2510,7 @@ module Main
   end
 
   def card_art_path(id)
+    return 'sprites/nest/card_example_source.png' if id == 'hacker'
     older = ['snake', 'anteater', 'armor', 'cobra', 'flyer', 'masochist', 'moon']
     older.include?(id) ? "sprites/nest/pixel_grid/cards/#{id}.png" : "sprites/nest/cards/#{id}.png"
   end
@@ -2493,7 +2566,7 @@ module Main
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_56ee/card/card_frame.png', scale_quality_enum: 0 }
-    p << { x: 9, y: 17, w: 26, h: 36, path: card_art_path(id), source_x: 7, source_y: 10, source_w: 26, source_h: 36, scale_quality_enum: 0 }
+    p << { x: 9, y: 17, w: 26, h: 36, path: card_art_path(id), source_x: id == 'hacker' ? 9 : 7, source_y: id == 'hacker' ? 17 : 10, source_w: 26, source_h: 36, scale_quality_enum: 0 }
     card_badges(p)
 
     editor_chars(translate(data[:name]))[0, 6].to_a.each_with_index do |char, index|
@@ -2503,7 +2576,7 @@ module Main
         source_w: 6, source_h: 8, r: 0, g: 0, b: 0, scale_quality_enum: 0 }
     end
 
-    sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : data[:sigil]
+    sigils = id == 'hacker' ? 'HACKER+BALLAST' : (entry && entry[:sigils] ? entry[:sigils].join('+') : data[:sigil])
     unless sigils.empty? || sigils == 'NONE'
       sigil_text = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
       safe = editor_chars(sigil_text).map { |c| card_glyph_position(c) ? c : '?' }[0, 5].join
@@ -2529,7 +2602,10 @@ module Main
     tilt = hoverable ? (@card_tilts[key] ||= [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0]
     mouse = @args.inputs.mouse
     hovered = hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h
-    @tooltip = { id: id, x: mouse.x, y: mouse.y, entry: entry } if hovered && !@drag
+    if hovered && !@drag
+      @tooltip = { id: id, x: mouse.x, y: mouse.y, entry: entry }
+      @hacker_notice_open = true if id == 'hacker' && y >= ENEMY_ROW_Y && (@account_confirmed_email || '').empty?
+    end
     dx = hovered ? (mouse.x - (x + w / 2.0)) / (w / 2.0) : 0.0
     dy = hovered ? (mouse.y - (y + h / 2.0)) / (h / 2.0) : 0.0
     tilt[0] += (dx - tilt[0]) * 0.20
@@ -2711,7 +2787,7 @@ module Main
     @bonus_message = BONUS_DESCRIPTIONS[type]
     @bonus_message_error = false
     if type == :cards || type == :treasure
-      @bonus_choices = CARDS.keys.shuffle.first(type == :cards ? 3 : 2)
+      @bonus_choices = (CARDS.keys - ['hacker']).shuffle.first(type == :cards ? 3 : 2)
     end
     switch_screen(:bonus)
   end

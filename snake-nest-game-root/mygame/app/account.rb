@@ -236,6 +236,20 @@ module SnakeNestAccount
       @account_fields[:password] = @account_pending_value
       @account_message = 'Password changed.'
       @account_message_error = false
+    when :link_email
+      if data['linked'] == true && data['email'].is_a?(String) && !data['email'].empty?
+        @account_confirmed_email = data['email']
+        @account_fields[:email] = data['email']
+        @account_passwordless = false
+        hacker_email_linked
+        @account_message = 'Your login details were sent to your email.'
+        @account_message_error = false
+        session_remember
+      else
+        @account_message = 'Account request failed. Please retry.'
+        @account_message_error = true
+        error_notify(@account_message)
+      end
     when :email
       @account_fields[:email] = @account_confirmed_email
       @account_message = 'Confirm your email change by email.'
@@ -366,7 +380,7 @@ module SnakeNestAccount
       account_field(335, 500, 'USERNAME', :username, 580)
       account_send(:username, @account_fields[:username]) if auth_submit_button(935, 492, 220, 73, 'SAVE', !@account_request, :nest_settings_text)
       account_field(335, 380, 'EMAIL', :email, 580)
-      account_send(:email, @account_fields[:email].strip) if auth_submit_button(935, 372, 220, 73, (@account_confirmed_email || '').empty? ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
+      account_send(:link_email, @account_fields[:email].strip) if auth_submit_button(935, 372, 220, 73, (@account_confirmed_email || '').empty? ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
       if (@account_confirmed_email || '').empty?
         account_grid_label(translate('PASSWORD') + ':', 315, 278, 2, 305)
         account_grid_label('LINK YOUR EMAIL TO SET A PASSWORD', 335, 278, 0, 580)

@@ -1074,7 +1074,7 @@ end
 
 def test_available_cards_match_online_supported_set args, assert
   supported = ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer', 'masochist', 'anteater', 'moon']
-  assert.equal! supported.sort, Main::CARDS.keys.sort
+  assert.equal! supported.sort, (Main::CARDS.keys - ['hacker']).sort
   assert.true! !Main::CARDS.key?('fetch')
 end
 
@@ -3089,7 +3089,7 @@ def test_email_reminder_edits_inline_without_opening_settings args, assert
   assert.equal! :email, game.instance_variable_get(:@account_focus)
   game.instance_variable_set(:@click, { x: 740, y: 570 })
   game.password_reminder
-  assert.equal! [:email, 'test@example.com'], game.instance_variable_get(:@sent_action)
+  assert.equal! [:link_email, 'test@example.com'], game.instance_variable_get(:@sent_action)
   assert.equal! :menu, game.instance_variable_get(:@screen)
 end
 
@@ -3133,4 +3133,50 @@ def test_online_uses_account_identity_when_signed_in args, assert
   assert.equal! Main::ONLINE_KEY, game.online_authorization
   game.instance_variable_set(:@account_token, 'signed-in-token')
   assert.equal! 'signed-in-token', game.online_authorization
+end
+
+
+def test_first_email_link_response_updates_account args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_confirmed_email, '')
+  game.instance_variable_set(:@account_passwordless, true)
+  game.account_response(:link_email, { 'linked' => true, 'email' => 'player@example.com' })
+  assert.equal! 'player@example.com', game.instance_variable_get(:@account_confirmed_email)
+  assert.equal! false, game.instance_variable_get(:@account_passwordless)
+  assert.equal! 'Your login details were sent to your email.', game.instance_variable_get(:@account_message)
+end
+
+
+def test_hacker_offline_attempts_at_enemy_turn_and_waits_for_space args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_set(:@account_confirmed_email, '')
+  game.instance_variable_set(:@started_battles, 1)
+  game.instance_variable_set(:@enemy, Array.new(4))
+  game.instance_variable_set(:@hacker_autoplay_done, false)
+  game.hacker_offline_begin_turn
+  assert.equal! [nil, nil, nil, nil], game.instance_variable_get(:@enemy)
+  game.instance_variable_set(:@started_battles, 2)
+  game.instance_variable_set(:@enemy, Array.new(4) { game.make_unit('snake') })
+  game.hacker_offline_begin_turn
+  assert.equal! false, game.instance_variable_get(:@hacker_autoplay_done)
+  game.instance_variable_get(:@enemy)[2] = nil
+  game.hacker_offline_begin_turn
+  unit = game.instance_variable_get(:@enemy)[2]
+  assert.equal! ['hacker', 999, 999], [unit[:id], unit[:hp], unit[:max_hp]]
+  assert.equal! ['HACKER', 'BALLAST'], game.card_sigils(unit)
+  game.instance_variable_get(:@enemy)[2] = nil
+  game.hacker_offline_begin_turn
+  assert.equal! nil, game.instance_variable_get(:@enemy)[2]
+end
+
+def test_hacker_removed_when_email_linked args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@enemy, [game.make_unit('hacker'), game.make_unit('snake'), nil, nil])
+  game.account_response(:link_email, { 'linked' => true, 'email' => 'player@example.com' })
+  assert.equal! nil, game.instance_variable_get(:@enemy)[0]
+  assert.equal! 'snake', game.instance_variable_get(:@enemy)[1][:id]
 end

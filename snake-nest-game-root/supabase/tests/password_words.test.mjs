@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adjectives, nouns, generatePassword } from '../functions/_shared/password_words.ts';
+import { adjectives, nouns, generatePassword } from '../functions/snake-nest-account/index.ts';
 
 test('password words are unique, lowercase and have exactly 1024 combinations', () => {
   assert.equal(adjectives.length, 32); assert.equal(new Set(adjectives).size, 32);

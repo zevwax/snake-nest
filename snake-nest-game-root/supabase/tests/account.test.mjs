@@ -67,3 +67,44 @@ test('password changes require confirmed non-internal email', async () => {
     assert.equal(updates, allowed ? 1 : 0);
   }
 });
+
+test('first email link sends stable credentials then finalizes and never returns password', async () => {
+  const creds = { get: n => ({ SUPABASE_URL: 'https://example.invalid', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', RESEND_API_KEY: 'resend' })[n] };
+  const attempt = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  const calls = [];
+  const fake = async (url, opts) => {
+    calls.push([url, opts]);
+    if (url.endsWith('/auth/v1/user')) return ok({ id, email: 'internal@snake-nest.invalid' });
+    if (url.endsWith('/snake_nest_begin_email_link')) return ok({ attempt, username: 'snake', email: 'player@example.com' });
+    if (url === 'https://api.resend.com/emails') return ok({ id: 'mail' });
+    if (url.endsWith('/snake_nest_finish_email_link')) return ok({ linked: true, email: 'player@example.com' });
+    throw Error(url);
+  };
+  const result = await account(req({ action: 'link_email', value: 'player@example.com' }), creds, fake);
+  const data = await result.json();
+  assert.equal(result.status, 200); assert.deepEqual(data, { linked: true, email: 'player@example.com' });
+  const mail = JSON.parse(calls[2][1].body), finish = JSON.parse(calls[3][1].body);
+  assert.match(finish.password, /^[a-z]+_[a-z]+$/);
+  assert.ok(mail.text.includes(`Username: snake\nPassword: ${finish.password}`));
+  assert.equal(calls[2][1].headers['Idempotency-Key'], `snake-nest-email-link/${attempt}`);
+  assert.equal(JSON.stringify(data).includes(finish.password), false);
+  const again = await account(req({ action: 'link_email', value: 'player@example.com' }), creds, fake);
+  assert.equal(again.status, 200);
+  assert.equal(JSON.parse(calls[7][1].body).password, finish.password);
+});
+
+test('rejected or ambiguous delivery never invokes account finalization', async () => {
+  const creds = { get: n => ({ SUPABASE_URL: 'https://example.invalid', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', RESEND_API_KEY: 'resend' })[n] };
+  for (const ambiguous of [false, true]) {
+    const calls=[];
+    const result = await account(req({action:'link_email', value:'player@example.com'}), creds, async (url) => {
+      calls.push(url);
+      if(url.endsWith('/auth/v1/user')) return ok({id});
+      if(url.endsWith('/snake_nest_begin_email_link')) return ok({attempt:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',username:'snake',email:'player@example.com'});
+      if(url==='https://api.resend.com/emails') { if (ambiguous) throw Error('timeout'); return new Response('',{status:400}); }
+      throw Error('unexpected');
+    });
+    assert.equal(result.status,503);
+    assert.equal(calls.some(url=>url.endsWith('/snake_nest_finish_email_link')),false);
+  }
+});
