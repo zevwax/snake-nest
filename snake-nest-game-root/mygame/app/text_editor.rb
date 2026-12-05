@@ -168,16 +168,16 @@ module SnakeNestTextEditor
     start = focused ? [[@editor_view_start || 0, 0].max, chars.length].min : 0
     caret = focused ? @editor_caret : 0
     start = caret if focused && start > caret
-    start += 1 while focused && start < caret && editor_width(chars[start...caret].join, size) > width - 22
+    start += 1 while focused && start < caret && editor_width(chars[start...caret].join, size) > width - 6
     finish = start
-    finish += 1 while finish < chars.length && editor_width(chars[start..finish].join, size) <= width - 22
+    finish += 1 while finish < chars.length && editor_width(chars[start..finish].join, size) <= width - 6
     @editor_view_start = start if focused
 
     if !@account_request && hit?(x, y, width, height)
       @account_focus = field
       editor_begin(field)
       # Recompute from the displayed segment, then pick the closest glyph boundary.
-      mouse_x = @args.inputs.mouse.x - (x + 10)
+      mouse_x = @args.inputs.mouse.x - (x + 2)
       cursor = start
       (start...finish).each do |i|
         midpoint = (editor_width(chars[start...i].join, size) + editor_width(chars[start..i].join, size)) / 2.0
@@ -189,14 +189,14 @@ module SnakeNestTextEditor
       @editor_drag = true
       focused = true
     elsif focused && @editor_drag && @args.inputs.mouse.key_held.left
-      mouse_x = @args.inputs.mouse.x - (x + 10)
+      mouse_x = @args.inputs.mouse.x - (x + 2)
       cursor = start
       (start...finish).each do |i|
         midpoint = (editor_width(chars[start...i].join, size) + editor_width(chars[start..i].join, size)) / 2.0
         break if mouse_x < midpoint
         cursor = i + 1
       end
-      cursor = [@editor_caret + 1, chars.length].min if mouse_x >= width - 20
+      cursor = [@editor_caret + 1, chars.length].min if mouse_x >= width - 4
       cursor = [@editor_caret - 1, 0].max if mouse_x < 0
       @editor_caret = cursor
     elsif focused && !@args.inputs.mouse.key_held.left
@@ -218,24 +218,24 @@ module SnakeNestTextEditor
       left = [[first, start].max, finish].min
       right = [[last, start].max, finish].min
       if right > left
-        sel_x = x + 10 + editor_width(chars[start...left].join, size)
+        sel_x = x + 2 + editor_width(chars[start...left].join, size)
         sel_w = editor_width(chars[left...right].join, size)
-        rect(sel_x, y + 5, sel_w, height - 10, [0, 95, 95])
+        rect(sel_x, y + 2, sel_w, height - 4, [0, 95, 95])
       end
     end
     visible = chars[start...finish].map { |char| card_glyph_position(char) ? char : '?' }.join
     if @editor_pixel_mode
       target = "nest_editor_#{field}".to_sym
-      pixel_grid_text(target, visible, x + 10 + editor_width(visible, size) / 2.0,
-        y + (height - 8 * 2.0) / 2.0, width - 22, [0, 220, 220])
+      pixel_grid_text(target, visible, x + 2 + editor_width(visible, size) / 2.0,
+        y + (height - 8 * 2.0) / 2.0, width - 6, [0, 220, 220])
       scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: target, scale_quality_enum: 0 }
     else
-      scene_primitives << { x: x + 10, y: y + (height + size) / 2, text: visible,
+      scene_primitives << { x: x + 2, y: y + (height + size) / 2, text: visible,
         font: SnakeNestLocalization::FONT, size_px: size, r: 0, g: 220, b: 220, primitive_marker: :label }
     end
     if focused && Kernel.tick_count % 60 < 30
-      caret_x = x + 10 + editor_width(chars[start...@editor_caret].join, size)
-      rect(caret_x, y + 6, 2, height - 12, [0, 255, 255])
+      caret_x = x + 2 + editor_width(chars[start...@editor_caret].join, size)
+      rect(caret_x, y + 2, 2, height - 4, [0, 255, 255])
     end
     @editor_pixel_mode = false
   end

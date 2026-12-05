@@ -323,7 +323,8 @@ module SnakeNestAccount
 
   def auth_placeholder(field, y)
     return unless (@account_fields[field] || '').empty?
-    pixel_grid_text(:nest_auth_text, 'user_1234', 490, y + 18, 180, [0, 80, 80])
+    text = 'user_1234'
+    pixel_grid_text(:nest_auth_text, text, 412 + editor_chars(text).length * 6, y + 20, 494, [0, 80, 80])
   end
 
   def account_register_screen

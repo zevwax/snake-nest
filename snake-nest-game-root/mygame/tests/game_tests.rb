@@ -2953,3 +2953,43 @@ def test_password_field_requires_confirmed_email args, assert
   game.account_settings_screen
   assert.true! game.instance_variable_get(:@fields_seen).include?(:password)
 end
+
+def test_textbox_padding_caret_selection_and_mouse_alignment args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_focus, :email)
+  game.instance_variable_set(:@click, nil)
+  game.instance_variable_get(:@account_fields)[:email] = 'abc'
+  game.editor_begin(:email)
+  game.instance_variable_set(:@editor_anchor, 0)
+  game.instance_variable_set(:@editor_caret, 2)
+  args.outputs[:nest_scene].primitives.clear
+  args.outputs[:nest_editor_email].primitives.clear
+  game.editor_draw(:email, 100, 100, 300, 56, 36)
+  glyphs = args.outputs[:nest_editor_email].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.equal! [102, 120], [glyphs[0][:x], glyphs[0][:y]]
+  assert.equal! 2, (100 + (56 - 20) / 2 + 20) - (glyphs[0][:y] + glyphs[0][:h])
+  selection = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == :solid && p[:g] == 95 }
+  assert.equal! [102, 120, 24, 16], [selection[:x], selection[:y], selection[:w], selection[:h]]
+  args.inputs.mouse.x = 119
+  args.inputs.mouse.y = 125
+  game.instance_variable_set(:@click, TestClick.new(119, 125))
+  game.editor_draw(:email, 100, 100, 300, 56, 36)
+  assert.equal! 1, game.instance_variable_get(:@editor_caret)
+  game.instance_variable_set(:@click, nil)
+end
+
+def test_login_and_register_placeholder_use_same_textbox_inset args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_get(:@account_fields)[:username] = ''
+  args.outputs[:nest_auth_text].primitives.clear
+  game.auth_placeholder(:username, 420)
+  glyphs = args.outputs[:nest_auth_text].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.equal! 9, glyphs.length
+  assert.equal! [412, 440], [glyphs[0][:x], glyphs[0][:y]]
+  game.instance_variable_get(:@account_fields)[:username] = 'x'
+  args.outputs[:nest_auth_text].primitives.clear
+  game.auth_placeholder(:username, 420)
+  assert.equal! 0, args.outputs[:nest_auth_text].primitives.length
+end
