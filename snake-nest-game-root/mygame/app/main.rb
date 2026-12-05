@@ -2726,7 +2726,6 @@ module Main
     @bonus_slots ||= [nil, nil]
     BONUS_SLOT_X.each_with_index do |x, i|
       scene_primitives << { x: x, y: BONUS_SLOT_Y, w: BONUS_SLOT_W, h: BONUS_SLOT_H, path: 'sprites/nest/resources_56ee/card_slots/card_slot.png', scale_quality_enum: 0 }
-      border(x, BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H, [0, 180, 180])
       index = @bonus_slots[i]
       entry = index && @run_deck[index]
       next unless entry

@@ -2747,3 +2747,28 @@ def test_online_top_is_in_main_menu_and_modes_are_short args, assert
   game.instance_variable_set(:@screen, :voucher_top)
   assert.equal! [['SN', :auth_choice], ['MENU', :menu], ['ONLINE TOP', :voucher_top]], game.breadcrumb_path
 end
+
+
+def test_merge_and_sacrifice_use_card_slot_sprites_without_rectangular_borders args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :bonus)
+  game.instance_variable_set(:@run_deck, [{ id: 'snake' }, { id: 'alpha' }])
+  game.instance_variable_set(:@click, nil)
+  [:merge, :sacrifice].each do |kind|
+    [nil, 0].each do |occupied|
+      game.instance_variable_set(:@bonus_type, kind)
+      game.instance_variable_set(:@bonus_slots, [occupied, nil])
+      game.instance_variable_set(:@card_index, 0)
+      args.outputs[:nest_scene].primitives.clear
+      game.bonus_two_slots_screen
+      primitives = args.outputs[:nest_scene].primitives
+      slots = primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card_slots/card_slot.png' }
+      assert.equal! 2, slots.length
+      assert.equal! Main::BONUS_SLOT_X, slots.map { |p| p[:x] }
+      assert.true! slots.all? { |p| [p[:y], p[:w], p[:h], p[:scale_quality_enum]] == [Main::BONUS_SLOT_Y, Main::CARD_W, Main::CARD_H, 0] }
+      borders = primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :border && Main::BONUS_SLOT_X.include?(p[:x]) && p[:y] == Main::BONUS_SLOT_Y }
+      assert.equal! 0, borders.length
+    end
+  end
+end
