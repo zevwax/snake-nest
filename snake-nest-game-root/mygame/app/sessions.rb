@@ -59,54 +59,64 @@ module SnakeNestSessions
     pixel_grid_text(:nest_profile_text, shown_username, 1180, 625, 230, [0, 190, 190])
     @profile_menu_open = !@profile_menu_open if hit?(1060, 610, 220, 103)
     if @profile_menu_open
-      if profile_pixel_button(880, 530, 360, 48, 'MY PROFILE')
-        @profile_menu_open = false
-        @profile_return = :menu
-        account_open(:account_settings)
-      end
-      if profile_pixel_button(880, 470, 360, 48, 'SWITCH PROFILE')
-        @profile_menu_open = false
-        @progress_pending_action = :switch_account
-        @progress_dirty = true
-      end
       rows = sessions_read
       last_page = [((rows.length - 1) / 5).to_i, 0].max
       @profile_page = [[@profile_page || 0, 0].max, last_page].min
       visible_rows = rows[@profile_page * 5, 5].to_a
-      visible_rows.each_with_index do |row, index|
-        if profile_pixel_button(880, 425 - index * 42, 360, 38, row['username'], true)
+      display_names = visible_rows.map do |row|
+        chars = editor_chars(row['username']).map { |c| card_glyph_position(c) ? c : '?' }
+        chars.length > 24 ? chars[0, 21].join + '...' : chars.join
+      end
+      with_button_group(['MY PROFILE', 'SWITCH PROFILE', '+ ADD PROFILE'], display_names, 360) do
+        if profile_pixel_button(880, 530, 360, 48, 'MY PROFILE')
           @profile_menu_open = false
-          if row['id'] != @account_id
-            @pending_profile_id = row['id']
-            @progress_pending_action = :switch_to_profile
-            @progress_dirty = true
+          @profile_return = :menu
+          account_open(:account_settings)
+        end
+        if profile_pixel_button(880, 470, 360, 48, 'SWITCH PROFILE')
+          @profile_menu_open = false
+          @progress_pending_action = :switch_account
+          @progress_dirty = true
+        end
+        visible_rows.each_with_index do |row, index|
+          if profile_pixel_button(880, 425 - index * 42, 360, 38, display_names[index], true)
+            @profile_menu_open = false
+            if row['id'] != @account_id
+              @pending_profile_id = row['id']
+              @progress_pending_action = :switch_to_profile
+              @progress_dirty = true
+            end
           end
         end
-      end
-      next_y = 421 - visible_rows.length * 42
-      if last_page > 0
-        @profile_page -= 1 if profile_pixel_button(880, next_y, 170, 38, 'PREV') && @profile_page > 0
-        @profile_page += 1 if profile_pixel_button(1070, next_y, 170, 38, 'NEXT') && @profile_page < last_page
-        next_y -= 42
-      end
-      if profile_pixel_button(880, next_y, 360, 38, '+ ADD PROFILE')
-        @profile_menu_open = false
-        @progress_pending_action = :add_profile
-        @progress_dirty = true
+        next_y = 421 - visible_rows.length * 42
+        if last_page > 0
+          with_button_group(['PREV', 'NEXT']) do
+            @profile_page -= 1 if profile_pixel_button(880, next_y, 170, 38, 'PREV') && @profile_page > 0
+            @profile_page += 1 if profile_pixel_button(1070, next_y, 170, 38, 'NEXT') && @profile_page < last_page
+          end
+          next_y -= 42
+        end
+        if profile_pixel_button(880, next_y, 360, 38, '+ ADD PROFILE')
+          @profile_menu_open = false
+          @progress_pending_action = :add_profile
+          @progress_dirty = true
+        end
       end
     end
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_profile_text, scale_quality_enum: 0 }
   end
 
   def profile_pixel_button(x, y, w, h, text, raw = false)
-    hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
+    hit_width = [w, ui_button_width(text, raw, w)].max
+    hit_x = x + (w - hit_width) / 2
+    hover = @args.inputs.mouse.x >= hit_x && @args.inputs.mouse.x < hit_x + hit_width && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = hover ? [0, 255, 255] : [0, 145, 145]
-    ui_button_background(x, y, w, h, text, color)
+    ui_button_background(x, y, w, h, text, color, raw)
     display = raw ? text : translate(text)
-    unless pixel_grid_text(:nest_profile_text, display, x + w / 2, y + 14, w - 4, color)
-      label(x + w / 2, y + h / 2 + 10, display, 9, color, 1)
+    unless pixel_grid_text(:nest_profile_text, display, x + w / 2, y + (h - 16) / 2, hit_width - 4, color)
+      label(x + w / 2, y + h / 2 + 13, display, 9, color, 1)
     end
-    hit?(x, y, w, h)
+    hit?(hit_x, y, hit_width, h)
   end
 
   def sessions_screen

@@ -2571,3 +2571,118 @@ def test_click_without_moving_draws_one_last_frame args, assert
   assert.equal! nil, game.instance_variable_get(:@return_drag)
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_1 && p[:x] == 300 && p[:y] == 105 }
 end
+
+def test_main_menu_buttons_match_longest_label_in_both_languages args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@account_id, nil)
+  ['en', 'ru'].each do |lang|
+    game.instance_variable_set(:@language, lang)
+    [nil, :map].each do |resume|
+      game.instance_variable_set(:@resume_screen, resume)
+      args.outputs[:nest_scene].primitives.clear
+      game.menu
+      buttons = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/ui/buttons/button_from_') }
+      assert.equal! resume ? 5 : 4, buttons.length
+      assert.equal! 1, buttons.map { |p| p[:w] }.uniq.length
+      assert.equal! 1, buttons.map { |p| p[:path] }.uniq.length
+      assert.equal! 1, buttons.map { |p| p[:x] }.uniq.length
+      expected = game.ui_button_width(lang == 'ru' ? 'SETTINGS' : (resume ? 'CONTINUE' : 'SETTINGS'))
+      assert.equal! expected, buttons[0][:w]
+    end
+  end
+  assert.equal! nil, game.instance_variable_get(:@button_group_chars)
+end
+
+def test_vertical_button_groups_match_on_all_standard_screens args, assert
+  game = new_game
+  game.tick args
+  def game.ui_button_background(x, y, w, h, text, color, raw = false)
+    actual = super
+    (@button_audit ||= []) << [text, actual]
+    actual
+  end
+  def game.recorded_widths
+    @button_audit || []
+  end
+  ['en', 'ru'].each do |lang|
+    game.instance_variable_set(:@language, lang)
+    game.instance_variable_set(:@button_audit, [])
+    game.settings_menu
+    a = game.recorded_widths.select { |v| ['SOUND', 'ACCOUNT'].include?(v[0]) }
+    assert.equal! 2, a.length
+    assert.equal! a[0][1], a[1][1]
+    game.instance_variable_set(:@button_audit, [])
+    game.auth_choice_screen
+    a = game.recorded_widths.select { |v| ['SIGN UP', 'SIGN IN'].include?(v[0]) }
+    assert.equal! 2, a.length
+    assert.equal! a[0][1], a[1][1]
+    game.instance_variable_set(:@button_audit, [])
+    game.play_menu
+    a = game.recorded_widths.select { |v| ['OFFLINE  /  BEGIN A RUN', 'ONLINE  /  DUEL'].include?(v[0]) }
+    assert.equal! 2, a.length
+    assert.equal! a[0][1], a[1][1]
+    assert.true! a[0][1] >= 340
+    game.instance_variable_set(:@button_audit, [])
+    game.instance_variable_set(:@net_token, nil)
+    game.instance_variable_set(:@net_request, nil)
+    game.instance_variable_set(:@net_leaving, false)
+    game.online_screen
+    a = game.recorded_widths.select { |v| ['RETRY', 'CANCEL'].include?(v[0]) }
+    assert.equal! 2, a.length
+    assert.equal! a[0][1], a[1][1]
+    game.instance_variable_set(:@button_audit, [])
+    game.run_victory_screen
+    a = game.recorded_widths.select { |v| ['CONTINUE ENDLESS', 'FINISH RUN'].include?(v[0]) }
+    assert.equal! 2, a.length
+    assert.equal! a[0][1], a[1][1]
+    game.instance_variable_set(:@button_audit, [])
+    game.instance_variable_set(:@bonus_type, :river)
+    game.instance_variable_set(:@run_earned_foils, [])
+    game.bonus_screen
+    a = game.recorded_widths.select { |v| ['END RUN AND SAVE VOUCHERS', 'CONTINUE RUN'].include?(v[0]) }
+    assert.equal! 2, a.length
+    assert.equal! a[0][1], a[1][1]
+  end
+end
+
+def test_profile_buttons_equal_and_long_names_remain_selectable args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'ru')
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_set(:@profile_menu_open, true)
+  game.instance_variable_set(:@click, nil)
+  long_name = 'a' * 100
+  row = { 'id' => 'other', 'username' => long_name }
+  game.instance_variable_set(:@test_profile_rows, [row])
+  def game.sessions_read; @test_profile_rows; end
+  def game.ui_button_background(x, y, w, h, text, color, raw = false)
+    actual = super
+    (@button_audit ||= []) << [text, actual]
+    actual
+  end
+  game.profile_menu
+  audit = game.instance_variable_get(:@button_audit)
+  assert.equal! 4, audit.length
+  assert.equal! 1, audit.map { |entry| entry[1] }.uniq.length
+  assert.true! audit[2][0].end_with?('...')
+  assert.equal! 100, row['username'].length
+  assert.true! audit.all? { |entry| entry[1] <= 360 }
+end
+
+def test_expanded_button_hit_area_and_group_scope args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'ru')
+  game.instance_variable_set(:@click, TestClick.new(1070, 410))
+  clicked = false
+  game.with_button_group(['END TURN', 'RETREAT']) do
+    clicked = game.button(1100, 400, 125, 45, 'RETREAT')
+    assert.true! game.ui_button_width('RETREAT') > 125
+  end
+  assert.equal! true, clicked
+  assert.equal! nil, game.instance_variable_get(:@button_group_chars)
+  assert.equal! 150, game.ui_button_width('RETREAT')
+end

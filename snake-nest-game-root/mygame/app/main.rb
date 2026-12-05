@@ -487,28 +487,64 @@ module Main
     @click && @click.x >= x && @click.x < x + w && @click.y >= y && @click.y < y + h
   end
 
-  def ui_button_background(x, y, w, h, text, color)
-    n = editor_chars(translate(text.to_s)).length
+  # A vertical menu uses the smallest resource variant that fits its longest
+  # visible label. Groups are local to a draw call and may be nested.
+  def with_button_group(labels, raw_labels = [], fallback_width = 0)
+    previous = @button_group_chars
+    previous_width = @button_group_fallback_width
+    lengths = labels.map { |value| editor_chars(translate(value.to_s)).length }
+    lengths += raw_labels.map { |value| editor_chars(value.to_s).length }
+    @button_group_chars = lengths.max || 0
+    @button_group_fallback_width = fallback_width
+    yield
+  ensure
+    @button_group_chars = previous
+    @button_group_fallback_width = previous_width
+  end
+
+  def ui_button_char_count(text, raw = false)
+    actual = editor_chars(raw ? text.to_s : translate(text.to_s)).length
+    [actual, @button_group_chars || 0].max
+  end
+
+  def ui_button_width(text, raw = false, original_width = 0)
+    n = ui_button_char_count(text, raw)
     if n > 16
-      rect(x, y, w, h, [0, 25, 25])
-      border(x, y, w, h, color)
-      return
+      minimum = @button_group_chars ? (@button_group_fallback_width || 0) : original_width
+      return [n * 12 + 8, minimum].max
     end
     group = [[((n - 1) / 4).to_i, 0].max, 3].min
-    widths = [27, 51, 75, 99]
-    names = ['1_to_4', '5_to_8', '9_to_12', '13_to_16']
-    sw = widths[group] * PIXEL_X
+    [27, 51, 75, 99][group] * PIXEL_X
+  end
+
+  def ui_button_background(x, y, w, h, text, color, raw = false)
+    n = ui_button_char_count(text, raw)
+    sw = ui_button_width(text, raw, w)
     sh = 10 * PIXEL_Y
-    scene_primitives << { x: x + (w - sw) / 2, y: y + (h - sh) / 2, w: sw, h: sh,
-      path: "sprites/nest/resources_56ee/ui/buttons/button_from_#{names[group]}_chars.png", scale_quality_enum: 0 }
+    bx = x + (w - sw) / 2
+    by = y + (h - sh) / 2
+    if n > 16
+      # No resource variant for these labels: keep the outline unscaled and
+      # size every button in the group to the same longest label.
+      rect(bx, by, sw, sh, [0, 25, 25])
+      border(bx, by, sw, sh, color)
+    else
+      group = [[((n - 1) / 4).to_i, 0].max, 3].min
+      names = ['1_to_4', '5_to_8', '9_to_12', '13_to_16']
+      scene_primitives << { x: bx, y: by, w: sw, h: sh,
+        path: "sprites/nest/resources_56ee/ui/buttons/button_from_#{names[group]}_chars.png", scale_quality_enum: 0 }
+    end
+    sw
   end
 
   def button(x, y, w, h, text, enabled = true)
-    hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
+    hit_width = [w, ui_button_width(text, false, w)].max
+    hit_x = x + (w - hit_width) / 2
+    hover = @args.inputs.mouse.x >= hit_x && @args.inputs.mouse.x < hit_x + hit_width && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     ui_button_background(x, y, w, h, text, color)
     label(x + w / 2, y + h / 2 + 13, text, 21, color, 1)
-    enabled && hit?(x, y, w, h)
+    enabled && hit?(hit_x, y, hit_width, h)
   end
 
   def frame(title, subtitle)
@@ -540,23 +576,29 @@ module Main
   end
 
   def menu_nav_button(x, y, w, h, text)
-    hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
+    hit_width = [w, ui_button_width(text, false, w)].max
+    hit_x = x + (w - hit_width) / 2
+    hover = @args.inputs.mouse.x >= hit_x && @args.inputs.mouse.x < hit_x + hit_width && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = hover ? [0, 255, 255] : [0, 145, 145]
     ui_button_background(x, y, w, h, text, color)
-    menu_pixel_text(text, x + w / 2, y + (h - 16) / 2, w - 4, color)
-    hit?(x, y, w, h)
+    menu_pixel_text(text, x + w / 2, y + (h - 16) / 2, hit_width - 4, color)
+    hit?(hit_x, y, hit_width, h)
   end
 
   def menu
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: menu_background(Kernel.tick_count), scale_quality_enum: 0 }
-    switch_screen(:play) if menu_nav_button(520, 250, 240, 46, 'PLAY')
-    switch_screen(:deck) if menu_nav_button(520, 195, 240, 46, 'DECK')
-    switch_screen(:settings) if menu_nav_button(520, 140, 240, 46, 'SETTINGS')
-    switch_screen(:quit) if menu_nav_button(520, 85, 240, 46, 'EXIT')
-    if @resume_screen && menu_nav_button(520, 305, 240, 46, 'CONTINUE')
-      destination = @resume_screen
-      @resume_screen = nil
-      switch_screen(destination)
+    items = ['PLAY', 'DECK', 'SETTINGS', 'EXIT']
+    items << 'CONTINUE' if @resume_screen
+    with_button_group(items) do
+      switch_screen(:play) if menu_nav_button(520, 250, 240, 46, 'PLAY')
+      switch_screen(:deck) if menu_nav_button(520, 195, 240, 46, 'DECK')
+      switch_screen(:settings) if menu_nav_button(520, 140, 240, 46, 'SETTINGS')
+      switch_screen(:quit) if menu_nav_button(520, 85, 240, 46, 'EXIT')
+      if @resume_screen && menu_nav_button(520, 305, 240, 46, 'CONTINUE')
+        destination = @resume_screen
+        @resume_screen = nil
+        switch_screen(destination)
+      end
     end
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
     profile_menu
@@ -585,10 +627,12 @@ module Main
 
   def settings_menu
     frame('SETTINGS', 'SOUND AND ACCOUNT')
-    switch_screen(:sound_settings) if button(440, 430, 400, 55, 'SOUND')
-    if button(440, 345, 400, 55, 'ACCOUNT')
-      @profile_return = :settings
-      account_open(:account_settings)
+    with_button_group(['SOUND', 'ACCOUNT']) do
+      switch_screen(:sound_settings) if button(440, 430, 400, 55, 'SOUND')
+      if button(440, 345, 400, 55, 'ACCOUNT')
+        @profile_return = :settings
+        account_open(:account_settings)
+      end
     end
     set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 600, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
   end
@@ -613,15 +657,15 @@ module Main
 
   def play_menu
     frame('PLAY', '')
-    if button(470, 390, 340, 60, 'OFFLINE  /  BEGIN A RUN', !@equipped.empty?)
-      switch_screen(:difficulty)
+    with_button_group(['OFFLINE  /  BEGIN A RUN', 'ONLINE  /  DUEL'], [], 340) do
+      if button(470, 390, 340, 60, 'OFFLINE  /  BEGIN A RUN', !@equipped.empty?)
+        switch_screen(:difficulty)
+      end
+      if button(470, 310, 340, 60, 'ONLINE  /  DUEL', !!release_available? && !@equipped.empty? && !@net_searching)
+        online_start
+      end
     end
-    if button(850, 310, 300, 60, 'ONLINE TOP', !!@account_token)
-      voucher_top_open
-    end
-    if button(470, 310, 340, 60, 'ONLINE  /  DUEL', !!release_available? && !@equipped.empty? && !@net_searching)
-      online_start
-    end
+    voucher_top_open if button(850, 310, 300, 60, 'ONLINE TOP', !!@account_token)
     label(640, 180, 'Select at least one voucher for the run deck.', 12, [0, 150, 150], 1) if @equipped.empty?
     if release_outdated?
       label(640, 292, 'UPDATE REQUIRED FOR ONLINE', 10, [0, 180, 180], 1)
@@ -911,15 +955,18 @@ module Main
     frame('ONLINE DUEL', 'MATCHMAKING')
     label(640, 500, @net_message, 21, [0, 220, 220], 1) unless @net_message_error
     label(640, 450, 'Each player brings their selected deck.', 17, [0, 150, 150], 1)
-    if !@net_token && !@net_request && !@net_leaving
-      if button(520, 340, 240, 50, 'RETRY')
-        @net_message = 'Connecting to the nest...'
-        @net_message_error = false
-        online_send('join')
+    cancel_text = @net_leaving ? 'CANCELLING...' : 'CANCEL'
+    labels = [cancel_text]
+    labels << 'RETRY' if !@net_token && !@net_request && !@net_leaving
+    with_button_group(labels, [], 240) do
+      if !@net_token && !@net_request && !@net_leaving
+        if button(520, 340, 240, 50, 'RETRY')
+          @net_message = 'Connecting to the nest...'
+          @net_message_error = false
+          online_send('join')
+        end
       end
-    end
-    if button(520, 260, 240, 50, @net_leaving ? 'CANCELLING...' : 'CANCEL', !@net_leaving)
-      @net_leaving = true
+      @net_leaving = true if button(520, 260, 240, 50, cancel_text, !@net_leaving)
     end
   end
 
@@ -1608,8 +1655,10 @@ module Main
     end
     render_battle_drop_targets
     finish_card_drag
-    online_send('end') if button(1100, 400, 125, 45, 'END TURN', my_turn && !@net_request && !@net_leaving && !@drag)
-    @net_leaving = true if button(1100, 345, 125, 40, 'RETREAT', !@net_leaving)
+    with_button_group(['END TURN', 'RETREAT']) do
+      online_send('end') if button(1100, 400, 125, 45, 'END TURN', my_turn && !@net_request && !@net_leaving && !@drag)
+      @net_leaving = true if button(1100, 345, 125, 40, 'RETREAT', !@net_leaving)
+    end
   end
 
   def online_result_screen(view)
@@ -2511,8 +2560,10 @@ module Main
     render_battle_animation
     render_dying_cards
     render_wounds
-    end_turn if button(1100, 400, 125, 45, 'END TURN', !battle_busy? && !@drag)
-    lost_battle if button(1100, 345, 125, 40, 'RETREAT', !battle_busy?)
+    with_button_group(['END TURN', 'RETREAT']) do
+      end_turn if button(1100, 400, 125, 45, 'END TURN', !battle_busy? && !@drag)
+      lost_battle if button(1100, 345, 125, 40, 'RETREAT', !battle_busy?)
+    end
   end
 
   BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', river: 'RIVER', duplicate: 'DUPLICATE', treasure: 'TREASURE' }
@@ -2564,16 +2615,18 @@ module Main
     label(640, 550, 'YOU WIN', 28, [0, 255, 255], 1)
     label(640, 460, 'Finish the run to save vouchers.', 16, [0, 220, 220], 1)
     label(640, 400, 'MASTER UNLOCKED', 15, [0, 220, 220], 1) if @run_difficulty == :hard
-    continue_endless if button(390, 270, 500, 55, 'CONTINUE ENDLESS')
-    if button(440, 175, 400, 50, 'FINISH RUN')
-      count_completed_run
-      @foils.concat(@run_earned_foils || [])
-      @run_earned_foils = []
-      @run_staked_indices = nil
-      save_collection
-      @result_title = 'YOU WIN'
-      @result_text = 'Four locations cleared.'
-      switch_screen(:result)
+    with_button_group(['CONTINUE ENDLESS', 'FINISH RUN'], [], 500) do
+      continue_endless if button(390, 270, 500, 55, 'CONTINUE ENDLESS')
+      if button(440, 175, 400, 50, 'FINISH RUN')
+        count_completed_run
+        @foils.concat(@run_earned_foils || [])
+        @run_earned_foils = []
+        @run_staked_indices = nil
+        save_collection
+        @result_title = 'YOU WIN'
+        @result_text = 'Four locations cleared.'
+        switch_screen(:result)
+      end
     end
   end
 
@@ -2782,8 +2835,10 @@ module Main
       bonus_two_slots_screen
     elsif @bonus_type == :river
       label(640, 470, "Found vouchers to save: #{@run_earned_foils.length}", 20, [0, 220, 220], 1)
-      finish_run_at_river if button(450, 320, 380, 50, 'END RUN AND SAVE VOUCHERS')
-      complete_bonus if button(520, 240, 240, 45, 'CONTINUE RUN')
+      with_button_group(['END RUN AND SAVE VOUCHERS', 'CONTINUE RUN'], [], 380) do
+        finish_run_at_river if button(450, 320, 380, 50, 'END RUN AND SAVE VOUCHERS')
+        complete_bonus if button(520, 240, 240, 45, 'CONTINUE RUN')
+      end
     else
       pages = [((@run_deck.length - 1) / 8).to_i, 0].max
       @bonus_page = [[@bonus_page, 0].max, pages].min

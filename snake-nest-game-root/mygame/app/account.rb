@@ -271,13 +271,15 @@ module SnakeNestAccount
   end
 
   def auth_submit_button(x, y, w, h, text, enabled, target = :nest_auth_text)
-    hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
+    hit_width = [w, ui_button_width(text, false, w)].max
+    hit_x = x + (w - hit_width) / 2
+    hover = @args.inputs.mouse.x >= hit_x && @args.inputs.mouse.x < hit_x + hit_width && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     ui_button_background(x, y, w, h, text, color)
-    unless pixel_grid_text(target, translate(text), x + w / 2, y + (h - 8 * 2.0) / 2.0, w - 4, color)
-      label(x + w / 2, y + h / 2 + 26, text, 21, color, 1)
+    unless pixel_grid_text(target, translate(text), x + w / 2, y + (h - 8 * 2.0) / 2.0, hit_width - 4, color)
+      label(x + w / 2, y + h / 2 + 13, text, 21, color, 1)
     end
-    enabled && hit?(x, y, w, h)
+    enabled && hit?(hit_x, y, hit_width, h)
   end
 
   def auth_present_text(target = :nest_auth_text)
@@ -291,8 +293,10 @@ module SnakeNestAccount
 
   def auth_choice_screen
     rect(0, 0, 1280, 720, [0, 9, 9])
-    account_open(:account_register) if auth_submit_button(400, 420, 480, 56, 'SIGN UP', !@account_request)
-    account_open(:account_login) if auth_submit_button(400, 335, 480, 56, 'SIGN IN', !@account_request)
+    with_button_group(['SIGN UP', 'SIGN IN']) do
+      account_open(:account_register) if auth_submit_button(400, 420, 480, 56, 'SIGN UP', !@account_request)
+      account_open(:account_login) if auth_submit_button(400, 335, 480, 56, 'SIGN IN', !@account_request)
+    end
     auth_present_text
   end
 
@@ -346,12 +350,14 @@ module SnakeNestAccount
     account_text_input
     account_grid_label("ID: #{@account_id}", 115, 600, 0, 700)
     account_grid_label(playtime_label, 1160, 600, 2, 320, [0, 190, 190])
-    account_field(335, 500, 'USERNAME', :username, 580)
-    account_send(:username, @account_fields[:username]) if auth_submit_button(935, 492, 220, 73, 'SAVE', !@account_request, :nest_settings_text)
-    account_field(335, 380, 'EMAIL', :email, 580)
-    account_send(:email, @account_fields[:email].strip) if auth_submit_button(935, 372, 220, 73, (@account_confirmed_email || '').empty? ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
-    account_field(335, 260, 'PASSWORD', :password, 580)
-    account_send(:password, @account_fields[:password]) if auth_submit_button(935, 252, 220, 73, @account_passwordless ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
+    with_button_group(['SAVE', 'ADD']) do
+      account_field(335, 500, 'USERNAME', :username, 580)
+      account_send(:username, @account_fields[:username]) if auth_submit_button(935, 492, 220, 73, 'SAVE', !@account_request, :nest_settings_text)
+      account_field(335, 380, 'EMAIL', :email, 580)
+      account_send(:email, @account_fields[:email].strip) if auth_submit_button(935, 372, 220, 73, (@account_confirmed_email || '').empty? ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
+      account_field(335, 260, 'PASSWORD', :password, 580)
+      account_send(:password, @account_fields[:password]) if auth_submit_button(935, 252, 220, 73, @account_passwordless ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
+    end
     paragraph(120, 220, @account_message, 9, 1000) unless @account_message_error
     if auth_submit_button(440, 95, 400, 45, 'SWITCH ACCOUNT', !@account_request, :nest_settings_text)
       @progress_pending_action = :switch_account
