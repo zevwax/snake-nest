@@ -43,6 +43,7 @@ module SnakeNestDevice
     body += '}'
     @device_action = action
     @device_sent_at = Time.now.to_i
+    @device_sent_tick = Kernel.tick_count
     @device_request = DR.http_post_body(DEVICE_URL, body, account_headers(@account_token) + ["Content-Length: #{body.bytesize}"])
     true
   end
@@ -87,7 +88,7 @@ module SnakeNestDevice
       @device_logout_request = nil
       @device_logout_headers = nil
     end
-    if @device_lease && @device_deadline && now >= @device_deadline
+    if @device_lease && ((@device_deadline && now >= @device_deadline) || (@device_deadline_tick && Kernel.tick_count >= @device_deadline_tick))
       progress_cache_write(progress_snapshot_json, true) if @progress_loaded && @account_id
       progress_cloud_reset
       device_login_failed('Session expired. Please sign in again.')
@@ -109,6 +110,7 @@ module SnakeNestDevice
             if data['trusted'] == true && device_valid_key?(data['lease_token']) && data['access_token'].is_a?(String) && data['refresh_token'].is_a?(String)
               @device_lease = data['lease_token']
               @device_deadline = @device_sent_at + 75
+              @device_deadline_tick = (@device_sent_tick || Kernel.tick_count) + 75 * 60
               @device_heartbeat_at = now + 25
               account_response(:resume, data)
             end
@@ -116,6 +118,7 @@ module SnakeNestDevice
             raise 'Someone is already playing on this account' unless data['claimed'] == true && device_valid_key?(data['lease_token'])
             @device_lease = data['lease_token']
             @device_deadline = @device_sent_at + 75
+            @device_deadline_tick = (@device_sent_tick || Kernel.tick_count) + 75 * 60
             @device_heartbeat_at = now + 25
             device_continue_login
           elsif action == :new_installation
@@ -129,6 +132,7 @@ module SnakeNestDevice
           elsif action == :heartbeat
             raise 'Session expired. Please sign in again.' unless data['active'] == true
             @device_deadline = @device_sent_at + 75
+            @device_deadline_tick = (@device_sent_tick || Kernel.tick_count) + 75 * 60
             @device_heartbeat_at = now + 25
           elsif action == :list
             @device_rows = data['devices'].is_a?(Array) ? data['devices'] : []
@@ -141,7 +145,13 @@ module SnakeNestDevice
             @account_message_error = true
             error_notify(@account_message) unless @account_message.empty?
           elsif action == :heartbeat
-            @device_heartbeat_at = now + 5
+            if request[:http_response_code].to_i == 401
+              progress_cache_write(progress_snapshot_json, true) if @progress_loaded && @account_id
+              progress_cloud_reset
+              device_login_failed('Session expired. Please sign in again.')
+            else
+              @device_heartbeat_at = now + 5
+            end
           elsif [:claim,:new_installation,:trust].include?(action)
             device_login_failed(e.message)
           else

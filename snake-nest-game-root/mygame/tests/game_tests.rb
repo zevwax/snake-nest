@@ -3248,3 +3248,31 @@ def test_device_deadline_stops_game_and_preserves_progress args, assert
   assert.equal! :account_login, game.instance_variable_get(:@screen)
   assert.equal! nil, game.instance_variable_get(:@account_token)
 end
+
+def test_device_rejected_heartbeat_stops_play_immediately args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_token, 'token')
+  game.instance_variable_set(:@device_lease, 'a' * 64)
+  game.instance_variable_set(:@device_deadline, Time.now.to_i + 70)
+  game.instance_variable_set(:@device_action, :heartbeat)
+  game.instance_variable_set(:@device_sent_at, Time.now.to_i)
+  game.instance_variable_set(:@device_request, { complete: true, http_response_code: 401, response_data: '{"error":"Session expired"}' })
+  def game.device_release; @device_lease = nil; end
+  game.device_update
+  assert.equal! nil, game.instance_variable_get(:@account_token)
+  assert.equal! :account_login, game.instance_variable_get(:@screen)
+end
+
+def test_device_tick_deadline_stops_play_even_if_clock_moves_back args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_token, 'token')
+  game.instance_variable_set(:@device_lease, 'a' * 64)
+  game.instance_variable_set(:@device_deadline, Time.now.to_i + 1000)
+  game.instance_variable_set(:@device_deadline_tick, Kernel.tick_count)
+  def game.device_release; @device_lease = nil; end
+  game.device_update
+  assert.equal! nil, game.instance_variable_get(:@account_token)
+  assert.equal! :account_login, game.instance_variable_get(:@screen)
+end
