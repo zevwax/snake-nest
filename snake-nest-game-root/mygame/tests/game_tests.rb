@@ -3070,3 +3070,25 @@ def test_button_resource_states_and_long_outlines args, assert
     assert.equal! [0, 1, 26], parts.map { |p| p[:source_x] }
   end
 end
+
+
+def test_email_reminder_edits_inline_without_opening_settings args, assert
+  game = new_game
+  game.tick args
+  def game.playtime_total; 901; end
+  def game.account_send(action, value = nil); @sent_action = [action, value]; end
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_set(:@account_confirmed_email, '')
+  game.instance_variable_set(:@completed_runs, 2)
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@account_focus, nil)
+  game.instance_variable_set(:@account_fields, { email: 'test@example.com', username: 'test', password: '' })
+  game.instance_variable_set(:@click, { x: 200, y: 570 })
+  game.password_reminder
+  assert.equal! :menu, game.instance_variable_get(:@screen)
+  assert.equal! :email, game.instance_variable_get(:@account_focus)
+  game.instance_variable_set(:@click, { x: 740, y: 570 })
+  game.password_reminder
+  assert.equal! [:email, 'test@example.com'], game.instance_variable_get(:@sent_action)
+  assert.equal! :menu, game.instance_variable_get(:@screen)
+end

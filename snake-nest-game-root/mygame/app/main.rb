@@ -267,6 +267,11 @@ module Main
       return
     end
     return if destination == @screen || @transition
+    if @screen == :menu && @account_focus == :email
+      DR.stop_text_input
+      @account_focus = nil
+      @editor_field = nil
+    end
     unless @in_tick
       @drag = nil
       @return_drag = nil
@@ -615,14 +620,16 @@ module Main
 
   def password_reminder
     return unless @account_id && (@account_confirmed_email || '').empty? && (@completed_runs || 0) >= 2 && (playtime_total || 0) > 900
-    rect(90, 560, 675, 56, [0, 15, 15])
-    border(90, 560, 675, 56, [0, 190, 190])
-    menu_pixel_text('LINK YOUR EMAIL TO YOUR ACCOUNT', 427, 577, 660, [0, 220, 220])
+    rect(90, 540, 800, 90, [0, 15, 15])
+    border(90, 540, 800, 90, [0, 190, 190])
+    menu_pixel_text('LINK YOUR EMAIL TO YOUR ACCOUNT', 490, 601, 780, [0, 220, 220])
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
-    if hit?(90, 560, 675, 56)
-      @profile_return = :menu
-      account_open(:account_settings)
-    end
+    account_text_input if @account_focus == :email
+    editor_draw(:email, 150, 555, 480, 42, 33)
+    DR.start_text_input if @account_focus == :email
+    account_send(:email, @account_fields[:email].strip) if auth_submit_button(655, 555, 180, 42, 'ADD', !@account_request)
+    auth_present_text
+    paragraph(100, 535, @account_message, 9, 780) unless @account_message.to_s.empty? || @account_message_error
   end
 
   def count_completed_run
