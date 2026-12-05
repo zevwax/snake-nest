@@ -1668,10 +1668,10 @@ def test_release_gate_and_banner args, assert
   game.instance_variable_set(:@in_tick, false)
   game.instance_variable_set(:@release_latest, nil)
   assert.equal! false, game.online_start
-  game.release_apply({ 'latest_version' => 15, 'download_url' => nil }, false)
+  game.release_apply({ 'latest_version' => 16, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 16, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
+  game.release_apply({ 'latest_version' => 17, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
@@ -1681,8 +1681,8 @@ def test_release_gate_and_banner args, assert
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
-  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 16 })
-  assert.equal! 16, game.instance_variable_get(:@release_latest)
+  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 17 })
+  assert.equal! 17, game.instance_variable_get(:@release_latest)
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
 end
 
@@ -1747,8 +1747,8 @@ end
 def test_build_stamp_is_last_even_over_transition args, assert
   game = new_game
   game.tick args
-  assert.equal! 'V 0015  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
-  assert.equal! 'V 0015  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
+  assert.equal! 'V 0016  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
+  assert.equal! 'V 0016  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
   args.outputs.primitives.clear
   args.outputs[:nest_build_stamp].primitives.clear
   game.instance_variable_set(:@transition, { to: :play, elapsed: 15 })
@@ -1759,7 +1759,7 @@ def test_build_stamp_is_last_even_over_transition args, assert
   assert.equal! 255, output[-3][:a], 'stamp remains over fully black transition'
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! 15, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
+  assert.equal! 16, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
 end
 
 def test_voucher_reward_gives_normal_card_and_is_staged args, assert
@@ -2391,7 +2391,7 @@ def test_new_resource_frames_and_button_variants args, assert
   assert.equal! 'sprites/nest/pixel_grid/cards/snake.png', card[1][:path]
   args.outputs[:nest_scene].primitives.clear
   game.ui_button_background(100, 100, 240, 40, 'CHECK', [0, 145, 145])
-  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/ui/buttons/button_from_5_to_8_chars.png' }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_24e016a/ui/buttons/derived/button_from_5_to_8_chars_enabled.png' }
 end
 
 def test_failed_drag_returns_smoothly_without_moving_the_card args, assert
@@ -2489,7 +2489,7 @@ def test_odd_logical_origins_and_independent_asset_pixels args, assert
   game.pixel_grid_text(:nest_auth_text, 'A', 107, 101, 100, [255, 255, 255])
   glyph = args.outputs[:nest_auth_text].primitives[-1]
   assert.equal! [101, 101, 12, 16], [glyph[:x], glyph[:y], glyph[:w], glyph[:h]]
-  scene = [{ x: 101.2, y: 101.2, w: 102, h: 20, path: 'sprites/nest/resources_56ee/ui/buttons/button_from_5_to_8_chars.png' }]
+  scene = [{ x: 101.2, y: 101.2, w: 102, h: 20, path: 'sprites/nest/resources_24e016a/ui/buttons/derived/button_from_5_to_8_chars_enabled.png' }]
   game.snap_scene_primitives(scene)
   assert.equal! [101, 101, 102, 20], [scene[0][:x], scene[0][:y], scene[0][:w], scene[0][:h]]
   assert.equal! true, scene[0][:x].odd?
@@ -2587,10 +2587,10 @@ def test_main_menu_buttons_match_longest_label_in_both_languages args, assert
       game.instance_variable_set(:@resume_screen, resume)
       args.outputs[:nest_scene].primitives.clear
       game.menu
-      buttons = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/ui/buttons/button_from_') }
+      buttons = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/ui/buttons/derived/button_from_') }
       assert.equal! resume ? 6 : 5, buttons.length
       assert.equal! 1, buttons.map { |p| p[:w] }.uniq.length
-      assert.equal! 1, buttons.map { |p| p[:path] }.uniq.length
+      assert.equal! 1, buttons.map { |p| p[:path].split('_chars_')[0] }.uniq.length
       assert.equal! 1, buttons.map { |p| p[:x] }.uniq.length
       expected = game.ui_button_width('ONLINE TOP')
       assert.equal! expected, buttons[0][:w]
@@ -3046,4 +3046,27 @@ def test_error_notices_are_translated_in_russian args, assert
   game.instance_variable_set(:@error_notice, nil)
   game.online_response('poll', { 'error' => 'Unrecognized server error' })
   assert.equal! game.translate('Unexpected server response.'), game.instance_variable_get(:@error_notice)[:text]
+end
+
+
+def test_button_resource_states_and_long_outlines args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  [[0, 145, 145, 'enabled'], [0, 255, 255, 'hover'], [0, 65, 65, 'disabled']].each do |r, g, b, state|
+    ['PLAY', 'CHECK', 'SETTINGS', 'ONLINE TOP'].each do |text|
+      args.outputs[:nest_scene].primitives.clear
+      width = game.ui_button_background(100, 100, 240, 40, text, [r, g, b])
+      p = args.outputs[:nest_scene].primitives[0]
+      assert.true! p[:path].end_with?("_#{state}.png")
+      assert.equal! [width, 20, 0], [p[:w], p[:h], p[:scale_quality_enum]]
+    end
+    args.outputs[:nest_scene].primitives.clear
+    width = game.ui_button_background(100, 100, 400, 40, 'A VERY LONG BUTTON LABEL', [r, g, b])
+    parts = args.outputs[:nest_scene].primitives
+    assert.equal! 3, parts.length
+    assert.true! parts.all? { |p| p[:path].end_with?("/border_color/#{state}.png") && p[:source_w] == 1 && p[:h] == 20 }
+    assert.equal! [2, width - 4, 2], parts.map { |p| p[:w] }
+    assert.equal! [0, 1, 26], parts.map { |p| p[:source_x] }
+  end
 end

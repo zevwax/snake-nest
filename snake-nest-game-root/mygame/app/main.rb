@@ -523,16 +523,22 @@ module Main
     sh = 10 * PIXEL_Y
     bx = x + (w - sw) / 2
     by = y + (h - sh) / 2
+    state = color[1] <= 65 ? 'disabled' : (color[1] >= 255 ? 'hover' : 'enabled')
     if n > 16
-      # No resource variant for these labels: keep the outline unscaled and
-      # size every button in the group to the same longest label.
-      rect(bx, by, sw, sh, [0, 25, 25])
-      border(bx, by, sw, sh, color)
+      # Extend the middle column of the supplied 27-pixel frame; its corner
+      # and border pixels remain exactly 2x2 logical pixels.
+      path = "sprites/nest/resources_24e016a/ui/buttons/border_color/#{state}.png"
+      scene_primitives << { x: bx, y: by, w: 2, h: sh, path: path,
+        source_x: 0, source_y: 0, source_w: 1, source_h: 10, scale_quality_enum: 0 }
+      scene_primitives << { x: bx + 2, y: by, w: sw - 4, h: sh, path: path,
+        source_x: 1, source_y: 0, source_w: 1, source_h: 10, scale_quality_enum: 0 }
+      scene_primitives << { x: bx + sw - 2, y: by, w: 2, h: sh, path: path,
+        source_x: 26, source_y: 0, source_w: 1, source_h: 10, scale_quality_enum: 0 }
     else
       group = [[((n - 1) / 4).to_i, 0].max, 3].min
       names = ['1_to_4', '5_to_8', '9_to_12', '13_to_16']
       scene_primitives << { x: bx, y: by, w: sw, h: sh,
-        path: "sprites/nest/resources_56ee/ui/buttons/button_from_#{names[group]}_chars.png", scale_quality_enum: 0 }
+        path: "sprites/nest/resources_24e016a/ui/buttons/derived/button_from_#{names[group]}_chars_#{state}.png", scale_quality_enum: 0 }
     end
     sw
   end
