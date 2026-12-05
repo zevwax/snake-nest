@@ -38,3 +38,32 @@ test('a failed token cannot touch profiles', async () => {
   assert.equal(result.status, 401);
   assert.equal(calls, 1);
 });
+
+test('only a confirmed non-internal email is exposed as linked', async () => {
+  for (const [email, confirmed, expected] of [
+    ['abc@snake-nest.invalid', '2026-01-01T00:00:00Z', ''],
+    ['user@example.com', null, ''],
+    ['user@example.com', '2026-01-01T00:00:00Z', 'user@example.com'],
+  ]) {
+    const result = await account(req({ action: 'get' }), env, async url =>
+      url.endsWith('/auth/v1/user') ? ok({ id, email, email_confirmed_at: confirmed }) : ok([{ username: 'snake', passwordless: true }]));
+    assert.equal((await result.json()).email, expected);
+  }
+});
+test('password changes require confirmed non-internal email', async () => {
+  for (const [email, confirmed, allowed] of [
+    ['abc@snake-nest.invalid', '2026-01-01T00:00:00Z', false],
+    ['ABC@SNAKE-NEST.INVALID', '2026-01-01T00:00:00Z', false],
+    ['user@example.com', null, false],
+    ['', '2026-01-01T00:00:00Z', false],
+    ['user@example.com', '2026-01-01T00:00:00Z', true],
+  ]) {
+    let updates = 0;
+    const result = await account(req({ action: 'password', value: 'password123' }), env, async (url, opts) => {
+      if (opts.method === 'PUT') { updates++; return ok({}); }
+      return ok({ id, email, email_confirmed_at: confirmed });
+    });
+    assert.equal(result.status, allowed ? 200 : 400);
+    assert.equal(updates, allowed ? 1 : 0);
+  }
+});

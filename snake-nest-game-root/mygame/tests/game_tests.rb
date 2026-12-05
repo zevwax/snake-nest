@@ -1166,6 +1166,7 @@ def test_account_settings_use_pixel_grid_and_keep_fields_editable args, assert
   fields[:username] = 'snake'
   fields[:email] = 'snake@example.test'
   fields[:password] = 'Pass-123'
+  game.instance_variable_set(:@account_confirmed_email, 'snake@example.test')
   args.outputs[:nest_scene].primitives.clear
   args.outputs[:nest_settings_text].primitives.clear
   game.account_settings_screen
@@ -1913,10 +1914,12 @@ def test_name_registration_accepts_session_and_assigned_name args, assert
   assert.equal! :get, game.instance_variable_get(:@sent_action)
 end
 
-def test_password_reminder_requires_two_runs_more_than_fifteen_minutes_and_no_password args, assert
+def test_email_reminder_requires_two_runs_more_than_fifteen_minutes_and_no_email args, assert
   game = new_game
   game.tick args
   def game.playtime_total; @test_playtime; end
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_set(:@account_confirmed_email, '')
   game.instance_variable_set(:@account_passwordless, true)
   game.instance_variable_set(:@completed_runs, 2)
   game.instance_variable_set(:@test_playtime, 900)
@@ -1926,7 +1929,7 @@ def test_password_reminder_requires_two_runs_more_than_fifteen_minutes_and_no_pa
   game.instance_variable_set(:@test_playtime, 901)
   game.password_reminder
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_menu_text }
-  game.instance_variable_set(:@account_passwordless, false)
+  game.instance_variable_set(:@account_confirmed_email, 'test@example.com')
   args.outputs[:nest_scene].primitives.clear
   game.password_reminder
   assert.equal! 0, args.outputs[:nest_scene].primitives.length
@@ -2084,7 +2087,8 @@ def test_internal_email_is_hidden_and_password_actions_match_account_state args,
     false
   end
   game.account_settings_screen
-  assert.equal! [[492, 73, 'SAVE'], [372, 73, 'ADD'], [252, 73, 'ADD']], game.instance_variable_get(:@captured_buttons)[0, 3]
+  assert.equal! [[492, 73, 'SAVE'], [372, 73, 'ADD']], game.instance_variable_get(:@captured_buttons)[0, 2]
+  assert.true! !game.instance_variable_get(:@captured_buttons).any? { |v| v[0] == 252 }
   game.instance_variable_set(:@account_confirmed_email, 'person@example.com')
   game.instance_variable_set(:@account_passwordless, false)
   game.instance_variable_set(:@captured_buttons, [])
@@ -2922,4 +2926,30 @@ def test_overlapping_hand_selects_topmost_card args, assert
   game.battle_screen
   args.inputs.mouse.buttons.left.down = nil
   assert.equal! 7, game.instance_variable_get(:@drag)[:index]
+end
+
+
+def test_password_field_requires_confirmed_email args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :account_settings)
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_set(:@account_confirmed_email, '')
+  game.instance_variable_set(:@account_focus, :password)
+  def game.account_grid_label(text, x, bottom, align = 0, max_width = 800, color = [0, 220, 220]); (@labels_seen ||= []) << [text, x, bottom]; end
+  def game.account_field(x, y, name, field, width = 580); (@fields_seen ||= []) << field; end
+  ['en', 'ru'].each do |lang|
+    game.instance_variable_set(:@language, lang)
+    game.instance_variable_set(:@labels_seen, [])
+    game.instance_variable_set(:@fields_seen, [])
+    game.account_settings_screen
+    assert.true! game.instance_variable_get(:@labels_seen).any? { |v| v == ['LINK YOUR EMAIL TO SET A PASSWORD', 335, 278] }
+    assert.true! !game.instance_variable_get(:@fields_seen).include?(:password)
+    assert.equal! nil, game.instance_variable_get(:@account_focus)
+    assert.equal! nil, game.account_send(:password, 'password123')
+  end
+  game.instance_variable_set(:@account_confirmed_email, 'player@example.test')
+  game.instance_variable_set(:@fields_seen, [])
+  game.account_settings_screen
+  assert.true! game.instance_variable_get(:@fields_seen).include?(:password)
 end

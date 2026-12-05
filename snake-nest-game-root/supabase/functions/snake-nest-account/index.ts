@@ -32,7 +32,8 @@ export async function account(request: Request, env: { get(name: string): string
       // Auth stores the registration instant as timestamptz; expose it in UTC.
       const registered = typeof user.created_at === 'string' ? new Date(user.created_at) : null;
       const created_at = registered && Number.isFinite(registered.getTime()) ? registered.toISOString() : null;
-      return response({ id: user.id, email: user.email, username: data[0].username, passwordless: data[0].passwordless === true, created_at });
+      const email = typeof user.email_confirmed_at === 'string' && typeof user.email === 'string' && !user.email.toLowerCase().endsWith('@snake-nest.invalid') ? user.email : '';
+      return response({ id: user.id, email, username: data[0].username, passwordless: data[0].passwordless === true, created_at });
     }
     if (typeof body.value !== 'string') return response({ error: 'Invalid value' }, 400);
     if (body.action === 'username') {
@@ -44,7 +45,10 @@ export async function account(request: Request, env: { get(name: string): string
       return response({ username: rows[0].username });
     }
     if (body.action === 'password' || body.action === 'email') {
-      if (body.action === 'password' && (body.value.length < 8 || body.value.length > 128)) return response({ error: 'Invalid password' }, 400);
+      if (body.action === 'password') {
+        if (body.value.length < 8 || body.value.length > 128) return response({ error: 'Invalid password' }, 400);
+        if (typeof user.email !== 'string' || !user.email || user.email.toLowerCase().endsWith('@snake-nest.invalid') || typeof user.email_confirmed_at !== 'string' || !user.email_confirmed_at) return response({ error: 'Confirm an email before setting a password' }, 400);
+      }
       if (body.action === 'email' && (body.value.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.value))) return response({ error: 'Invalid email' }, 400);
       const updated = await fetcher(`${base}/auth/v1/user`, { method: 'PUT', headers, body: JSON.stringify({ [body.action]: body.value }) });
       if (!updated.ok) return response({ error: 'Account update failed' }, 400);

@@ -19,6 +19,7 @@ module SnakeNestAccount
     @account_refresh_at = nil
     @account_id = nil
     @account_passwordless = false
+    @account_confirmed_email = ''
     @account_request = nil
     @account_action = nil
   end
@@ -47,6 +48,7 @@ module SnakeNestAccount
 
   def account_send(action, value = nil)
     return if @account_request
+    return if action == :password && (@account_confirmed_email || '').empty?
     if [:name_register, :name_check, :name_login].include?(action)
       url = "#{AUTH_ROOT}/functions/v1/snake-nest-name-auth"
       kind = action == :name_register ? 'register' : (action == :name_check ? 'check' : 'login')
@@ -347,6 +349,10 @@ module SnakeNestAccount
     rect(0, 0, 1280, 720, [0, 9, 9])
     rect(0, 660, 1280, 60, [0, 20, 20])
     rect(0, 658, 1280, 2, [0, 135, 135])
+    if (@account_confirmed_email || '').empty? && @account_focus == :password
+      @account_focus = nil
+      @editor_field = nil
+    end
     account_text_input
     account_grid_label("ID: #{@account_id}", 115, 600, 0, 700)
     account_grid_label(playtime_label, 1160, 600, 2, 320, [0, 190, 190])
@@ -355,8 +361,13 @@ module SnakeNestAccount
       account_send(:username, @account_fields[:username]) if auth_submit_button(935, 492, 220, 73, 'SAVE', !@account_request, :nest_settings_text)
       account_field(335, 380, 'EMAIL', :email, 580)
       account_send(:email, @account_fields[:email].strip) if auth_submit_button(935, 372, 220, 73, (@account_confirmed_email || '').empty? ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
-      account_field(335, 260, 'PASSWORD', :password, 580)
-      account_send(:password, @account_fields[:password]) if auth_submit_button(935, 252, 220, 73, @account_passwordless ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
+      if (@account_confirmed_email || '').empty?
+        account_grid_label(translate('PASSWORD') + ':', 315, 278, 2, 305)
+        account_grid_label('LINK YOUR EMAIL TO SET A PASSWORD', 335, 278, 0, 580)
+      else
+        account_field(335, 260, 'PASSWORD', :password, 580)
+        account_send(:password, @account_fields[:password]) if auth_submit_button(935, 252, 220, 73, @account_passwordless ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
+      end
     end
     paragraph(120, 220, @account_message, 9, 1000) unless @account_message_error
     if auth_submit_button(440, 95, 400, 45, 'SWITCH ACCOUNT', !@account_request, :nest_settings_text)

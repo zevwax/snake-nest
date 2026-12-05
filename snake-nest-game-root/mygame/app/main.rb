@@ -608,10 +608,10 @@ module Main
   end
 
   def password_reminder
-    return unless @account_passwordless && (@completed_runs || 0) >= 2 && (playtime_total || 0) > 900
+    return unless @account_id && (@account_confirmed_email || '').empty? && (@completed_runs || 0) >= 2 && (playtime_total || 0) > 900
     rect(90, 560, 675, 56, [0, 15, 15])
     border(90, 560, 675, 56, [0, 190, 190])
-    menu_pixel_text('SET A PASSWORD TO PROTECT YOUR ACCOUNT', 427, 577, 660, [0, 220, 220])
+    menu_pixel_text('LINK YOUR EMAIL TO YOUR ACCOUNT', 427, 577, 660, [0, 220, 220])
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
     if hit?(90, 560, 675, 56)
       @profile_return = :menu
