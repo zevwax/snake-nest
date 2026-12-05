@@ -739,6 +739,13 @@ module Main
     online_send('join')
   end
 
+  # Carry the signed-in identity to matchmaking so server-side rules can
+  # associate future matches with accounts. The anon key is only a fallback.
+  def online_authorization
+    token = @account_token
+    token.is_a?(String) && !token.empty? ? token : ONLINE_KEY
+  end
+
   def online_send(op, lane = nil, index = nil)
     return if @net_request || !release_available?
     if op == 'join'
@@ -754,7 +761,7 @@ module Main
       payload += '}'
     end
     headers = ["Content-Type: application/json", "apikey: #{ONLINE_KEY}",
-               "Authorization: Bearer #{ONLINE_KEY}", "Content-Length: #{payload.bytesize}"]
+               "Authorization: Bearer #{online_authorization}", "Content-Length: #{payload.bytesize}"]
     url = if op == 'history'
             ONLINE_URL.sub('snake_nest_duel', 'snake_nest_history')
           elsif op == 'join'

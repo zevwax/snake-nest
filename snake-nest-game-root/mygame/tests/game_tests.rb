@@ -3122,3 +3122,15 @@ def test_password_check_displays_sent_email_before_first_login args, assert
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }.join(' ')
   assert.true! labels.include?('player@example.com')
 end
+
+
+def test_online_uses_account_identity_when_signed_in args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_token, nil)
+  assert.equal! Main::ONLINE_KEY, game.online_authorization
+  game.instance_variable_set(:@account_token, '')
+  assert.equal! Main::ONLINE_KEY, game.online_authorization
+  game.instance_variable_set(:@account_token, 'signed-in-token')
+  assert.equal! 'signed-in-token', game.online_authorization
+end
