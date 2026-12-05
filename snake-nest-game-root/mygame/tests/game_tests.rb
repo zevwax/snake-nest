@@ -3287,3 +3287,78 @@ def test_device_tick_deadline_stops_play_even_if_clock_moves_back args, assert
   assert.equal! nil, game.instance_variable_get(:@account_token)
   assert.equal! :account_login, game.instance_variable_get(:@screen)
 end
+
+def test_enter_submits_the_focused_account_field_once args, assert
+  game = new_game
+  game.tick args
+  def game.account_send(action, value = nil); (@test_submissions ||= []) << [action, value]; end
+  game.instance_variable_set(:@click, nil)
+  game.instance_variable_set(:@account_fields, { username: 'snake', password: 'secret', email: ' x@example.com ' })
+  args.inputs.keyboard.key_down.enter = true
+  [[:account_login, :username, :name_check], [:account_password, :password, :name_login],
+   [:account_register, :username, :name_register]].each do |screen, focus, action|
+    game.instance_variable_set(:@screen, screen)
+    game.instance_variable_set(:@account_focus, focus)
+    game.instance_variable_set(:@test_submissions, [])
+    game.send("#{screen}_screen")
+    assert.equal! [[action, nil]], game.instance_variable_get(:@test_submissions)
+  end
+  game.instance_variable_set(:@screen, :account_login)
+  game.instance_variable_set(:@account_focus, :username)
+  game.instance_variable_set(:@device_trust_checked, true)
+  game.instance_variable_set(:@click, { x: 950, y: 440 })
+  game.instance_variable_set(:@test_submissions, [])
+  game.account_login_screen
+  assert.equal! [[:name_check, nil]], game.instance_variable_get(:@test_submissions), 'click and Enter submit once'
+  assert.equal! true, game.instance_variable_get(:@device_trust_checked)
+  game.instance_variable_set(:@click, nil)
+  game.instance_variable_set(:@screen, :account_settings)
+  game.instance_variable_set(:@account_confirmed_email, 'x@example.com')
+  [[:username, :username, 'snake'], [:email, :link_email, 'x@example.com'], [:password, :password, 'secret']].each do |focus, action, value|
+    game.instance_variable_set(:@account_focus, focus)
+    game.instance_variable_set(:@test_submissions, [])
+    game.account_settings_screen
+    assert.equal! [[action, value]], game.instance_variable_get(:@test_submissions)
+  end
+  game.instance_variable_set(:@account_request, {})
+  game.instance_variable_set(:@test_submissions, [])
+  game.account_settings_screen
+  assert.equal! [], game.instance_variable_get(:@test_submissions)
+  game.instance_variable_set(:@account_request, nil)
+  game.instance_variable_set(:@account_focus, nil)
+  game.account_settings_screen
+  assert.equal! [], game.instance_variable_get(:@test_submissions)
+  game.instance_variable_set(:@account_focus, :email)
+  game.instance_variable_set(:@transition, { to: :menu, elapsed: 1 })
+  game.account_settings_screen
+  assert.equal! [], game.instance_variable_get(:@test_submissions)
+  game.instance_variable_set(:@transition, nil)
+  args.inputs.keyboard.key_down.clear
+  args.inputs.keyboard.key_down.kp_enter = true
+  game.account_settings_screen
+  assert.equal! [[:link_email, 'x@example.com']], game.instance_variable_get(:@test_submissions)
+  args.inputs.keyboard.clear
+end
+
+def test_enter_submits_inline_email_fields args, assert
+  game = new_game
+  game.tick args
+  def game.playtime_total; 901; end
+  def game.account_send(action, value = nil); (@test_submissions ||= []) << [action, value]; end
+  game.instance_variable_set(:@click, nil)
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_set(:@account_confirmed_email, '')
+  game.instance_variable_set(:@completed_runs, 2)
+  game.instance_variable_set(:@account_focus, :email)
+  game.instance_variable_get(:@account_fields)[:email] = ' user@example.com '
+  args.inputs.keyboard.key_down.enter = true
+  game.instance_variable_set(:@screen, :menu)
+  game.password_reminder
+  assert.equal! [[:link_email, 'user@example.com']], game.instance_variable_get(:@test_submissions)
+  game.instance_variable_set(:@test_submissions, [])
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@enemy, [game.make_unit('hacker'), nil, nil, nil])
+  game.render_hacker_notice
+  assert.equal! [[:link_email, 'user@example.com']], game.instance_variable_get(:@test_submissions)
+  args.inputs.keyboard.clear
+end

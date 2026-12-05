@@ -634,7 +634,7 @@ module Main
     account_text_input if @account_focus == :email
     editor_draw(:email, 150, 555, 480, 42, 33)
     DR.start_text_input if @account_focus == :email
-    account_send(:link_email, @account_fields[:email].strip) if auth_submit_button(655, 555, 180, 42, 'ADD', !@account_request)
+    account_send(:link_email, @account_fields[:email].strip) if account_field_submit?(:email, auth_submit_button(655, 555, 180, 42, 'ADD', !@account_request), !@account_request)
     auth_present_text
     paragraph(100, 535, @account_message, 9, 780) unless @account_message.to_s.empty? || @account_message_error
   end
@@ -1388,7 +1388,7 @@ module Main
     account_text_input if @account_focus == :email
     editor_draw(:email, 490, 300, 320, 42, 33)
     DR.start_text_input if @account_focus == :email
-    if auth_submit_button(545, 264, 220, 34, 'KILL HACKER', !@account_request)
+    if account_field_submit?(:email, auth_submit_button(545, 264, 220, 34, 'KILL HACKER', !@account_request), !@account_request)
       account_send(:link_email, @account_fields[:email].strip)
     end
     if auth_submit_button(820, 264, 90, 34, 'CLOSE', true)

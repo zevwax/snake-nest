@@ -303,6 +303,14 @@ module SnakeNestAccount
     enabled && hit?(hit_x, y, hit_width, h)
   end
 
+  # Enter submits only the focused field's adjacent action, with the same
+  # enabled state as a click. key_down prevents repeated submissions while held.
+  def account_field_submit?(field, clicked, enabled)
+    return false unless enabled && !@transition && !@progress_pending_action
+    keys = @args.inputs.keyboard.key_down
+    clicked || (@account_focus == field && (keys.enter || keys.kp_enter))
+  end
+
   def auth_present_text(target = :nest_auth_text)
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: target, scale_quality_enum: 0 }
   end
@@ -325,7 +333,7 @@ module SnakeNestAccount
     account_text_input
     auth_inline_field(420, 'Name:', :username)
     auth_placeholder(:username, 420)
-    account_send(:name_check) if auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request)
+    account_send(:name_check) if account_field_submit?(:username, auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request), !@account_request)
     account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")
     rect(420, 280, 24, 24, [0, 10, 10])
     border(420, 280, 24, 24, [0, 190, 190])
@@ -342,7 +350,7 @@ module SnakeNestAccount
       paragraph(180, 510, translate('We sent your password to: %{email}').gsub('%{email}', @password_sent_email), 9, 920)
     end
     auth_inline_field(420, 'Password:', :password)
-    account_send(:name_login) if auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request)
+    account_send(:name_login) if account_field_submit?(:password, auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request), !@account_request)
     account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")
     paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty? || @account_message_error
     auth_present_text
@@ -358,7 +366,7 @@ module SnakeNestAccount
     account_text_input
     auth_inline_field(420, 'Name:', :username)
     auth_placeholder(:username, 420)
-    account_send(:name_register) if auth_submit_button(925, 420, 180, 56, 'PLAY', !@account_request)
+    account_send(:name_register) if account_field_submit?(:username, auth_submit_button(925, 420, 180, 56, 'PLAY', !@account_request), !@account_request)
     account_open(:account_login) if !@account_request && auth_link(640, 365, 'Have an account? Sign in')
     paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty? || @account_message_error
     auth_present_text
@@ -386,15 +394,15 @@ module SnakeNestAccount
     account_grid_label(playtime_label, 1160, 600, 2, 320, [0, 190, 190])
     with_button_group(['SAVE', 'ADD']) do
       account_field(335, 500, 'USERNAME', :username, 580)
-      account_send(:username, @account_fields[:username]) if auth_submit_button(935, 492, 220, 73, 'SAVE', !@account_request, :nest_settings_text)
+      account_send(:username, @account_fields[:username]) if account_field_submit?(:username, auth_submit_button(935, 492, 220, 73, 'SAVE', !@account_request, :nest_settings_text), !@account_request)
       account_field(335, 380, 'EMAIL', :email, 580)
-      account_send(:link_email, @account_fields[:email].strip) if auth_submit_button(935, 372, 220, 73, (@account_confirmed_email || '').empty? ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
+      account_send(:link_email, @account_fields[:email].strip) if account_field_submit?(:email, auth_submit_button(935, 372, 220, 73, (@account_confirmed_email || '').empty? ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text), !@account_request)
       if (@account_confirmed_email || '').empty?
         account_grid_label(translate('PASSWORD') + ':', 315, 278, 2, 305)
         account_grid_label('LINK YOUR EMAIL TO SET A PASSWORD', 335, 278, 0, 580)
       else
         account_field(335, 260, 'PASSWORD', :password, 580)
-        account_send(:password, @account_fields[:password]) if auth_submit_button(935, 252, 220, 73, @account_passwordless ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text)
+        account_send(:password, @account_fields[:password]) if account_field_submit?(:password, auth_submit_button(935, 252, 220, 73, @account_passwordless ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text), !@account_request)
       end
     end
     paragraph(120, 220, @account_message, 9, 1000) unless @account_message_error
