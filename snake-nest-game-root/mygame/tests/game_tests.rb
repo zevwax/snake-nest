@@ -1667,10 +1667,10 @@ def test_release_gate_and_banner args, assert
   game.instance_variable_set(:@in_tick, false)
   game.instance_variable_set(:@release_latest, nil)
   assert.equal! false, game.online_start
-  game.release_apply({ 'latest_version' => 14, 'download_url' => nil }, false)
+  game.release_apply({ 'latest_version' => 15, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 15, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
+  game.release_apply({ 'latest_version' => 16, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
@@ -1680,8 +1680,8 @@ def test_release_gate_and_banner args, assert
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
-  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 15 })
-  assert.equal! 15, game.instance_variable_get(:@release_latest)
+  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 16 })
+  assert.equal! 16, game.instance_variable_get(:@release_latest)
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
 end
 
@@ -1746,8 +1746,8 @@ end
 def test_build_stamp_is_last_even_over_transition args, assert
   game = new_game
   game.tick args
-  assert.equal! 'V 0014  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
-  assert.equal! 'V 0014  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
+  assert.equal! 'V 0015  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
+  assert.equal! 'V 0015  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
   args.outputs.primitives.clear
   args.outputs[:nest_build_stamp].primitives.clear
   game.instance_variable_set(:@transition, { to: :play, elapsed: 15 })
@@ -1758,7 +1758,7 @@ def test_build_stamp_is_last_even_over_transition args, assert
   assert.equal! 255, output[-3][:a], 'stamp remains over fully black transition'
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! 14, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
+  assert.equal! 15, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
 end
 
 def test_voucher_reward_gives_normal_card_and_is_staged args, assert
@@ -2509,4 +2509,65 @@ def test_card_and_perspective_snap_only_to_logical_integers args, assert
   triangles = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:x2] }
   assert.true! triangles.length > 0
   assert.true! triangles.all? { |p| [:x, :y, :x2, :y2, :x3, :y3].all? { |key| p[key] == p[key].round } }
+end
+
+def test_middle_voucher_drag_keeps_render_targets_stable args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :deck)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@foils, ['snake', 'alpha', 'double', 'poison'])
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.deck_screen
+  before = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(Symbol) && p[:path].to_s.start_with?('nest_voucher_') }
+  assert.equal! [:nest_voucher_0, :nest_voucher_1, :nest_voucher_2, :nest_voucher_3], before.map { |p| p[:path] }
+  game.instance_variable_set(:@drag, { kind: :equipped, index: 1, id: 'alpha', x: 300, y: 105, w: Main::CARD_W, h: Main::CARD_H, dx: 10, dy: 10, start_x: 310, start_y: 115 })
+  args.inputs.mouse.x = 310
+  args.inputs.mouse.y = 115
+  args.outputs[:nest_scene].primitives.clear
+  game.instance_variable_set(:@card_index, 0)
+  game.deck_screen
+  game.render_dragged_card
+  drawn = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(Symbol) && p[:path].to_s.start_with?('nest_voucher_') }
+  assert.equal! [:nest_voucher_0, :nest_voucher_2, :nest_voucher_3, :nest_voucher_1], drawn.map { |p| p[:path] }
+  assert.equal! [190, 410, 520, 300], drawn.map { |p| p[:x] }
+  assert.equal! 4, game.instance_variable_get(:@card_index)
+  game.instance_variable_set(:@return_drag, game.instance_variable_get(:@drag))
+  game.instance_variable_set(:@drag, nil)
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.deck_screen
+  assert.equal! 1, game.instance_variable_get(:@return_drag)[:render_index]
+end
+
+def test_drag_render_slot_is_reserved_for_each_card_context args, assert
+  game = new_game
+  game.tick args
+  [:reserve, :equipped, :offline_hand, :offline_board, :online_hand, :online_board, :bonus_pool, :bonus_slot].each do |kind|
+    game.instance_variable_set(:@drag, { kind: kind, index: 1, id: 'alpha' })
+    game.instance_variable_set(:@card_index, 5)
+    assert.equal! false, game.reserve_drag_render_slot?(kind, 2)
+    assert.equal! 5, game.instance_variable_get(:@card_index)
+    assert.equal! true, game.reserve_drag_render_slot?(kind, 1)
+    assert.equal! 5, game.instance_variable_get(:@drag)[:render_index]
+    assert.equal! 6, game.instance_variable_get(:@card_index)
+  end
+end
+
+def test_click_without_moving_draws_one_last_frame args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :deck)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@drag, { kind: :equipped, index: 1, id: 'alpha', x: 300, y: 105, w: Main::CARD_W, h: Main::CARD_H, dx: 10, dy: 10, start_x: 310, start_y: 115, render_index: 1 })
+  args.inputs.mouse.buttons.left.up = TestClick.new(310, 115)
+  game.finish_card_drag
+  args.inputs.mouse.buttons.left.up = nil
+  assert.equal! true, game.instance_variable_get(:@return_drag)[:single_frame]
+  args.outputs[:nest_scene].primitives.clear
+  game.render_returning_card
+  assert.equal! nil, game.instance_variable_get(:@return_drag)
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_1 && p[:x] == 300 && p[:y] == 105 }
 end

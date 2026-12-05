@@ -1015,6 +1015,18 @@ module Main
     d && d[:kind] == kind && d[:index] == index && (!d[:screen] || d[:screen] == @screen)
   end
 
+  # Keep render-target identities stable while the origin is hidden. DragonRuby
+  # may display a target from the previous frame before its new contents are
+  # ready; shifting every subsequent index makes neighbours flash incorrectly.
+  def reserve_drag_render_slot?(kind, index)
+    return false unless drag_origin?(kind, index)
+    d = @drag || @return_drag
+    @card_index ||= 0
+    d[:render_index] = @card_index
+    @card_index += 1
+    true
+  end
+
   # Return screen-space targets, using the same live state as drop validation.
   # Online lanes are authoritative server indices and are mirrored for player 2.
   def battle_drop_targets
@@ -1075,12 +1087,12 @@ module Main
       @run_deck[(@bonus_slots || [])[d[:index]]]
     end
     if [:reserve, :equipped].include?(d[:kind])
-      voucher(x, y, d[:id], d[:w], d[:h], false)
+      voucher(x, y, d[:id], d[:w], d[:h], false, false, d[:render_index])
     else
       online_view = @net_visual || @net_view
       unit = d[:kind] == :offline_board ? @player[d[:index]] : (d[:kind] == :online_board && online_view && online_view['me'] ? online_view['me']['board'][d[:index]] : nil)
       hp = unit && (unit[:hp] || unit['hp'])
-      card(x, y, d[:id], d[:foil], false, d[:w], d[:h], hp, false, entry, unit)
+      card(x, y, d[:id], d[:foil], false, d[:w], d[:h], hp, false, entry, unit, d[:render_index])
     end
   end
 
@@ -1094,7 +1106,7 @@ module Main
 
   def render_returning_card
     d = @return_drag
-    if Kernel.tick_count - d[:return_start] >= RETURN_DRAG_TICKS
+    if d[:single_frame] || Kernel.tick_count - d[:return_start] >= RETURN_DRAG_TICKS
       @return_drag = nil
       # Draw the last frame at the destination; the source reappears next tick.
       render_drag_card_at(d, d[:x], d[:y])
@@ -1110,10 +1122,11 @@ module Main
     up = @args.inputs.mouse.up
     moved = up.x != d[:start_x] || up.y != d[:start_y]
     accepted = perform_card_drop
-    if moved && !accepted
+    unless accepted
       d[:from_x], d[:from_y] = up.x - d[:dx], up.y - d[:dy]
       d[:return_start] = Kernel.tick_count
       d[:screen] = @screen
+      d[:single_frame] = !moved
       @return_drag = d
     end
   end
@@ -1579,7 +1592,7 @@ module Main
       u = me['board'][lane]
       if u
         begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving
-        unless drag_origin?(:online_board, lane)
+        unless reserve_drag_render_slot?(:online_board, lane)
           offset = online_attack_offset(:me, lane)
           card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u)
         end
@@ -1591,7 +1604,7 @@ module Main
     me['hand'].each_with_index do |id, i|
       x = 274 + i * 105
       begin_card_drag(:online_hand, i, id, x, PLAYER_HAND_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving
-      card(x, PLAYER_HAND_Y, id, true, false, CARD_W, CARD_H) unless drag_origin?(:online_hand, i)
+      card(x, PLAYER_HAND_Y, id, true, false, CARD_W, CARD_H) unless reserve_drag_render_slot?(:online_hand, i)
     end
     render_battle_drop_targets
     finish_card_drag
@@ -1632,7 +1645,7 @@ module Main
     reserve[@deck_page * 8, 8].each_with_index do |idx, n|
       x = 190 + (n % 8) * 110
       begin_card_drag(:reserve, idx, @foils[idx], x, 380, 100, 180, true)
-      voucher(x, 380, @foils[idx], 100, 180, true, immortal_voucher?(idx)) unless drag_origin?(:reserve, idx)
+      voucher(x, 380, @foils[idx], 100, 180, true, immortal_voucher?(idx)) unless reserve_drag_render_slot?(:reserve, idx)
     end
     label(640, 352, "RESERVE PAGE #{@deck_page + 1} / #{max_page + 1}", 14, [0, 150, 150], 1)
     @deck_page -= 1 if button(270, 335, 150, 45, 'PREV', @deck_page > 0)
@@ -1640,7 +1653,7 @@ module Main
     @equipped.dup.each_with_index do |idx, n|
       x = 190 + n * 110
       begin_card_drag(:equipped, idx, @foils[idx], x, 105, 100, 180, true)
-      voucher(x, 105, @foils[idx], 100, 180, true, immortal_voucher?(idx)) unless drag_origin?(:equipped, idx)
+      voucher(x, 105, @foils[idx], 100, 180, true, immortal_voucher?(idx)) unless reserve_drag_render_slot?(:equipped, idx)
     end
     finish_card_drag
     label(190, 70, 'Select at least one voucher for the run deck.', 14, [0, 150, 150]) if @equipped.empty?
@@ -2331,12 +2344,12 @@ module Main
   end
 
   # A voucher identifies the card it grants; it is not itself a foil card.
-  def voucher(x, y, id, w = 100, h = 180, hoverable = true, immortal = false)
+  def voucher(x, y, id, w = 100, h = 180, hoverable = true, immortal = false, render_index = nil)
     return unless CARDS[id]
     w, h = CARD_W, CARD_H
     @card_index ||= 0
-    target_name = "nest_voucher_#{@card_index}".to_sym
-    @card_index += 1
+    target_name = "nest_voucher_#{render_index.nil? ? @card_index : render_index}".to_sym
+    @card_index += 1 if render_index.nil?
     target = @args.outputs[target_name]
     target.w = 43
     target.h = 67
@@ -2360,13 +2373,13 @@ module Main
   # Composite each card to a texture so art, frame and live stats tilt together.
   # The small perspective deformation is driven by mouse position, then eased
   # back to flat when the pointer leaves. Hit testing stays on the original slot.
-  def card(x, y, id, foil = false, selected = false, w = 120, h = 160, hp = nil, hoverable = true, entry = nil, die_unit = nil)
+  def card(x, y, id, foil = false, selected = false, w = 120, h = 160, hp = nil, hoverable = true, entry = nil, die_unit = nil, render_index = nil)
     w, h = CARD_W, CARD_H
     data = CARDS[id]
     return unless data
     @card_index ||= 0
-    target_name = "nest_card_#{@card_index}".to_sym
-    @card_index += 1
+    target_name = "nest_card_#{render_index.nil? ? @card_index : render_index}".to_sym
+    @card_index += 1 if render_index.nil?
     target = @args.outputs[target_name]
     target.w = 43
     target.h = 67
@@ -2478,7 +2491,7 @@ module Main
       border(x, PLAYER_ROW_Y, CARD_W, CARD_H, [0, 100, 100])
       if @player[i]
         begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy?
-        unless drag_origin?(:offline_board, i)
+        unless reserve_drag_render_slot?(:offline_board, i)
           offset = attack_offset(:player, i)
           card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry], dice_pending?(:player, i) ? nil : @player[i])
         end
@@ -2491,7 +2504,7 @@ module Main
       id = card_id(entry)
       foil = card_foil?(entry)
       begin_card_drag(:offline_hand, i, id, x, PLAYER_HAND_Y, CARD_W, CARD_H, foil) unless battle_busy?
-      card(x, PLAYER_HAND_Y, id, foil, false, CARD_W, CARD_H, nil, true, entry) unless drag_origin?(:offline_hand, i)
+      card(x, PLAYER_HAND_Y, id, foil, false, CARD_W, CARD_H, nil, true, entry) unless reserve_drag_render_slot?(:offline_hand, i)
     end
     render_battle_drop_targets
     finish_card_drag
@@ -2658,7 +2671,7 @@ module Main
       entry = index && @run_deck[index]
       next unless entry
       begin_card_drag(:bonus_slot, i, card_id(entry), x, BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H, false)
-      card(x, BONUS_SLOT_Y, card_id(entry), false, false, BONUS_SLOT_W, BONUS_SLOT_H, nil, true, entry) unless drag_origin?(:bonus_slot, i)
+      card(x, BONUS_SLOT_Y, card_id(entry), false, false, BONUS_SLOT_W, BONUS_SLOT_H, nil, true, entry) unless reserve_drag_render_slot?(:bonus_slot, i)
     end
     pages = [((@run_deck.length - 1) / 8).to_i, 0].max
     @bonus_page = [[@bonus_page || 0, 0].max, pages].min
@@ -2667,7 +2680,7 @@ module Main
       next if @bonus_slots.include?(index)
       x = 190 + n * 110
       begin_card_drag(:bonus_pool, index, card_id(entry), x, 180, 100, 155, false)
-      card(x, 180, card_id(entry), false, false, 100, 155, nil, true, entry) unless drag_origin?(:bonus_pool, index)
+      card(x, 180, card_id(entry), false, false, 100, 155, nil, true, entry) unless reserve_drag_render_slot?(:bonus_pool, index)
     end
     finish_card_drag
     @bonus_page -= 1 if button(310, 125, 120, 40, 'PREV', @bonus_page > 0)
