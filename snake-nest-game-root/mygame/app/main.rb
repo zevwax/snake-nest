@@ -1130,46 +1130,80 @@ module Main
     true
   end
 
-  # Return screen-space targets, using the same live state as drop validation.
-  # Online lanes are authoritative server indices and are mirrored for player 2.
+  # Classify the same destinations and restrictions used by perform_card_drop.
+  # Online lane indices are mirrored for player 2.
   def battle_drop_targets
     return [] unless @drag && CARDS[@drag[:id]]
     kind, index, id = @drag[:kind], @drag[:index], @drag[:id]
-    lanes = []
+    hand = kind == :offline_hand || kind == :online_hand
+    board = kind == :offline_board || kind == :online_board
+    reasons = []
+    discard_reason = nil
     if kind == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[index]) == id
-      if CARDS[id][:cost] <= @energy
-        LANES.times { |i| lanes << i if allowed_lane?(@player, i) }
+      LANES.times do |i|
+        reasons << if @player[i]
+          :occupied
+        elsif !allowed_lane?(@player, i)
+          :siren
+        elsif CARDS[id][:cost] > @energy
+          :energy
+        end
       end
     elsif kind == :offline_board && @screen == :battle && !battle_busy? && @player[index] && @player[index][:id] == id
-      # A card already on the table can only be discarded.
+      discard_reason = :discard if sigil_count(@player[index], 'BALLAST') > 0
     elsif (kind == :online_hand || kind == :online_board) && @screen == :online_battle && @net_view && @net_view['status'] == 'playing' && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving
       me, enemy = @net_view['me'], @net_view['enemy']
       return [] unless me && enemy && me['board'] && enemy['board']
-      if kind == :online_hand
+      if hand
         return [] unless me['hand'] && me['hand'][index] == id
-        if CARDS[id][:cost] <= me['energy'].to_i
-          LANES.times do |visual_lane|
-            lane = online_lane(@net_view, visual_lane)
-            next if me['board'][lane]
-            required = (0...LANES).select { |n| enemy['board'][n] && enemy['board'][n]['id'] == 'siren' && !me['board'][n] }
-            lanes << visual_lane if required.empty? || required.include?(lane)
+        required = (0...LANES).select { |n| enemy['board'][n] && enemy['board'][n]['id'] == 'siren' && !me['board'][n] }
+        LANES.times do |visual_lane|
+          lane = online_lane(@net_view, visual_lane)
+          reasons << if me['board'][lane]
+            :occupied
+          elsif !required.empty? && !required.include?(lane)
+            :siren
+          elsif CARDS[id][:cost] > me['energy'].to_i
+            :energy
           end
         end
       else
         return [] unless me['board'][index] && me['board'][index]['id'] == id
+        discard_reason = :discard if id == 'hacker'
       end
     else
       return []
     end
-    lanes.map { |i| { x: board_lane_x(i), y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, kind: :lane, lane: i } } +
-      [{ x: RIGHT_PILE_X, y: PLAYER_HAND_Y, w: CARD_W, h: CARD_H, kind: :discard }]
+    targets = []
+    if hand
+      LANES.times do |i|
+        targets << { x: board_lane_x(i), y: PLAYER_ROW_Y, w: CARD_W, h: CARD_H, kind: :lane, lane: i, reason: reasons[i] }
+      end
+    end
+    targets << { x: RIGHT_PILE_X, y: PLAYER_HAND_Y, w: CARD_W, h: CARD_H, kind: :discard, reason: discard_reason } if hand || board
+    targets
   end
+
+  DROP_REASON_LINES = {
+    energy: ['Need', 'more', 'plates'],
+    occupied: ['Slot', 'taken'],
+    siren: ['Siren', 'lane', 'only'],
+    discard: ['Cannot', 'discard']
+  }
 
   def render_battle_drop_targets
     battle_drop_targets.each do |target|
       x, y, w, h = target[:x], target[:y], target[:w], target[:h]
+      reason = target[:reason]
       frame = ((Kernel.tick_count / 6).to_i % 6).to_s.rjust(2, '0')
-      scene_primitives << { x: x, y: y, w: w, h: h, path: "sprites/nest/resources_56ee/card_slots/frames/outline_#{frame}.png", scale_quality_enum: 0 }
+      scene_primitives << { x: x, y: y, w: w, h: h, path: "sprites/nest/resources_56ee/card_slots/frames/outline_#{frame}.png", r: 255, g: reason ? 0 : 255, b: reason ? 0 : 255, scale_quality_enum: 0 }
+      next unless reason
+      lines = DROP_REASON_LINES[reason]
+      height = lines.length * 20 + 4
+      rect(x + 3, y + (h - height) / 2, w - 6, height, [0, 0, 0], 220)
+      lines.each_with_index do |line, i|
+        label(x + w / 2, y + (h + height) / 2 - 2 - i * 20, line, 18, [255, 0, 0], 1)
+      end
     end
   end
 

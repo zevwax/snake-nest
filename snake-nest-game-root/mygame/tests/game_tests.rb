@@ -684,15 +684,23 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   game.instance_variable_set(:@enemy, [nil, nil, game.make_unit('siren'), nil])
   game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake' })
   targets = game.battle_drop_targets
-  assert.equal! [:lane, :discard], targets.map { |target| target[:kind] }
-  assert.equal! 2, targets[0][:lane]
+  assert.equal! [:lane, :lane, :lane, :lane, :discard], targets.map { |target| target[:kind] }
+  assert.equal! [:siren, :occupied, nil, :siren, nil], targets.map { |target| target[:reason] }
   args.outputs[:nest_scene].primitives.clear
   game.render_battle_drop_targets
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(2) && p[:y] == Main::PLAYER_ROW_Y && p[:path].to_s.include?('resources_56ee/card_slots/frames/outline_') }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_slots/frames/outline_') && p[:g] == 0 && p[:b] == 0 }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'Slot' && p[:r] == 255 && p[:g] == 0 }
+  game.instance_variable_set(:@language, 'ru')
+  assert.equal! 'пластин', game.translate('plates')
+  assert.equal! 'сброса', game.translate('discard')
   game.instance_variable_set(:@energy, 1)
-  assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
+  assert.equal! [:siren, :occupied, :energy, :siren, nil], game.battle_drop_targets.map { |target| target[:reason] }
   game.instance_variable_set(:@drag, { kind: :offline_board, index: 1, id: 'snake' })
   assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
+  game.instance_variable_set(:@player, [nil, game.make_unit('hacker'), nil, nil])
+  game.instance_variable_set(:@drag, { kind: :offline_board, index: 1, id: 'hacker' })
+  assert.equal! :discard, game.battle_drop_targets[0][:reason]
   game.instance_variable_set(:@drag, nil)
   assert.equal! [], game.battle_drop_targets
 end
@@ -706,12 +714,15 @@ def test_online_drag_highlights_mirrored_legal_destinations args, assert
   game.instance_variable_set(:@net_view, view)
   game.instance_variable_set(:@drag, { kind: :online_hand, index: 0, id: 'snake' })
   targets = game.battle_drop_targets
-  assert.equal! [:lane, :discard], targets.map { |target| target[:kind] }
-  assert.equal! 0, targets[0][:lane], 'server lane 3 is player two visual lane 0'
+  assert.equal! [:lane, :lane, :lane, :lane, :discard], targets.map { |target| target[:kind] }
+  assert.equal! [nil, :siren, :occupied, :siren, nil], targets.map { |target| target[:reason] }, 'server lane 3 is player two visual lane 0'
   view['me']['energy'] = 1
-  assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
+  assert.equal! [:energy, :siren, :occupied, :siren, nil], game.battle_drop_targets.map { |target| target[:reason] }
   game.instance_variable_set(:@drag, { kind: :online_board, index: 1, id: 'snake' })
   assert.equal! [:discard], game.battle_drop_targets.map { |target| target[:kind] }
+  view['me']['board'][1] = { 'id' => 'hacker' }
+  game.instance_variable_set(:@drag, { kind: :online_board, index: 1, id: 'hacker' })
+  assert.equal! :discard, game.battle_drop_targets[0][:reason]
   view['turn'] = 0
   assert.equal! [], game.battle_drop_targets
 end
