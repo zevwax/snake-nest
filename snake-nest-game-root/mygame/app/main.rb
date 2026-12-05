@@ -358,13 +358,9 @@ module Main
     @sfx_seq = 0
     # Legacy shared files are deliberately not imported into an arbitrary account.
     DR.set_window_size 1280, 720
-    remembered = sessions_read
-    if remembered.empty?
-      DR.start_text_input
-    else
-      @screen = :account_loading
-      session_resume(remembered[0])
-    end
+    # Saved refresh tokens alone are not proof that this installation and
+    # current network have been trusted. Start at SN until trust is verified.
+    DR.start_text_input
   end
 
   # The temporarily disabled Fetch cards are hidden but preserved in saves.

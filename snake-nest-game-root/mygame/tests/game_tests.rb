@@ -1428,13 +1428,13 @@ def test_signup_and_login_forms_and_success_transition args, assert
   assert.true! labels.include?("Don't have an account? Sign up")
 end
 
-def test_startup_resumes_remembered_profile args, assert
+def test_startup_does_not_resume_unverified_profile args, assert
   game = new_game
   def game.sessions_read; [{ 'id' => 'one', 'email' => 'e', 'username' => 'snake', 'refresh' => 'token' }]; end
   def game.session_resume(row); @resumed_test_row = row; end
   game.tick args
-  assert.equal! :account_loading, game.instance_variable_get(:@screen)
-  assert.equal! 'one', game.instance_variable_get(:@resumed_test_row)['id']
+  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
+  assert.equal! nil, game.instance_variable_get(:@resumed_test_row)
 end
 
 def test_login_opens_menu_and_preserves_suspended_run args, assert
