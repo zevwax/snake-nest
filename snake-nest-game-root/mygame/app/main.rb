@@ -1773,7 +1773,7 @@ module Main
         x += (destination[0] - x) * t
         y += (destination[1] - y) * t
       end
-      battle_draw_token(x, y, 'wound_token.png')
+      battle_draw_token(x, y, 'wound_token.png', wound[:target] == :enemy)
     end
   end
 
@@ -2518,7 +2518,7 @@ module Main
         x += (destination[0] - x) * t
         y += (destination[1] - y) * t
       end
-      battle_draw_token(x, y, 'wound_token.png')
+      battle_draw_token(x, y, 'wound_token.png', wound[:target] == :enemy)
     end
   end
 

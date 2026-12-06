@@ -6,42 +6,61 @@ module SnakeNestBattleUI
     (Main::ENEMY_HAND_LEFT + index * spacing).round
   end
 
-  def battle_vertical_label(x, top, text, enemy = false)
-    color = [0, 120, 120]
-    editor_chars(translate(text)).each_with_index do |char, index|
+  # Player labels read bottom-to-top; the opponent's read top-to-bottom,
+  # as if the entire table were viewed from the opposing side. Each glyph
+  # remains on its own 2x pixel grid and the anchor is at the start of text.
+  def battle_vertical_label(x, anchor, text, enemy = false, localize = true)
+    value = localize ? translate(text) : text.to_s
+    editor_chars(value).each_with_index do |char, index|
       source = card_glyph_position(char) || card_glyph_position('?')
-      scene_primitives << { x: x, y: top - index * 12, w: 12, h: 16,
+      scene_primitives << { x: x, y: enemy ? anchor - index * 12 : anchor + index * 12, w: 12, h: 16,
         path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0],
         source_y: 384 - source[1] - 8, source_w: 6, source_h: 8,
-        angle: 90, r: color[0], g: color[1], b: color[2], scale_quality_enum: 0, semantic_text: index == 0 ? translate(text) : nil }
+        angle: enemy ? 270 : 90, r: 0, g: 120, b: 120, scale_quality_enum: 0,
+        semantic_text: index == 0 ? value : nil }
+    end
+  end
+
+  def battle_ruby_count(value, enemy = false)
+    text = value.nil? ? '-' : value.to_s
+    chars = editor_chars(text)
+    chars = chars.reverse if enemy
+    x = enemy ? 1008 - chars.length * 12 : 272
+    y = enemy ? 458 : 242
+    chars.each_with_index do |char, index|
+      source = card_glyph_position(char) || card_glyph_position('?')
+      scene_primitives << { x: x + index * 12, y: y, w: 12, h: 16,
+        path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0],
+        source_y: 384 - source[1] - 8, source_w: 6, source_h: 8,
+        angle: enemy ? 180 : 0, r: 0, g: 120, b: 120, scale_quality_enum: 0,
+        semantic_text: index == 0 ? text : nil }
     end
   end
 
   def battle_blueprint_captions(enemy_name, enemy_rubies, player_rubies)
-    # Original blueprint labels are erased from the derivative and redrawn in
-    # the selected language, at the same edges and in the same orientation.
-    battle_vertical_label(240, 170, 'SIDE DECK')
-    battle_vertical_label(350, 170, 'MAIN DECK')
-    battle_vertical_label(458, 145, 'HAND')
-    battle_vertical_label(458, 322, 'TABLE')
-    battle_vertical_label(930, 170, 'DISCARD')
-    battle_vertical_label(338, 660, 'DISCARD', true)
-    battle_vertical_label(810, 660, 'HAND', true)
-    battle_vertical_label(810, 493, 'TABLE', true)
-    battle_vertical_label(918, 660, 'MAIN DECK', true)
-    battle_vertical_label(1026, 660, 'SIDE DECK', true)
+    battle_vertical_label(240, 72, 'SIDE DECK')
+    battle_vertical_label(350, 72, 'MAIN DECK')
+    battle_vertical_label(458, 72, 'HAND')
+    battle_vertical_label(458, 242, 'TABLE')
+    battle_vertical_label(930, 72, 'DISCARD')
+    battle_vertical_label(338, 634, 'DISCARD', true)
+    battle_vertical_label(810, 634, 'HAND', true)
+    battle_vertical_label(810, 468, 'TABLE', true)
+    battle_vertical_label(918, 634, 'MAIN DECK', true)
+    battle_vertical_label(1026, 634, 'SIDE DECK', true)
     username = (@account_fields && @account_fields[:username]) || ''
     username = translate('PLAYER') if username.empty?
-    battle_vertical_label(204, 108, editor_chars(username)[0, 15].join)
-    battle_vertical_label(1060, 704, editor_chars(enemy_name || translate('OPPONENT'))[0, 15].join, true)
-    label(272, 252, player_rubies.nil? ? '-' : player_rubies.to_s, 12, [0, 120, 120])
-    label(984, 456, enemy_rubies.nil? ? '-' : enemy_rubies.to_s, 12, [0, 120, 120], 2)
+    battle_vertical_label(204, 34, editor_chars(username)[0, 24].join, false, false)
+    battle_vertical_label(1060, 672, editor_chars(enemy_name || translate('OPPONENT'))[0, 24].join, true, false)
+    battle_ruby_count(player_rubies)
+    battle_ruby_count(enemy_rubies, true)
   end
 
-  def battle_draw_token(x, y, name)
+  def battle_draw_token(x, y, name, enemy_wound = false)
     width, height = name == 'scale_token.png' ? [30, 24] : [26, 28]
     scene_primitives << { x: x, y: y, w: width, h: height,
-      path: "sprites/nest/resources_6b3a0f5/screens/battle/#{name}", scale_quality_enum: 0 }
+      path: "sprites/nest/resources_6b3a0f5/screens/battle/#{name}",
+      angle: enemy_wound ? 180 : 0, scale_quality_enum: 0 }
   end
 
   def battle_scale_destination(enemy, energy)
@@ -67,7 +86,7 @@ module SnakeNestBattleUI
       missing = [[maximum.to_i - hp.to_i, 0].max, 9].min
       missing.times do |i|
         position = enemy ? i : 8 - i
-        battle_draw_token(500 + position * 32, enemy ? 496 : 194, 'wound_token.png')
+        battle_draw_token(500 + position * 32, enemy ? 496 : 194, 'wound_token.png', enemy)
       end
     end
   end

@@ -3650,3 +3650,67 @@ def test_battle_slot_canvas_stroke_and_card_have_identical_origins args, assert
   assert.equal! [252, 834, 942], [Main::ENEMY_DISCARD_X, Main::ENEMY_MAIN_X, Main::ENEMY_SIDE_X]
   assert.equal! [224, 354, 58, 520], [Main::PLAYER_ROW_Y, Main::ENEMY_ROW_Y, Main::PLAYER_HAND_Y, Main::ENEMY_HAND_Y]
 end
+
+def test_battle_captions_read_from_each_players_side args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_vertical_label(240, 72, 'AB')
+  player = args.outputs[:nest_scene].primitives.dup
+  assert.equal! [72, 84], player.map { |p| p[:y] }
+  assert.equal! [90, 90], player.map { |p| p[:angle] }
+  assert.equal! ['A', 'B'].map { |c| game.card_glyph_position(c)[0] }, player.map { |p| p[:source_x] }
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_vertical_label(1026, 634, 'AB', true)
+  enemy = args.outputs[:nest_scene].primitives.dup
+  assert.equal! [634, 622], enemy.map { |p| p[:y] }
+  assert.equal! [270, 270], enemy.map { |p| p[:angle] }
+  assert.equal! ['A', 'B'].map { |c| game.card_glyph_position(c)[0] }, enemy.map { |p| p[:source_x] }
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_ruby_count(12, true)
+  ruby_count = args.outputs[:nest_scene].primitives
+  assert.equal! [984, 996], ruby_count.map { |p| p[:x] }
+  assert.equal! [180, 180], ruby_count.map { |p| p[:angle] }
+  assert.equal! ['2', '1'].map { |c| game.card_glyph_position(c)[0] }, ruby_count.map { |p| p[:source_x] }
+end
+
+def test_battle_wound_tokens_face_correct_sides args, assert
+  game = new_game
+  game.tick args
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_blueprint_tokens(8, 7, 0, 0, 9, 9)
+  wounds = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/wound_token.png') }
+  assert.equal! [[500, 496, 180], [756, 194, 0], [724, 194, 0]], wounds.map { |p| [p[:x], p[:y], p[:angle]] }
+  assert.true! wounds.all? { |p| [p[:w], p[:h], p[:scale_quality_enum]] == [26, 28, 0] }
+  args.outputs[:nest_scene].primitives.clear
+  game.instance_variable_set(:@wounds, [{ target: :enemy, lane: 0 }, { target: :player, lane: 1 }])
+  game.instance_variable_set(:@animation, nil)
+  game.render_wounds
+  animated = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/wound_token.png') }
+  assert.equal! [180, 0], animated.map { |p| p[:angle] }
+end
+
+def test_battle_usernames_are_not_translated_as_interface_labels args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'ru')
+  game.instance_variable_get(:@account_fields)[:username] = 'USERNAME'
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_blueprint_captions('PLAYER', 0, 0)
+  texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.true! texts.include?('USERNAME')
+  assert.true! texts.include?('PLAYER')
+  assert.false! texts.include?('ИМЯ ПОЛЬЗОВАТЕЛЯ')
+end
+
+def test_online_wounds_use_opponent_orientation args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@net_animation, nil)
+  game.instance_variable_set(:@net_wounds, [{ target: :enemy, lane: 0 }, { target: :me, lane: 1 }])
+  args.outputs[:nest_scene].primitives.clear
+  game.render_online_animation({ 'player' => 1 })
+  wounds = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/wound_token.png') }
+  assert.equal! [180, 0], wounds.map { |p| p[:angle] }
+end
