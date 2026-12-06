@@ -3669,9 +3669,13 @@ def test_battle_captions_read_from_each_players_side args, assert
   assert.equal! [270, 270], enemy.map { |p| p[:angle] }
   assert.equal! ['A', 'B'].map { |c| game.card_glyph_position(c)[0] }, enemy.map { |p| p[:source_x] }
   args.outputs[:nest_scene].primitives.clear
+  game.battle_ruby_count(12)
+  ruby_player = args.outputs[:nest_scene].primitives.dup
+  assert.equal! [[274, 244], [286, 244]], ruby_player.map { |p| [p[:x], p[:y]] }
+  args.outputs[:nest_scene].primitives.clear
   game.battle_ruby_count(12, true)
   ruby_count = args.outputs[:nest_scene].primitives
-  assert.equal! [984, 996], ruby_count.map { |p| p[:x] }
+  assert.equal! [[982, 456], [994, 456]], ruby_count.map { |p| [p[:x], p[:y]] }
   assert.equal! [180, 180], ruby_count.map { |p| p[:angle] }
   assert.equal! ['2', '1'].map { |c| game.card_glyph_position(c)[0] }, ruby_count.map { |p| p[:source_x] }
 end

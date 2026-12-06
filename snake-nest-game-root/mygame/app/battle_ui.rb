@@ -25,8 +25,11 @@ module SnakeNestBattleUI
     text = value.nil? ? '-' : value.to_s
     chars = editor_chars(text)
     chars = chars.reverse if enemy
-    x = enemy ? 1008 - chars.length * 12 : 272
-    y = enemy ? 458 : 242
+    # Blueprint 12 starts at (137, 231) in top-left 640x360 pixels.
+    # Account for the glyph cell's transparent top row; rotate the anchor
+    # around the table for the opposing player.
+    x = enemy ? 1006 - chars.length * 12 : 274
+    y = enemy ? 456 : 244
     chars.each_with_index do |char, index|
       source = card_glyph_position(char) || card_glyph_position('?')
       scene_primitives << { x: x + index * 12, y: y, w: 12, h: 16,
