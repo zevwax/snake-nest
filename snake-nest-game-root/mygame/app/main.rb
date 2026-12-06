@@ -1204,7 +1204,7 @@ module Main
       x, y, w, h = target[:x], target[:y], target[:w], target[:h]
       reason = target[:reason]
       frame = ((Kernel.tick_count / 6).to_i % 6).to_s.rjust(2, '0')
-      scene_primitives << { x: x, y: y, w: w, h: h, path: "sprites/nest/resources_56ee/card_slots/frames/outline_#{frame}.png", r: 255, g: reason ? 0 : 255, b: reason ? 0 : 255, scale_quality_enum: 0 }
+      scene_primitives << { x: x, y: y, w: w, h: h, path: "sprites/nest/resources_b3e8b69/card_slots/frames/#{reason ? 'unavailable' : 'available'}_#{frame}.png", scale_quality_enum: 0 }
       next unless reason
       lines = DROP_REASON_LINES[reason]
       height = lines.length * 20 + 4
@@ -2906,7 +2906,7 @@ module Main
   def bonus_two_slots_screen
     @bonus_slots ||= [nil, nil]
     BONUS_SLOT_X.each_with_index do |x, i|
-      scene_primitives << { x: x, y: BONUS_SLOT_Y, w: BONUS_SLOT_W, h: BONUS_SLOT_H, path: 'sprites/nest/resources_56ee/card_slots/card_slot.png', scale_quality_enum: 0 }
+      scene_primitives << { x: x, y: BONUS_SLOT_Y, w: BONUS_SLOT_W, h: BONUS_SLOT_H, path: 'sprites/nest/resources_b3e8b69/card_slots/card_slot.png', scale_quality_enum: 0 }
       index = @bonus_slots[i]
       entry = index && @run_deck[index]
       next unless entry

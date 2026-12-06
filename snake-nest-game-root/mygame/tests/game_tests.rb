@@ -691,8 +691,8 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   assert.equal! [:siren, :occupied, nil, :siren, nil], targets.map { |target| target[:reason] }
   args.outputs[:nest_scene].primitives.clear
   game.render_battle_drop_targets
-  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(2) && p[:y] == Main::PLAYER_ROW_Y && p[:path].to_s.include?('resources_56ee/card_slots/frames/outline_') }
-  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_slots/frames/outline_') && p[:g] == 0 && p[:b] == 0 }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(2) && p[:y] == Main::PLAYER_ROW_Y && p[:path].to_s.include?('resources_b3e8b69/card_slots/frames/available_') }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_slots/frames/unavailable_') }
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'Slot' && p[:r] == 255 && p[:g] == 0 }
   game.instance_variable_set(:@language, 'ru')
   assert.equal! 'пластин', game.translate('plates')
@@ -1683,10 +1683,10 @@ def test_release_gate_and_banner args, assert
   game.instance_variable_set(:@in_tick, false)
   game.instance_variable_set(:@release_latest, nil)
   assert.equal! false, game.online_start
-  game.release_apply({ 'latest_version' => 17, 'download_url' => nil }, false)
+  game.release_apply({ 'latest_version' => 18, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 18, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
+  game.release_apply({ 'latest_version' => 19, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
@@ -1696,8 +1696,8 @@ def test_release_gate_and_banner args, assert
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
-  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 18 })
-  assert.equal! 18, game.instance_variable_get(:@release_latest)
+  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 19 })
+  assert.equal! 19, game.instance_variable_get(:@release_latest)
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
 end
 
@@ -1762,8 +1762,8 @@ end
 def test_build_stamp_is_last_even_over_transition args, assert
   game = new_game
   game.tick args
-  assert.equal! 'V 0017  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
-  assert.equal! 'V 0017  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
+  assert.equal! 'V 0018  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
+  assert.equal! 'V 0018  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
   args.outputs.primitives.clear
   args.outputs[:nest_build_stamp].primitives.clear
   game.instance_variable_set(:@transition, { to: :play, elapsed: 15 })
@@ -1774,7 +1774,7 @@ def test_build_stamp_is_last_even_over_transition args, assert
   assert.equal! 255, output[-3][:a], 'stamp remains over fully black transition'
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! 17, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
+  assert.equal! 18, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
 end
 
 def test_voucher_reward_gives_normal_card_and_is_staged args, assert
@@ -2783,7 +2783,7 @@ def test_merge_and_sacrifice_use_card_slot_sprites_without_rectangular_borders a
       args.outputs[:nest_scene].primitives.clear
       game.bonus_two_slots_screen
       primitives = args.outputs[:nest_scene].primitives
-      slots = primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card_slots/card_slot.png' }
+      slots = primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_b3e8b69/card_slots/card_slot.png' }
       assert.equal! 2, slots.length
       assert.equal! Main::BONUS_SLOT_X, slots.map { |p| p[:x] }
       assert.true! slots.all? { |p| [p[:y], p[:w], p[:h], p[:scale_quality_enum]] == [Main::BONUS_SLOT_Y, Main::CARD_W, Main::CARD_H, 0] }
