@@ -1062,16 +1062,20 @@ module Main
     view['player'] == 1 ? LANES - 1 - i : i
   end
 
-  def card_back(x, y, w, h)
-    scene_primitives << { x: x, y: y, w: CARD_W, h: CARD_H, path: 'sprites/nest/resources_56ee/card/back.png', scale_quality_enum: 0 }
+  def card_back(x, y, w, h, enemy = false)
+    scene_primitives << { x: x, y: y, w: CARD_W, h: CARD_H, angle: enemy ? 180 : 0, path: 'sprites/nest/resources_56ee/card/back.png', scale_quality_enum: 0 }
   end
 
-  def pile(x, y, title, count, top_id = nil, top_foil = false)
+  def pile(x, y, title, count, top_id = nil, top_foil = false, enemy = false)
     # Pile positions and card dimensions follow the battle layout spreadsheet.
     if top_id && CARDS[top_id]
-      card(x, y, top_id, top_foil, false, CARD_W, CARD_H)
+      if enemy
+        enemy_card(x, y, top_id, top_foil, false, CARD_W, CARD_H)
+      else
+        card(x, y, top_id, top_foil, false, CARD_W, CARD_H)
+      end
     elsif count && count > 0
-      card_back(x, y, CARD_W, CARD_H)
+      card_back(x, y, CARD_W, CARD_H, enemy)
     end
   end
 
@@ -1083,11 +1087,11 @@ module Main
 
   def battle_table(enemy_hp, player_hp, enemy_energy, player_energy, enemy_hand_count, enemy_deck_count, enemy_discard_id, player_deck_count, player_discard_id, player_discard_foil = false, enemy_name = nil, enemy_rubies = nil, player_rubies = nil, enemy_max_hp = 9, player_max_hp = 9)
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/resources_e3d2ddf/battle_table_overlay.png', scale_quality_enum: 0 }
-    pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id)
-    pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', enemy_deck_count)
-    card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false, nil, nil, :side_enemy)
+    pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id, false, true)
+    pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', enemy_deck_count, nil, false, true)
+    enemy_card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false, nil, nil, :side_enemy)
     n = enemy_hand_count || 0
-    n.times { |i| card_back(enemy_hand_card_x(i, n), ENEMY_HAND_Y, CARD_W, CARD_H) }
+    n.times { |i| card_back(enemy_hand_card_x(i, n), ENEMY_HAND_Y, CARD_W, CARD_H, true) }
     pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', player_deck_count)
     card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false, nil, nil, :side_player)
     pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil)
@@ -1617,7 +1621,7 @@ module Main
     elsif step && step[:type] == :dice
       lane = online_lane(view, step[:lane])
       dest_y = step[:owner] == :me ? PLAYER_ROW_Y : ENEMY_ROW_Y
-      render_rolling_dice(board_lane_x(lane), dest_y, [step[:value]], step[:elapsed])
+      render_rolling_dice(board_lane_x(lane), dest_y, [step[:value]], step[:elapsed], step[:owner] == :enemy)
     elsif step && step[:type] == :discard && step[:id]
       t = step[:elapsed].to_f / step[:duration]
       t = 1.0 - (1.0 - t) ** 2
@@ -1626,7 +1630,11 @@ module Main
       to_x, to_y = step[:owner] == :me ? [RIGHT_PILE_X, PLAYER_HAND_Y] : [ENEMY_DISCARD_X, ENEMY_HAND_Y]
       moving_x = from_x + (to_x - from_x) * t
       moving_y = from_y + (to_y - from_y) * t
-      card(moving_x, moving_y, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, step[:lane] ? step[:unit] : nil)
+      if step[:owner] == :enemy
+        enemy_card(moving_x, moving_y, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, step[:lane] ? step[:unit] : nil)
+      else
+        card(moving_x, moving_y, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, step[:lane] ? step[:unit] : nil)
+      end
     end
     if step && (step[:type] == :deal || step[:type] == :place)
       t = step[:elapsed].to_f / step[:duration]
@@ -1639,9 +1647,9 @@ module Main
         else
           source_x = step[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
           if step[:source] == :side
-            card(source_x + (640 - source_x) * t, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false)
+            enemy_card(source_x + (640 - source_x) * t, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false)
           else
-            card_back(source_x + (640 - source_x) * t, ENEMY_HAND_Y, CARD_W, CARD_H)
+            card_back(source_x + (640 - source_x) * t, ENEMY_HAND_Y, CARD_W, CARD_H, true)
           end
         end
       else
@@ -1650,7 +1658,11 @@ module Main
         start_x = step[:owner] == :me ? hand_card_x(step[:hand_index] || 0, view['me']['hand'].length + 1) : 640
         start_y = step[:owner] == :me ? PLAYER_HAND_Y : ENEMY_HAND_Y
         end_y = step[:owner] == :me ? PLAYER_ROW_Y : ENEMY_ROW_Y
-        card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false)
+        if step[:owner] == :enemy
+          enemy_card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false)
+        else
+          card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false)
+        end
       end
     end
     (@net_wounds || []).each_with_index do |wound, index|
@@ -1688,7 +1700,7 @@ module Main
       u = enemy['board'][lane]
       if u
         offset = online_attack_offset(:enemy, lane)
-        card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u)
+        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u)
       end
       u = me['board'][lane]
       if u
@@ -1705,7 +1717,7 @@ module Main
       u = enemy['board'][lane]
       if u
         offset = online_attack_offset(:enemy, lane)
-        card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u)
+        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u)
       end
       u = me['board'][lane]
       if u
@@ -2299,7 +2311,7 @@ module Main
   D6_REVEAL_TICKS = D6_FLIGHT_TICKS + D6_HOLD_TICKS + D6_ROLL_TICKS
   D6_TOTAL_TICKS = D6_REVEAL_TICKS + 12
 
-  def draw_d6(x, y, value, elapsed, width = 16 * PIXEL_X)
+  def draw_d6(x, y, value, elapsed, width = 16 * PIXEL_X, enemy = false)
     return unless value.is_a?(Numeric) && value.to_i.between?(1, 6)
     frame = if elapsed < D6_FLIGHT_TICKS + D6_HOLD_TICKS
               'idle_before_anim.png'
@@ -2309,7 +2321,7 @@ module Main
             else
               "result/#{value.to_i}.png"
             end
-    scene_primitives << { x: x, y: y, w: width, h: 32 * PIXEL_Y, path: "sprites/nest/resources_13830/d6/#{frame}", scale_quality_enum: 0 }
+    scene_primitives << { x: x, y: y, w: width, h: 32 * PIXEL_Y, path: "sprites/nest/resources_13830/d6/#{frame}", angle: enemy ? 180 : 0, scale_quality_enum: 0 }
   end
 
   def dice_values(unit)
@@ -2340,16 +2352,16 @@ module Main
     end
   end
 
-  def render_rolling_dice(lane_x, bottom_y, rolls, elapsed)
+  def render_rolling_dice(lane_x, bottom_y, rolls, elapsed, enemy = false)
     return if rolls.empty?
     width = 16 * PIXEL_X
     step = rolls.length > 1 ? [width, (CARD_W - width) / (rolls.length - 1)].min : 0
     t = [[elapsed.to_f / D6_FLIGHT_TICKS, 0].max, 1].min
     rolls.each_with_index do |value, index|
-      destination = lane_x + CARD_W - width - step * (rolls.length - 1) + index * step
+      destination = enemy ? lane_x + (CARD_W - width - step * (rolls.length - 1)) / 2 + (rolls.length - 1 - index) * step : lane_x + CARD_W - width - step * (rolls.length - 1) + index * step
       x = index * step + (destination - index * step) * t
-      y = bottom_y + Math.sin(Math::PI * t) * 70
-      draw_d6(x, y, value, elapsed, width)
+      y = bottom_y + (enemy ? (CARD_H - 32 * PIXEL_Y) * t : 0) + Math.sin(Math::PI * t) * 70
+      draw_d6(x, y, value, elapsed, width, enemy)
     end
   end
 
@@ -2358,7 +2370,7 @@ module Main
     if event && event[:type] == :enemy_discard_hand && event[:id]
       t = event[:elapsed].to_f / event[:duration]
       t = 1.0 - (1.0 - t) ** 2
-      card_back(640 + (ENEMY_DISCARD_X - 640) * t, ENEMY_HAND_Y, CARD_W, CARD_H)
+      card_back(640 + (ENEMY_DISCARD_X - 640) * t, ENEMY_HAND_Y, CARD_W, CARD_H, true)
       return
     elsif event && event[:type] == :enemy_plate
       t = event[:elapsed].to_f / event[:duration]
@@ -2376,7 +2388,7 @@ module Main
       return
     elsif event && event[:type] == :dice
       dest_y = event[:owner] == :player ? PLAYER_ROW_Y : ENEMY_ROW_Y
-      render_rolling_dice(board_lane_x(event[:lane]), dest_y, event[:rolls] || [event[:value]], event[:elapsed])
+      render_rolling_dice(board_lane_x(event[:lane]), dest_y, event[:rolls] || [event[:value]], event[:elapsed], event[:owner] == :enemy)
       return
     end
     return unless event && (event[:type] == :draw || event[:type] == :play || (event[:type] == :enemy_play && event[:id]) || (event[:type] == :enemy_draw && event[:id]))
@@ -2392,13 +2404,13 @@ module Main
     elsif event[:type] == :enemy_draw
       source_x = event[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
       if event[:source] == :side
-        card(source_x + (640 - source_x) * eased, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false)
+        enemy_card(source_x + (640 - source_x) * eased, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false)
       else
-        card_back(source_x + (640 - source_x) * eased, ENEMY_HAND_Y, CARD_W, CARD_H)
+        card_back(source_x + (640 - source_x) * eased, ENEMY_HAND_Y, CARD_W, CARD_H, true)
       end
     else
       target_x = board_lane_x(event[:lane])
-      card(640 + (target_x - 640) * eased, ENEMY_HAND_Y + (ENEMY_ROW_Y - ENEMY_HAND_Y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false)
+      enemy_card(640 + (target_x - 640) * eased, ENEMY_HAND_Y + (ENEMY_ROW_Y - ENEMY_HAND_Y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false)
     end
   end
 
@@ -2413,7 +2425,11 @@ module Main
       target_y = death[:target] == :enemy ? ENEMY_HAND_Y : PLAYER_HAND_Y
       moving_x = x + (target_x - x) * eased
       moving_y = y + (target_y - y) * eased
-      card(moving_x, moving_y, death[:unit][:id], death[:unit][:foil], false, CARD_W, CARD_H, death[:unit][:hp], false, death[:unit][:entry], death[:unit])
+      if death[:target] == :enemy
+        enemy_card(moving_x, moving_y, death[:unit][:id], death[:unit][:foil], false, CARD_W, CARD_H, death[:unit][:hp], false, death[:unit][:entry], death[:unit])
+      else
+        card(moving_x, moving_y, death[:unit][:id], death[:unit][:foil], false, CARD_W, CARD_H, death[:unit][:hp], false, death[:unit][:entry], death[:unit])
+      end
     end
   end
 
@@ -2617,7 +2633,7 @@ module Main
     # Vouchers generate ordinary cards; the legacy foil flag is retained only for save compatibility.
     tint = [255, 255, 255]
     if tilt[2] < 0.001
-      scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, r: tint[0], g: tint[1], b: tint[2] }
+      scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, angle: @render_enemy_card ? 180 : 0, r: tint[0], g: tint[1], b: tint[2] }
     else
       draw_card_perspective(target_name, x, y + 6 * tilt[2], w, h, tilt[0], tilt[1], tint)
     end
@@ -2648,6 +2664,9 @@ module Main
         p01 = card_project(x, y, w, h, u0, v1, yaw, pitch)
         p11 = card_project(x, y, w, h, u1, v1, yaw, pitch)
         [[p00,p10,p11,[u0,v0],[u1,v0],[u1,v1]], [p00,p11,p01,[u0,v0],[u1,v1],[u0,v1]]].each do |a,b,c,sa,sb,sc|
+          if @render_enemy_card
+            sa, sb, sc = [1.0-sa[0], 1.0-sa[1]], [1.0-sb[0], 1.0-sb[1]], [1.0-sc[0], 1.0-sc[1]]
+          end
           scene_primitives << { x: a[0], y: a[1], x2: b[0], y2: b[1], x3: c[0], y3: c[1],
             source_x: sa[0] * 43, source_y: sa[1] * 67, source_x2: sb[0] * 43, source_y2: sb[1] * 67,
             source_x3: sc[0] * 43, source_y3: sc[1] * 67, path: path, r: tint[0], g: tint[1], b: tint[2] }
@@ -2662,7 +2681,7 @@ module Main
       x = board_lane_x(i)
       if @enemy[i]
         offset = attack_offset(:enemy, i)
-        card(x, ENEMY_ROW_Y + offset, @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], offset == 0, nil, dice_pending?(:enemy, i) ? nil : @enemy[i])
+        enemy_card(x, ENEMY_ROW_Y + offset, @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], offset == 0, nil, dice_pending?(:enemy, i) ? nil : @enemy[i])
       end
       if @player[i]
         begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy?

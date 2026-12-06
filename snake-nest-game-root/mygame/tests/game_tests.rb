@@ -4117,3 +4117,81 @@ def test_hacker_reward_recovers_after_lost_email_response args, assert
   assert.equal! true, game.instance_variable_get(:@progress_dirty)
   assert.equal! true, game.instance_variable_get(:@glitch_reward_granted)
 end
+
+def test_enemy_cards_rotate_and_player_cards_stay_upright args, assert
+  game = new_game
+  game.tick args
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
+  args.outputs[:nest_scene].primitives.clear
+  game.enemy_card(468, Main::ENEMY_ROW_Y, 'snake', false, false, Main::CARD_W, Main::CARD_H, 3, true, nil, { id: 'snake', max_hp: 3 }, :enemy_test)
+  game.card(468, Main::PLAYER_ROW_Y, 'snake', false, false, Main::CARD_W, Main::CARD_H, 3, false, nil, { id: 'snake', max_hp: 3 }, :player_test)
+  scene = args.outputs[:nest_scene].primitives
+  enemy = scene.find { |p| p.is_a?(Hash) && p[:path] == :nest_card_enemy_test }
+  player = scene.find { |p| p.is_a?(Hash) && p[:path] == :nest_card_player_test }
+  assert.equal! 180, enemy[:angle]
+  assert.equal! 0, player[:angle]
+  assert.true! args.outputs[:nest_card_enemy_test].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('/d6/result/3.png') }
+  assert.equal! nil, game.instance_variable_get(:@render_enemy_card)
+  args.outputs[:nest_scene].primitives.clear
+  game.render_rolling_dice(468, Main::ENEMY_ROW_Y, [3], Main::D6_REVEAL_TICKS, true)
+  dice = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.include?('/d6/result/3.png') }
+  assert.equal! 180, dice[:angle]
+  assert.equal! Main::ENEMY_ROW_Y + Main::CARD_H - 64, dice[:y]
+end
+
+def test_enemy_tilt_rotates_texture_coordinates args, assert
+  game = new_game
+  game.tick args
+  args.outputs[:nest_scene].primitives.clear
+  game.instance_variable_set(:@render_enemy_card, true)
+  game.draw_card_perspective(:texture, 468, Main::ENEMY_ROW_Y, Main::CARD_W, Main::CARD_H, 0.2, 0.2, [255, 255, 255])
+  triangle = args.outputs[:nest_scene].primitives[0]
+  assert.equal! [43.0, 67.0], [triangle[:source_x], triangle[:source_y]]
+  game.instance_variable_set(:@render_enemy_card, false)
+  args.outputs[:nest_scene].primitives.clear
+  game.draw_card_perspective(:texture, 468, Main::PLAYER_ROW_Y, Main::CARD_W, Main::CARD_H, 0.2, 0.2, [255, 255, 255])
+  triangle = args.outputs[:nest_scene].primitives[0]
+  assert.equal! [0.0, 0.0], [triangle[:source_x], triangle[:source_y]]
+end
+
+def test_opponents_view_mirrors_all_board_lanes args, assert
+  game = new_game
+  p1 = { 'player' => 0 }
+  p2 = { 'player' => 1 }
+  [0, 1, 2, 3, 4, 5].each do |visual|
+    server_lane = game.online_lane(p1, visual)
+    opposing_visual = [0, 1, 2, 3, 4, 5].find { |i| game.online_lane(p2, i) == server_lane }
+    expected = visual < 4 ? 3 - visual : (visual == 4 ? 5 : 4)
+    assert.equal! expected, opposing_visual
+    reverse_server_lane = game.online_lane(p2, visual)
+    reverse_visual = [0, 1, 2, 3, 4, 5].find { |i| game.online_lane(p1, i) == reverse_server_lane }
+    assert.equal! expected, reverse_visual
+  end
+end
+
+def test_online_enemy_render_uses_mirrored_lane_for_each_viewer args, assert
+  game = new_game
+  game.tick args
+  def game.battle_table(*args); end
+  def game.enemy_card(*args); (@seen_enemy ||= []) << args; end
+  def game.card(*args); end
+  def game.slot_hover_sound; end
+  def game.render_online_animation(view); end
+  def game.finish_card_drag; end
+  unit = { 'id' => 'alpha', 'hp' => 3, 'max_hp' => 3 }
+  [0, 1].each do |viewer|
+    view = { 'status' => 'playing', 'player' => viewer, 'turn' => 1 - viewer,
+      'me' => { 'hp' => 9, 'energy' => 2, 'deck' => [], 'hand' => [], 'discard' => [], 'board' => [nil, nil, nil, nil, nil, nil] },
+      'enemy' => { 'hp' => 9, 'energy' => 2, 'hand_count' => 0, 'deck_count' => 0, 'board' => [unit, nil, nil, nil, nil, nil] } }
+    game.instance_variable_set(:@seen_enemy, [])
+    game.instance_variable_set(:@net_view, view)
+    game.instance_variable_set(:@net_visual, view)
+    game.instance_variable_set(:@screen, :online_battle)
+    game.online_battle_screen
+    calls = game.instance_variable_get(:@seen_enemy)
+    assert.equal! 1, calls.length
+    assert.equal! viewer == 0 ? 468 : 726, calls[0][0]
+    assert.equal! Main::ENEMY_ROW_Y, calls[0][1]
+  end
+end

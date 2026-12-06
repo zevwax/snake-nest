@@ -5,6 +5,16 @@ require 'app/drop_targets.rb'
 module SnakeNestBattleUI
   include SnakeNestMusic
   include SnakeNestDropTargets
+  # Preserve the full 43x67 texture (including glyphs and dice) while rotating
+  # the opponent's card, including perspective rendering and motion frames.
+  def enemy_card(*arguments)
+    previous = @render_enemy_card
+    @render_enemy_card = true
+    card(*arguments)
+  ensure
+    @render_enemy_card = previous
+  end
+
   def enemy_hand_card_x(index, count)
     available = Main::ENEMY_HAND_RIGHT - Main::ENEMY_HAND_LEFT - Main::CARD_W
     spacing = count > 1 ? [available.to_f / (count - 1), Main::CARD_W].min : 0
