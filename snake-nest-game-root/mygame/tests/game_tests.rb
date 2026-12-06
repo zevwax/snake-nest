@@ -3921,3 +3921,56 @@ def test_music_does_not_play_boss_in_online_or_shop args, assert
   65.times { game.music_update }
   assert.equal! 'sounds/music/Rattlesnake.mp3', args.audio[:music][:input]
 end
+
+def test_deck_drag_highlights_entire_valid_hand_offline args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.start_run
+  game.start_battle
+  240.times { game.update_battle_animation }
+  game.instance_variable_set(:@draw, [{ id: 'snake' }])
+  [:offline_main_deck, :offline_side_deck].each do |kind|
+    game.instance_variable_set(:@drag, { kind: kind, id: kind == :offline_side_deck ? 'mouse' : 'snake' })
+    target = game.battle_drop_targets
+    assert.equal! [{ x: 468, y: 58, w: 448, h: 134, kind: :hand, reason: nil }], target
+    args.outputs[:nest_scene].primitives.clear
+    game.render_battle_drop_targets
+    outline = args.outputs[:nest_scene].primitives
+    assert.equal! [[468, 58, 448, 2], [468, 190, 448, 2], [468, 58, 2, 134], [914, 58, 2, 134]], outline.map { |p| [p[:x], p[:y], p[:w], p[:h]] }
+  end
+  game.instance_variable_set(:@draw, [])
+  game.instance_variable_set(:@drag, { kind: :offline_main_deck, id: 'snake' })
+  assert.equal! [], game.battle_drop_targets
+  game.instance_variable_set(:@drag, { kind: :offline_side_deck, id: 'mouse' })
+  assert.equal! :hand, game.battle_drop_targets[0][:kind]
+  game.instance_variable_set(:@transition, { to: :map })
+  assert.equal! [], game.battle_drop_targets
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@animation, { type: :draw })
+  assert.equal! [], game.battle_drop_targets
+end
+
+def test_deck_drag_highlights_hand_only_when_online_drop_allowed args, assert
+  game = new_game
+  game.tick args
+  view = { 'status' => 'playing', 'player' => 0, 'turn' => 0, 'me' => { 'deck' => ['snake'] } }
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@net_view, view)
+  [:online_main_deck, :online_side_deck].each do |kind|
+    game.instance_variable_set(:@drag, { kind: kind, id: kind == :online_side_deck ? 'mouse' : 'snake' })
+    assert.equal! [:hand], game.battle_drop_targets.map { |t| t[:kind] }
+    view['turn'] = 1
+    assert.equal! [], game.battle_drop_targets
+    view['turn'] = 0
+    game.instance_variable_set(:@net_request, {})
+    assert.equal! [], game.battle_drop_targets
+    game.instance_variable_set(:@net_request, nil)
+  end
+  view['me']['deck'] = []
+  game.instance_variable_set(:@drag, { kind: :online_main_deck, id: 'snake' })
+  assert.equal! [], game.battle_drop_targets
+  game.instance_variable_set(:@drag, nil)
+  assert.equal! [], game.battle_drop_targets
+end

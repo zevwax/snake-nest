@@ -1,0 +1,116 @@
+module SnakeNestDropTargets
+  def deck_hand_drag?
+    @drag && [:offline_main_deck, :offline_side_deck, :online_main_deck, :online_side_deck].include?(@drag[:kind])
+  end
+
+  def deck_hand_drop_targets
+    return [] if @transition
+    kind = @drag[:kind]
+    side = kind == :offline_side_deck || kind == :online_side_deck
+    if kind == :offline_main_deck || kind == :offline_side_deck
+      return [] unless @screen == :battle && !battle_busy?
+      return [] if !side && (!@draw || @draw.empty?)
+    else
+      return [] unless @screen == :online_battle && @net_view && @net_view['status'] == 'playing' && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving
+      return [] unless @net_view['me']
+      return [] if !side && (@net_view['me']['deck'] || []).empty?
+    end
+    [{ x: Main::HAND_LEFT, y: Main::PLAYER_HAND_Y, w: Main::HAND_RIGHT - Main::HAND_LEFT, h: Main::CARD_H, kind: :hand, reason: nil }]
+  end
+
+  # Outline the actual drop hitbox without stretching card-slot sprites or
+  # moving the hand artwork. Four thin segments remain visible over cards.
+  def render_deck_hand_outline(target)
+    x, y, w, h = target[:x], target[:y], target[:w], target[:h]
+    phase = (Kernel.tick_count / 6).to_i % 6
+    alpha = [145, 170, 200, 235, 200, 170][phase]
+    color = [0, 255, 255]
+    rect(x, y, w, 2, color, alpha)
+    rect(x, y + h - 2, w, 2, color, alpha)
+    rect(x, y, 2, h, color, alpha)
+    rect(x + w - 2, y, 2, h, color, alpha)
+  end
+
+  # Classify the same destinations and restrictions used by perform_card_drop.
+  # Online lane indices are mirrored for player 2.
+  def battle_drop_targets
+    return [] unless @drag && Main::CARDS[@drag[:id]]
+    return deck_hand_drop_targets if deck_hand_drag?
+    kind, index, id = @drag[:kind], @drag[:index], @drag[:id]
+    hand = kind == :offline_hand || kind == :online_hand
+    board = kind == :offline_board || kind == :online_board
+    reasons = []
+    discard_reason = nil
+    if kind == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[index]) == id
+      Main::LANES.times do |i|
+        reasons << if @player[i]
+          :occupied
+        elsif !allowed_lane?(@player, i)
+          :siren
+        elsif Main::CARDS[id][:cost] > @energy
+          :energy
+        end
+      end
+    elsif kind == :offline_board && @screen == :battle && !battle_busy? && @player[index] && @player[index][:id] == id
+      discard_reason = :discard if sigil_count(@player[index], 'BALLAST') > 0
+    elsif (kind == :online_hand || kind == :online_board) && @screen == :online_battle && @net_view && @net_view['status'] == 'playing' && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving
+      me, enemy = @net_view['me'], @net_view['enemy']
+      return [] unless me && enemy && me['board'] && enemy['board']
+      if hand
+        return [] unless me['hand'] && me['hand'][index] == id
+        required = (0...Main::LANES).select { |n| enemy['board'][n] && enemy['board'][n]['id'] == 'siren' && !me['board'][n] }
+        Main::LANES.times do |visual_lane|
+          lane = online_lane(@net_view, visual_lane)
+          reasons << if me['board'][lane]
+            :occupied
+          elsif !required.empty? && !required.include?(lane)
+            :siren
+          elsif Main::CARDS[id][:cost] > me['energy'].to_i
+            :energy
+          end
+        end
+      else
+        return [] unless me['board'][index] && me['board'][index]['id'] == id
+        discard_reason = :discard if id == 'hacker'
+      end
+    else
+      return []
+    end
+    targets = []
+    if hand
+      Main::LANES.times do |i|
+        targets << { x: board_lane_x(i), y: Main::PLAYER_ROW_Y, w: Main::CARD_W, h: Main::CARD_H, kind: :lane, lane: i, reason: reasons[i] }
+      end
+    end
+    targets << { x: Main::RIGHT_PILE_X, y: Main::PLAYER_HAND_Y, w: Main::CARD_W, h: Main::CARD_H, kind: :discard, reason: discard_reason } if hand || board
+    targets
+  end
+
+  DROP_REASON_LINES = {
+    energy: ['Need', 'more', 'plates'],
+    occupied: ['Slot', 'taken'],
+    siren: ['Siren', 'lane', 'only'],
+    discard: ['Cannot', 'discard']
+  }
+
+  def render_battle_drop_targets
+    battle_drop_targets.each do |target|
+      x, y, w, h = target[:x], target[:y], target[:w], target[:h]
+      if target[:kind] == :hand
+        render_deck_hand_outline(target)
+        next
+      end
+      reason = target[:reason]
+      frame = ((Kernel.tick_count / 6).to_i % 6).to_s.rjust(2, '0')
+      scene_primitives << { x: x, y: y, w: w, h: h, path: "sprites/nest/resources_b3e8b69/card_slots/frames/#{reason ? 'unavailable' : 'available'}_#{frame}.png", scale_quality_enum: 0 }
+      next unless reason
+      lines = DROP_REASON_LINES[reason]
+      height = lines.length * 20 + 4
+      rect(x + 3, y + (h - height) / 2, w - 6, height, [0, 0, 0], 220)
+      lines.each_with_index do |line, i|
+        label(x + w / 2, y + (h + height) / 2 - 2 - i * 20, line, 18, [255, 0, 0], 1)
+      end
+    end
+  end
+
+end
