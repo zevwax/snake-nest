@@ -96,8 +96,7 @@ module Main
     @args = args
     setup unless @ready
     args.outputs.background_color = [0, 0, 0]
-    args.audio[:theme] ||= { input: 'sounds/ambient/ambient.mp3', looping: true, gain: @music_volume / 100.0 }
-    args.audio[:theme][:gain] = @music_volume / 100.0
+    update_audio_background
     @in_tick = true
     @card_index = 0
     @tooltip = nil

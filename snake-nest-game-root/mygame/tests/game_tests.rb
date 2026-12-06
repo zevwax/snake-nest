@@ -3879,3 +3879,45 @@ def test_opponent_side_draw_shows_mouse_offline_and_online args, assert
     assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/back.png' }
   end
 end
+
+def test_music_playlist_boss_fades_and_resumes args, assert
+  game = new_game
+  game.tick args
+  audio = args.audio
+  assert.equal! 'sounds/music/Rattlesnake.mp3', audio[:music][:input]
+  assert.equal! false, !!audio[:music][:looping]
+  audio[:music] = nil
+  game.music_update
+  assert.equal! 'sounds/music/Jesse_Gallagher_Maestro_Tlakaelel.mp3', audio[:music][:input]
+  audio[:music] = nil
+  game.music_update
+  assert.equal! 'sounds/music/Rattlesnake.mp3', audio[:music][:input]
+  game.instance_variable_set(:@boss_battle, true)
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@transition, nil)
+  game.music_update
+  assert.true! audio[:music][:gain] < 0.25
+  59.times { game.music_update }
+  assert.equal! 'sounds/music/The_Wick.mp3', audio[:music][:input]
+  assert.equal! true, audio[:music][:looping]
+  game.instance_variable_set(:@transition, { to: :encounter_result, elapsed: 0 })
+  60.times { game.music_update }
+  assert.equal! 'sounds/music/Jesse_Gallagher_Maestro_Tlakaelel.mp3', audio[:music][:input]
+  audio[:music] = nil
+  game.music_update
+  assert.equal! 'sounds/music/Rattlesnake.mp3', audio[:music][:input]
+  assert.equal! 'sounds/ambient/ambient.mp3', audio[:theme][:input]
+end
+
+def test_music_does_not_play_boss_in_online_or_shop args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@boss_battle, true)
+  game.instance_variable_set(:@screen, :shop)
+  game.instance_variable_set(:@transition, nil)
+  65.times { game.music_update }
+  assert.equal! 'sounds/music/Rattlesnake.mp3', args.audio[:music][:input]
+  game.instance_variable_set(:@screen, :online_battle)
+  65.times { game.music_update }
+  assert.equal! 'sounds/music/Rattlesnake.mp3', args.audio[:music][:input]
+end

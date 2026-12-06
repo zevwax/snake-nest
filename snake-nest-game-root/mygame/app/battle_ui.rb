@@ -1,5 +1,8 @@
 # The 640x360 battle blueprint is displayed at exactly 2x logical pixels.
+require 'app/music.rb'
+
 module SnakeNestBattleUI
+  include SnakeNestMusic
   def enemy_hand_card_x(index, count)
     available = Main::ENEMY_HAND_RIGHT - Main::ENEMY_HAND_LEFT - Main::CARD_W
     spacing = count > 1 ? [available.to_f / (count - 1), Main::CARD_W].min : 0
