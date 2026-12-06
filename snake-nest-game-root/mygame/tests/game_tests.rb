@@ -998,7 +998,7 @@ def test_battle_layout_follows_resource_dimensions args, assert
   game.start_run
   game.start_battle
   240.times { game.update_battle_animation }
-  assert.equal! [470, 556, 642, 728], (0...4).map { |i| game.board_lane_x(i) }
+  assert.equal! [468, 554, 640, 726], (0...4).map { |i| game.board_lane_x(i) }
   assert.equal! 43, (Main::CARD_W / Main::PIXEL_X).round
   assert.equal! 67, (Main::CARD_H / Main::PIXEL_Y).round
   game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: game.card_id(game.instance_variable_get(:@hand)[0]) })
@@ -3499,7 +3499,8 @@ def test_new_battle_blueprint_uses_player_names_and_saved_rubies args, assert
   assert.equal! [[500, 496], [756, 194], [724, 194]], wounds.map { |p| [p[:x], p[:y]] }
   plates = parts.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/scale_token.png') }
   assert.equal! 5, plates.length
-  assert.true! Main::PLAYER_ROW_Y + Main::CARD_H <= Main::ENEMY_ROW_Y
+  # Full canvases overlap by 4 pixels, but their visible art does not.
+  assert.equal! 4, Main::PLAYER_ROW_Y + Main::CARD_H - Main::ENEMY_ROW_Y
   assert.true! Main::PLAYER_HAND_Y + Main::CARD_H <= 194
 end
 
@@ -3615,4 +3616,37 @@ def test_migrated_nine_wounds_really_end_restored_battle args, assert
   game.update_battle_animation
   assert.equal! :result, game.instance_variable_get(:@screen)
   assert.equal! 'DEFEAT', game.instance_variable_get(:@result_title)
+end
+
+def test_battle_slot_canvas_stroke_and_card_have_identical_origins args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.start_run
+  game.start_battle
+  240.times { game.update_battle_animation }
+  game.instance_variable_set(:@player, [nil, nil, nil, nil])
+  game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
+  game.instance_variable_set(:@hand, [{ id: 'snake' }])
+  game.instance_variable_set(:@energy, 2)
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake' })
+  targets = game.battle_drop_targets
+  expected = [[468, 224], [554, 224], [640, 224], [726, 224], [942, 58]]
+  assert.equal! expected, targets.map { |target| [target[:x], target[:y]] }
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_drop_targets
+  strokes = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('/card_slots/frames/') }
+  assert.equal! expected, strokes.map { |p| [p[:x], p[:y]] }
+  assert.true! strokes.all? { |p| [p[:w], p[:h]] == [86, 134] }
+  args.outputs[:nest_scene].primitives.clear
+  game.instance_variable_set(:@drag, nil)
+  game.instance_variable_set(:@card_index, 0)
+  game.card(expected[0][0], expected[0][1], 'snake', false, false, 86, 134, nil, false)
+  card = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == :nest_card_0 }
+  assert.equal! [468, 224, 86, 134], [card[:x], card[:y], card[:w], card[:h]]
+  frame = args.outputs[:nest_card_0].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/card_frame.png') }
+  assert.equal! [0, 0, 43, 67], [frame[:x], frame[:y], frame[:w], frame[:h]]
+  assert.equal! [252, 360, 942], [Main::SIDE_PILE_X, Main::LEFT_PILE_X, Main::RIGHT_PILE_X]
+  assert.equal! [252, 834, 942], [Main::ENEMY_DISCARD_X, Main::ENEMY_MAIN_X, Main::ENEMY_SIDE_X]
+  assert.equal! [224, 354, 58, 520], [Main::PLAYER_ROW_Y, Main::ENEMY_ROW_Y, Main::PLAYER_HAND_Y, Main::ENEMY_HAND_Y]
 end

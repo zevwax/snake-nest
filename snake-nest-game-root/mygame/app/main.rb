@@ -50,20 +50,23 @@ module Main
   PIXEL_Y = 2.0
   CARD_W = 43 * PIXEL_X
   CARD_H = 67 * PIXEL_Y
-  PLAYER_ROW_Y = 222
-  ENEMY_ROW_Y = 360
+  # Sprite positions are the origins of the complete 43x67 canvases, not
+  # the visible bounds of their artwork. These origins align with the slots
+  # already drawn into the 640x360 battle blueprint, displayed at 2x.
+  PLAYER_ROW_Y = 224
+  ENEMY_ROW_Y = 354
   PLAYER_HAND_Y = 58
-  ENEMY_HAND_Y = 534
-  SIDE_PILE_X = 256
-  LEFT_PILE_X = 364
-  RIGHT_PILE_X = 948
-  ENEMY_DISCARD_X = 256
-  ENEMY_MAIN_X = 840
-  ENEMY_SIDE_X = 948
-  HAND_LEFT = 470
+  ENEMY_HAND_Y = 520
+  SIDE_PILE_X = 252
+  LEFT_PILE_X = 360
+  RIGHT_PILE_X = 942
+  ENEMY_DISCARD_X = 252
+  ENEMY_MAIN_X = 834
+  ENEMY_SIDE_X = 942
+  HAND_LEFT = 468
   HAND_RIGHT = 916
-  ENEMY_HAND_LEFT = 364
-  ENEMY_HAND_RIGHT = 810
+  ENEMY_HAND_LEFT = 360
+  ENEMY_HAND_RIGHT = 806
   SAVE = 'snake_nest_save.txt'
   AUDIO_SAVE = 'snake_nest_audio.txt'
   ONLINE_URL = 'https://ieypkiicvvnmvnvkxlea.supabase.co/rest/v1/rpc/snake_nest_duel_v2'
@@ -1061,7 +1064,7 @@ module Main
   end
 
   def board_lane_x(i)
-    470 + i * 86
+    HAND_LEFT + i * CARD_W
   end
 
   def online_lane(view, i)
