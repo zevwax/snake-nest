@@ -5,7 +5,7 @@ module SnakeNestProgressCodec
     :foils, :equipped, :immortal_voucher_indices, :suspended_foils, :music_volume, :sfx_volume, :language,
     :completed_runs, :run_counted, :counted_match_token, :started_battles, :counted_started_match_token, :difficulty, :master_unlocked, :run_difficulty, :location_number, :run_endless,
     :run_deck, :run_earned_foils, :run_staked_indices, :encounter, :boss_battle, :fangs, :map,
-    :player, :enemy, :hand, :draw, :discard, :player_hp, :enemy_hp,
+    :player, :enemy, :hand, :draw, :discard, :player_hp, :enemy_hp, :battle_health_version,
     :enemy_energy, :enemy_fangs, :enemy_discard, :enemy_draw, :enemy_hand, :turn, :energy, :hacker_autoplay_done,
     :selected, :message, :animation_queue, :animation, :battle_outcome, :wounds,
     :dying, :record_wounds, :hp_pulse, :shop_offers, :shop_after_boss,

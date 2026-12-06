@@ -1266,7 +1266,7 @@ def test_difficulty_changes_battle_health_and_master_is_locked args, assert
   [:easy, :normal, :hard, :master].each do |difficulty|
     game.instance_variable_set(:@run_difficulty, difficulty)
     game.start_battle
-    assert.equal! Main::DIFFICULTIES[difficulty][:player_hp], game.instance_variable_get(:@player_hp)
+    assert.equal! 9, game.instance_variable_get(:@player_hp)
     assert.equal! Main::DIFFICULTIES[difficulty][:enemy_hp], game.instance_variable_get(:@enemy_hp)
   end
 end
@@ -1684,10 +1684,10 @@ def test_release_gate_and_banner args, assert
   game.instance_variable_set(:@in_tick, false)
   game.instance_variable_set(:@release_latest, nil)
   assert.equal! false, game.online_start
-  game.release_apply({ 'latest_version' => 18, 'download_url' => nil }, false)
+  game.release_apply({ 'latest_version' => 19, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 19, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
+  game.release_apply({ 'latest_version' => 20, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
@@ -1697,8 +1697,8 @@ def test_release_gate_and_banner args, assert
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
-  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 19 })
-  assert.equal! 19, game.instance_variable_get(:@release_latest)
+  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 20 })
+  assert.equal! 20, game.instance_variable_get(:@release_latest)
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
 end
 
@@ -1763,8 +1763,8 @@ end
 def test_build_stamp_is_last_even_over_transition args, assert
   game = new_game
   game.tick args
-  assert.equal! 'V 0018  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
-  assert.equal! 'V 0018  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
+  assert.equal! 'V 0019  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
+  assert.equal! 'V 0019  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
   args.outputs.primitives.clear
   args.outputs[:nest_build_stamp].primitives.clear
   game.instance_variable_set(:@transition, { to: :play, elapsed: 15 })
@@ -1777,7 +1777,7 @@ def test_build_stamp_is_last_even_over_transition args, assert
   assert.equal! game.background_frame(Kernel.tick_count), output[0][:path]
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! 18, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
+  assert.equal! 19, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
 end
 
 def test_voucher_reward_gives_normal_card_and_is_staged args, assert
@@ -3535,4 +3535,84 @@ def test_global_background_is_beneath_every_screen_and_transition args, assert
     parts = args.outputs[:nest_scene].primitives
     assert.false! parts.any? { |p| p.is_a?(Hash) && p[:primitive_marker] == :solid && p[:x] == 0 && p[:y] == 0 && p[:w] == 1280 && p[:h] == 720 && (p[:a] || 255) == 255 }, screen.to_s
   end
+end
+
+def test_background_pauses_and_resumes_without_skipping_in_both_battles args, assert
+  [:battle, :online_battle].each do |battle|
+    game = new_game
+    game.instance_variable_set(:@screen, :menu)
+    assert.equal! 0, game.background_animation_tick(0)
+    assert.equal! 6, game.background_animation_tick(6)
+    game.instance_variable_set(:@transition, { to: battle, elapsed: 1 })
+    assert.equal! 6, game.background_animation_tick(7)
+    game.instance_variable_set(:@screen, battle)
+    game.instance_variable_set(:@transition, nil)
+    assert.equal! 6, game.background_animation_tick(500)
+    game.instance_variable_set(:@transition, { to: battle == :battle ? :result : :online_result, elapsed: 1 })
+    assert.equal! 6, game.background_animation_tick(501)
+    assert.equal! 12, game.background_animation_tick(507)
+    assert.equal! game.background_frame(12), game.background_frame(game.background_animation_tick(507))
+  end
+end
+
+def test_ninth_direct_wound_defeats_player_on_every_difficulty args, assert
+  [:easy, :normal, :hard, :master].each do |difficulty|
+    game = new_game
+    game.tick args
+    game.instance_variable_set(:@in_tick, false)
+    game.start_run
+    game.instance_variable_set(:@run_difficulty, difficulty)
+    game.start_battle
+    240.times { game.update_battle_animation }
+    8.times do
+      wound = { target: :player, lane: 0 }
+      game.instance_variable_set(:@wounds, [wound])
+      game.instance_variable_set(:@animation_queue, [{ type: :wound, wound: wound, duration: 1 }, { type: :resolve_wounds, duration: 1 }])
+      2.times { game.update_battle_animation }
+    end
+    assert.equal! 1, game.instance_variable_get(:@player_hp), difficulty.to_s
+    assert.equal! :battle, game.instance_variable_get(:@screen), difficulty.to_s
+    wound = { target: :player, lane: 0 }
+    game.instance_variable_set(:@wounds, [wound])
+    game.instance_variable_set(:@animation_queue, [{ type: :wound, wound: wound, duration: 1 }, { type: :resolve_wounds, duration: 1 }])
+    2.times { game.update_battle_animation }
+    assert.equal! 0, game.instance_variable_get(:@player_hp), difficulty.to_s
+    assert.equal! :result, game.instance_variable_get(:@screen), difficulty.to_s
+    assert.equal! 'DEFEAT', game.instance_variable_get(:@result_title), difficulty.to_s
+  end
+end
+
+def test_legacy_battle_health_migration_preserves_wounds_and_is_idempotent args, assert
+  [[:easy, 12, 9], [:easy, 4, 1], [:easy, 3, 0], [:hard, 1, 2], [:master, 7, 9], [:normal, 5, 5]].each do |difficulty, old_hp, expected|
+    game = new_game
+    game.instance_variable_set(:@screen, :menu)
+    game.instance_variable_set(:@resume_screen, :battle)
+    game.instance_variable_set(:@run_difficulty, difficulty)
+    game.instance_variable_set(:@player_hp, old_hp)
+    assert.true! game.migrate_battle_player_health
+    assert.equal! expected, game.instance_variable_get(:@player_hp)
+    assert.equal! 19, game.instance_variable_get(:@battle_health_version)
+    assert.false! game.migrate_battle_player_health
+    assert.equal! expected, game.instance_variable_get(:@player_hp)
+    if expected == 0
+      assert.equal! :resolve_wounds, game.instance_variable_get(:@animation_queue)[0][:type]
+    end
+  end
+end
+
+def test_migrated_nine_wounds_really_end_restored_battle args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.start_run
+  game.instance_variable_set(:@run_difficulty, :easy)
+  game.start_battle
+  240.times { game.update_battle_animation }
+  game.instance_variable_set(:@battle_health_version, nil)
+  game.instance_variable_set(:@player_hp, 3)
+  game.instance_variable_set(:@battle_outcome, nil)
+  assert.true! game.migrate_battle_player_health
+  game.update_battle_animation
+  assert.equal! :result, game.instance_variable_get(:@screen)
+  assert.equal! 'DEFEAT', game.instance_variable_get(:@result_title)
 end

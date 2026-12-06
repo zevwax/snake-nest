@@ -343,8 +343,23 @@ module Main
     "sprites/nest/resources_e3d2ddf/background/frames/#{frame}.png"
   end
 
+  # Pause at the last displayed frame from the beginning of the transition
+  # into a battle until its result transition starts; resume without a jump.
+  def background_animation_tick(now)
+    destination = @transition && @transition[:to]
+    paused = destination ? [:battle, :online_battle].include?(destination) : [:battle, :online_battle].include?(@screen)
+    if @background_last_tick.nil?
+      @background_clock = now
+    elsif !paused && !@background_was_paused
+      @background_clock += [now - @background_last_tick, 0].max
+    end
+    @background_last_tick = now
+    @background_was_paused = paused
+    @background_clock
+  end
+
   def present_scene
-    background = background_frame(Kernel.tick_count)
+    background = background_frame(background_animation_tick(Kernel.tick_count))
     if @background_previous_path && @background_previous_path != background
       $gtk.reset_sprite(@background_previous_path)
     end
@@ -723,8 +738,8 @@ module Main
   end
 
   DIFFICULTIES = {
-    easy: { player_hp: 12, enemy_hp: 7 }, normal: { player_hp: 9, enemy_hp: 9 },
-    hard: { player_hp: 8, enemy_hp: 11 }, master: { player_hp: 7, enemy_hp: 13 }
+    easy: { player_hp: 9, enemy_hp: 7 }, normal: { player_hp: 9, enemy_hp: 9 },
+    hard: { player_hp: 9, enemy_hp: 11 }, master: { player_hp: 9, enemy_hp: 13 }
   }
 
   def difficulty_screen
@@ -2024,6 +2039,7 @@ module Main
     @discard = []
     rules = DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal]
     @player_hp = rules[:player_hp]
+    @battle_health_version = 19
     @enemy_hp = rules[:enemy_hp]
     @enemy_energy = 2
     @enemy_fangs = 0

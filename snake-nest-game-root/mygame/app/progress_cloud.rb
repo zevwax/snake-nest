@@ -199,6 +199,26 @@ module SnakeNestProgressCloud
     end
   end
 
+  # Translate old in-progress difficulty health by the number of wounds
+  # already received. Mark it so subsequent saves are never converted twice.
+  def migrate_battle_player_health
+    return false unless @battle_health_version.nil?
+    return false unless @screen == :battle || @resume_screen == :battle
+    return false unless @player_hp.is_a?(Numeric)
+    old_maximum = { easy: 12, normal: 9, hard: 8, master: 7 }[@run_difficulty || :normal] || 9
+    wounds = [old_maximum - @player_hp.to_i, 0].max
+    @player_hp = [9 - wounds, 0].max
+    @battle_health_version = 19
+    if @player_hp == 0
+      @battle_outcome = nil
+      @animation = nil
+      @animation_queue = [{ type: :resolve_wounds, duration: 1 }]
+      @wounds = []
+      @dying = []
+    end
+    true
+  end
+
   def progress_apply_loaded
     @progress_needs_apply = false
     cache = progress_cache_read
@@ -219,6 +239,8 @@ module SnakeNestProgressCloud
     # Missing field in an old snapshot is distinct from fresh account defaults.
     @immortal_voucher_indices = nil if decoded && !decoded.key?(:immortal_voucher_indices)
     migrated = migrate_starter_vouchers
+    migrated_health = migrate_battle_player_health
+    migrated = migrated || migrated_health
     restore_dice_animations
     if @progress_enter_menu
       resumable = [:battle, :map, :shop, :bonus, :encounter_result, :run_victory, :result, :online, :online_battle, :online_result]
