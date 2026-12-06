@@ -117,6 +117,7 @@ module SnakeNestProgressCloud
 
   def progress_defaults
     SnakeNestProgressCodec::PROGRESS_FIELDS.each { |field| instance_variable_set("@#{field}", nil) }
+    @glitch_reward_granted = false
     @foils = Main::STARTER.dup
     @immortal_voucher_indices = [0, 1, 2, 3]
     @equipped = [0, 1, 2, 3]
@@ -140,6 +141,8 @@ module SnakeNestProgressCloud
     snapshot = progress_parse_snapshot(data)
     foils = snapshot[:foils]
     indices = snapshot[:equipped]
+    reward = snapshot[:glitch_reward_granted]
+    raise 'Invalid Hacker reward' unless reward.nil? || reward == true || reward == false
     count = snapshot[:started_battles]
     raise 'Invalid battle count' unless count.nil? || (count.is_a?(Integer) && count >= 0)
     match_token = snapshot[:counted_started_match_token]
@@ -266,6 +269,7 @@ module SnakeNestProgressCloud
     @progress_loaded = true
     @progress_error = nil
     @progress_cache_last = nil
+    grant_hacker_email_voucher
     progress_cache_write(progress_snapshot_json, @progress_dirty)
     DR.stop_text_input
     true

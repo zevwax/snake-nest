@@ -1089,7 +1089,7 @@ def test_threefold_text_and_temporary_card_removal args, assert
 end
 
 def test_available_cards_match_online_supported_set args, assert
-  supported = ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer', 'masochist', 'anteater', 'moon']
+  supported = ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer', 'masochist', 'anteater', 'moon', 'glitch_hacker']
   assert.equal! supported.sort, (Main::CARDS.keys - ['hacker', 'mouse']).sort
   assert.true! !Main::CARDS.key?('fetch')
 end
@@ -1933,7 +1933,7 @@ def test_name_registration_accepts_session_and_assigned_name args, assert
   assert.equal! :claim, game.instance_variable_get(:@sent_action)
 end
 
-def test_email_reminder_requires_two_runs_more_than_fifteen_minutes_and_no_email args, assert
+def test_email_reminder_requires_seven_minutes_and_no_email args, assert
   game = new_game
   game.tick args
   def game.playtime_total; @test_playtime; end
@@ -1941,11 +1941,11 @@ def test_email_reminder_requires_two_runs_more_than_fifteen_minutes_and_no_email
   game.instance_variable_set(:@account_confirmed_email, '')
   game.instance_variable_set(:@account_passwordless, true)
   game.instance_variable_set(:@completed_runs, 2)
-  game.instance_variable_set(:@test_playtime, 900)
+  game.instance_variable_set(:@test_playtime, 419)
   args.outputs[:nest_scene].primitives.clear
   game.password_reminder
   assert.equal! 0, args.outputs[:nest_scene].primitives.length
-  game.instance_variable_set(:@test_playtime, 901)
+  game.instance_variable_set(:@test_playtime, 420)
   game.password_reminder
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_menu_text }
   game.instance_variable_set(:@account_confirmed_email, 'test@example.com')
@@ -3101,7 +3101,7 @@ def test_email_reminder_edits_inline_without_opening_settings args, assert
   game.instance_variable_set(:@screen, :menu)
   game.instance_variable_set(:@account_focus, nil)
   game.instance_variable_set(:@account_fields, { email: 'test@example.com', username: 'test', password: '' })
-  game.instance_variable_set(:@click, { x: 200, y: 570 })
+  game.instance_variable_set(:@click, { x: 320, y: 570 })
   game.password_reminder
   assert.equal! :menu, game.instance_variable_get(:@screen)
   assert.equal! :email, game.instance_variable_get(:@account_focus)
@@ -3973,4 +3973,147 @@ def test_deck_drag_highlights_hand_only_when_online_drop_allowed args, assert
   assert.equal! [], game.battle_drop_targets
   game.instance_variable_set(:@drag, nil)
   assert.equal! [], game.battle_drop_targets
+end
+
+def test_email_banner_preview_uses_glitch_without_tooltip args, assert
+  game = new_game
+  game.tick args
+  def game.playtime_total; 420; end
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_set(:@completed_runs, 0)
+  game.instance_variable_set(:@account_confirmed_email, '')
+  game.instance_variable_set(:@tooltip, nil)
+  args.inputs.mouse.x = 150
+  args.inputs.mouse.y = 580
+  args.outputs[:nest_scene].primitives.clear
+  game.password_reminder
+  assert.equal! nil, game.instance_variable_get(:@tooltip)
+  assert.true! args.outputs[:nest_card_email_hacker_preview].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_example_source') }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_card_email_hacker_preview }
+  assert.equal! 'ПОЛУЧИТЬ ВАУЧЕР ХАКЕР', game.translate('GET HACKER VOUCHER') if game.instance_variable_get(:@language) == 'ru'
+end
+
+def test_glitch_offline_two_extra_slots_and_direct_attacks args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.start_run
+  game.start_battle
+  240.times { game.update_battle_animation }
+  game.instance_variable_set(:@player, [nil, nil, nil, nil])
+  game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
+  game.instance_variable_set(:@hand, [{ id: 'glitch_hacker', foil: true }, { id: 'glitch_hacker', foil: true }])
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'glitch_hacker' })
+  targets = game.battle_drop_targets
+  assert.equal! [[364, 4, nil], [834, 5, nil]], targets.select { |t| [4, 5].include?(t[:lane]) }.map { |t| [t[:x], t[:lane], t[:reason]] }
+  game.instance_variable_set(:@selected, 0)
+  game.play_card(4)
+  150.times { game.update_battle_animation }
+  assert.equal! 'glitch_hacker', game.instance_variable_get(:@player)[4][:id]
+  game.instance_variable_set(:@selected, 0)
+  game.play_card(5)
+  150.times { game.update_battle_animation }
+  assert.equal! 'glitch_hacker', game.instance_variable_get(:@player)[5][:id]
+  hp = game.instance_variable_get(:@enemy_hp)
+  game.attack(game.instance_variable_get(:@player), game.instance_variable_get(:@enemy), false)
+  assert.equal! hp - 2, game.instance_variable_get(:@enemy_hp)
+  assert.equal! ['GLITCH'], game.card_sigils('glitch_hacker')
+  assert.equal! ['HACKER', 'BALLAST'], game.card_sigils('hacker')
+end
+
+def test_hacker_email_reward_once_and_persisted args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@progress_loaded, true)
+  game.instance_variable_set(:@account_id, 'test')
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@glitch_reward_granted, false)
+  game.instance_variable_set(:@account_confirmed_email, '')
+  assert.equal! false, game.grant_hacker_email_voucher
+  game.instance_variable_set(:@account_confirmed_email, 'a@example.com')
+  assert.equal! true, game.grant_hacker_email_voucher
+  assert.equal! false, game.grant_hacker_email_voucher
+  assert.equal! 1, game.instance_variable_get(:@foils).count { |id| id == 'glitch_hacker' }
+  snapshot = game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))
+  assert.equal! true, snapshot[:glitch_reward_granted]
+  assert.equal! 'glitch_hacker', snapshot[:foils][-1]
+  game.instance_variable_get(:@foils).pop
+  assert.equal! false, game.grant_hacker_email_voucher
+end
+
+def test_glitch_extra_slots_render_and_network_history args, assert
+  game = new_game
+  game.tick args
+  view = { 'status' => 'playing', 'player' => 1, 'turn' => 1,
+    'me' => { 'hp' => 9, 'energy' => 2, 'deck' => [], 'hand' => ['glitch_hacker'], 'discard' => [], 'board' => [nil, nil, nil, nil, nil, nil] },
+    'enemy' => { 'hp' => 9, 'energy' => 2, 'hand_count' => 1, 'deck_count' => 0, 'board' => [nil, nil, nil, nil, nil, nil] } }
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@net_view, view)
+  game.instance_variable_set(:@drag, { kind: :online_hand, index: 0, id: 'glitch_hacker' })
+  assert.equal! [364, 834], game.battle_drop_targets.select { |t| [4, 5].include?(t[:lane]) }.map { |t| t[:x] }
+  assert.equal! 5, game.online_lane(view, 4)
+  assert.equal! 4, game.online_lane(view, 5)
+  after = game.copy_online_value(view)
+  after['me']['board'][5] = { 'id' => 'glitch_hacker', 'hp' => 3, 'max_hp' => 3 }
+  after['me']['hand'] = []
+  game.instance_variable_set(:@net_steps, [])
+  game.prepare_online_event({ 'before' => view, 'after' => after })
+  assert.true! game.instance_variable_get(:@net_steps).any? { |s| s[:type] == :place && s[:lane] == 5 }
+  assert.equal! [4, 1], game.glitch_adjacent_lanes(0)
+end
+
+def test_hacker_reward_only_on_successful_email_response args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_id, 'example')
+  game.instance_variable_set(:@progress_loaded, true)
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@glitch_reward_granted, false)
+  game.instance_variable_set(:@account_confirmed_email, '')
+  def game.session_remember; end
+  def game.error_notify(message); end
+  game.account_response(:link_email, { 'linked' => false, 'email' => 'player@example.com' })
+  assert.true! !game.instance_variable_get(:@foils).include?('glitch_hacker')
+  game.account_response(:link_email, { 'linked' => true, 'email' => 'player@example.com' })
+  assert.equal! 1, game.instance_variable_get(:@foils).count { |id| id == 'glitch_hacker' }
+  game.account_response(:link_email, { 'linked' => true, 'email' => 'player@example.com' })
+  assert.equal! 1, game.instance_variable_get(:@foils).count { |id| id == 'glitch_hacker' }
+end
+
+def test_glitch_drop_by_pointer_and_non_glitch_rejection args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.start_run
+  game.start_battle
+  240.times { game.update_battle_animation }
+  game.instance_variable_set(:@hand, [{ id: 'snake' }, { id: 'glitch_hacker' }])
+  args.inputs.mouse.buttons.left.up = TestClick.new(844, Main::PLAYER_ROW_Y + 10)
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake', start_x: 480, start_y: 60, dx: 10, dy: 10 })
+  assert.equal! false, game.perform_card_drop
+  assert.equal! 2, game.instance_variable_get(:@hand).length
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 1, id: 'glitch_hacker', start_x: 480, start_y: 60, dx: 10, dy: 10 })
+  assert.equal! true, game.perform_card_drop
+  assert.equal! 1, game.instance_variable_get(:@hand).length
+  150.times { game.update_battle_animation }
+  assert.equal! 'glitch_hacker', game.instance_variable_get(:@player)[5][:id]
+end
+
+def test_hacker_reward_recovers_after_lost_email_response args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@glitch_reward_granted, false)
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  snapshot = DR.parse_json(game.progress_snapshot_json)
+  def game.progress_cache_read; nil; end
+  def game.progress_cache_write(snapshot, dirty); end
+  game.instance_variable_set(:@account_id, 'test')
+  game.instance_variable_set(:@account_confirmed_email, 'linked@example.com')
+  game.instance_variable_set(:@progress_revision, 1)
+  game.instance_variable_set(:@progress_loaded_state, snapshot)
+  assert.equal! true, game.progress_apply_loaded
+  assert.equal! 1, game.instance_variable_get(:@foils).count { |id| id == 'glitch_hacker' }
+  assert.equal! true, game.instance_variable_get(:@progress_dirty)
+  assert.equal! true, game.instance_variable_get(:@glitch_reward_granted)
 end

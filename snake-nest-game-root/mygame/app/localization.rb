@@ -10,6 +10,8 @@ module SnakeNestLocalization
     'MOUSE' => 'МЫШЬ', 'NUTRITIOUS' => 'ПИТАТЕЛЬНЫЙ', 'SIDE' => 'САЙД', 'MAIN' => 'ОСНОВНАЯ', 'SIDE DECK' => 'САЙД КОЛОДА', 'MAIN DECK' => 'ОСН. КОЛОДА',
     'NUTRITIOUS - Discard from hand for 2 plates.' => 'ПИТАТЕЛЬНЫЙ - За сброс с руки даёт 2 пластины.',
     'Play a card or drag a deck card into your hand.' => 'Разыграй карту или перетащи карту из колоды в руку.',
+    'GLITCH - Can be played outside the field and attacks directly.' => 'ГЛИТЧ - Можно разыграть за пределами поля. Бьёт напрямую.',
+    'GET HACKER VOUCHER' => 'ПОЛУЧИТЬ ВАУЧЕР ХАКЕР', 'GLITCH' => 'ГЛИТЧ',
     'HACKER' => 'ХАКЕР', 'BALLAST' => 'БАЛЛАСТ', 'KILL HACKER' => 'УБИТЬ ХАКЕРА', 'CLOSE' => 'ЗАКРЫТЬ',
     'TRUSTED DEVICES' => 'ДОВЕРЕННЫЕ УСТРОЙСТВА', 'DELETE' => 'УДАЛИТЬ',
     'Need' => 'Нужно', 'more' => 'больше', 'plates' => 'пластин',

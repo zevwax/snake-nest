@@ -2,7 +2,7 @@
 # Symbols and hash keys are tagged explicitly so combat state round-trips.
 module SnakeNestProgressCodec
   PROGRESS_FIELDS = [
-    :foils, :equipped, :immortal_voucher_indices, :suspended_foils, :music_volume, :sfx_volume, :language,
+    :foils, :equipped, :immortal_voucher_indices, :glitch_reward_granted, :suspended_foils, :music_volume, :sfx_volume, :language,
     :completed_runs, :run_counted, :counted_match_token, :started_battles, :counted_started_match_token, :difficulty, :master_unlocked, :run_difficulty, :location_number, :run_endless,
     :run_deck, :run_earned_foils, :run_staked_indices, :encounter, :boss_battle, :fangs, :map,
     :player, :enemy, :hand, :draw, :discard, :player_hp, :enemy_hp, :battle_health_version,
@@ -66,7 +66,11 @@ module SnakeNestProgressCodec
 
   def progress_snapshot_json
     data = {}
-    PROGRESS_FIELDS.each { |field| data[field] = instance_variable_get("@#{field}") }
+    PROGRESS_FIELDS.each do |field|
+      value = instance_variable_get("@#{field}")
+      next if field == :glitch_reward_granted && !value
+      data[field] = value
+    end
     screen = @transition && @transition[:to] != :quit ? @transition[:to] : @screen
     screen = :menu if [:auth_choice, :accounts, :account_login, :account_password, :account_register, :account_settings, :account_loading, :settings, :sound_settings].include?(screen)
     data[:screen] = screen

@@ -661,20 +661,6 @@ module Main
     release_banner
   end
 
-  def password_reminder
-    return unless @account_id && (@account_confirmed_email || '').empty? && (@completed_runs || 0) >= 2 && (playtime_total || 0) > 900
-    rect(90, 540, 800, 90, [0, 15, 15])
-    border(90, 540, 800, 90, [0, 190, 190])
-    menu_pixel_text('LINK YOUR EMAIL TO YOUR ACCOUNT', 490, 601, 780, [0, 220, 220])
-    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
-    account_text_input if @account_focus == :email
-    editor_draw(:email, 150, 555, 480, 42, 33)
-    DR.start_text_input if @account_focus == :email
-    account_send(:link_email, @account_fields[:email].strip) if account_field_submit?(:email, auth_submit_button(655, 555, 180, 42, 'ADD', !@account_request), !@account_request)
-    auth_present_text
-    paragraph(100, 535, @account_message, 9, 780) unless @account_message.to_s.empty? || @account_message_error
-  end
-
   # This is account progress, not a trusted anti-cheat counter. Existing saves
   # did not record battles, so their earlier total cannot be reconstructed.
   def count_started_battle(match_token = nil)
@@ -813,11 +799,11 @@ module Main
     headers = ["Content-Type: application/json", "apikey: #{ONLINE_KEY}",
                "Authorization: Bearer #{online_authorization}", "Content-Length: #{payload.bytesize}"]
     url = if op == 'history'
-            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_history_v4')
+            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_history_v5')
           elsif op == 'join'
-            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_join_v4')
+            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_join_v5')
           else
-            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_duel_v4')
+            ONLINE_URL.sub('snake_nest_duel_v2', 'snake_nest_duel_v5')
           end
     headers << "x-snake-lease: #{@device_lease}" if @device_lease
     @net_request = DR.http_post_body url, payload, headers
@@ -1066,10 +1052,13 @@ module Main
   end
 
   def board_lane_x(i)
+    return 364 if i == 4
+    return 834 if i == 5
     HAND_LEFT + i * CARD_W
   end
 
   def online_lane(view, i)
+    return view['player'] == 1 ? (i == 4 ? 5 : 4) : i if i >= LANES
     view['player'] == 1 ? LANES - 1 - i : i
   end
 
@@ -1120,6 +1109,7 @@ module Main
   CARD_DESCRIPTIONS = {
     'mouse' => 'NUTRITIOUS - Discard from hand for 2 plates.',
     'hacker' => 'HACKER - Link your email to kill this card and protect your Snake Nest account. BALLAST - This card cannot be sacrificed.',
+    'glitch_hacker' => 'GLITCH - Can be played outside the field and attacks directly.',
     'snake' => 'A simple snake. No sigil.',
     'double' => 'Attacks adjacent opposing lanes.',
     'alpha' => 'Adjacent allies gain +1 attack.',
@@ -1291,7 +1281,9 @@ module Main
         return
       end
       return if d[:kind] == :offline_board || d[:kind] == :online_board
-      LANES.times do |i|
+      drop_lanes = (0...LANES).to_a
+      drop_lanes += [4, 5] if (d[:kind] == :offline_hand && sigil_count(@hand[d[:index]], 'GLITCH') > 0) || (d[:kind] == :online_hand && d[:id] == 'glitch_hacker')
+      drop_lanes.each do |i|
         next unless point_in?(up, board_lane_x(i), PLAYER_ROW_Y, CARD_W, CARD_H)
         if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && !@player[i] && card_id(@hand[d[:index]]) == d[:id]
           @selected = d[:index]
@@ -1379,7 +1371,7 @@ module Main
       owner = nil
       lane = nil
       [:me, :enemy].each do |side|
-        4.times do |i|
+        6.times do |i|
           if !before[side.to_s]['board'][i] && after[side.to_s]['board'][i]
             owner, lane = side, i
           end
@@ -1394,7 +1386,7 @@ module Main
         @net_steps << { type: :dice, owner: owner, lane: lane, value: unit['max_hp'] || unit['hp'], duration: D6_TOTAL_TICKS } unless id == 'hacker' || id == 'mouse'
       elsif discard_owner
         side = discard_owner.to_s
-        removed_lane = (0...LANES).find { |i| before[side]['board'][i] && !after[side]['board'][i] }
+        removed_lane = (0...6).find { |i| before[side]['board'][i] && !after[side]['board'][i] }
         id = discard_owner == :me ? after['me']['discard'][-1] : after['enemy']['discard_top']
         index = discard_owner == :me && !removed_lane ? before['me']['hand'].index(id) : nil
         @net_steps << { type: :discard, owner: discard_owner, lane: removed_lane, hand_index: index, id: id, unit: removed_lane ? copy_online_value(before[side]['board'][removed_lane]) : nil, duration: 24 }
@@ -1410,7 +1402,7 @@ module Main
           source = after['enemy']['deck_count'] < before['enemy']['deck_count'] ? :main : :side
           @net_steps << { type: :deal, owner: :enemy, source: source, duration: 30 }
         end
-        order = (0...LANES).to_a
+        order = [4, 0, 1, 2, 3, 5]
         order.reverse! if owner == :enemy
         order.each do |visual_lane|
           logical_lane = online_lane(before, visual_lane)
@@ -1511,7 +1503,7 @@ module Main
     when 'ALLIES'
       board.count { |card| !card.nil? }
     when 'EMPTY'
-      board.count { |card| card.nil? }
+      board[0, LANES].count { |card| card.nil? }
     else
       CARDS[id][:atk]
     end
@@ -1577,14 +1569,14 @@ module Main
     unit = board[lane]
     return unless unit && CARDS[unit['id']]
     bonus = 0
-    [lane - 1, lane + 1].each do |i|
-      bonus += 1 if i >= 0 && i < LANES && board[i] && board[i]['id'] == 'alpha'
+    glitch_adjacent_lanes(lane).each do |i|
+      bonus += 1 if i >= 0 && i < 6 && board[i] && board[i]['id'] == 'alpha'
     end
-    opposite = @net_visual[other]['board'][lane]
+    opposite = lane < LANES ? @net_visual[other]['board'][lane] : nil
     bonus -= 1 if opposite && CARDS[opposite['id']][:sigil] == 'WEAKEN'
     data = CARDS[unit['id']]
     damage = [unit_attack(unit, board) + bonus, 0].max
-    victim = data[:sigil] == 'FLYING' ? nil : @net_visual[other]['board'][target_lane]
+    victim = data[:sigil] == 'FLYING' || lane >= LANES ? nil : @net_visual[other]['board'][target_lane]
     play_sound(victim ? 'card_attack_creature' : 'card_attack_directly')
     if victim
       damage = [damage - 1, 0].max if CARDS[victim['id']][:sigil] == 'ARMOR' && data[:sigil] != 'POISON'
@@ -1691,6 +1683,23 @@ module Main
     my_turn = view['turn'] == view['player'] && !online_animating? && !@net_history_due
     battle_table(enemy['hp'], me['hp'], enemy['energy'], me['energy'], enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1], true, enemy['username'], enemy['rubies'] || 0, me['rubies'] || 0)
     LANES.times do |i|
+      x = board_lane_x(i)
+      lane = online_lane(view, i)
+      u = enemy['board'][lane]
+      if u
+        offset = online_attack_offset(:enemy, lane)
+        card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u)
+      end
+      u = me['board'][lane]
+      if u
+        begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving
+        unless reserve_drag_render_slot?(:online_board, lane)
+          offset = online_attack_offset(:me, lane)
+          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u)
+        end
+      end
+    end
+    [4, 5].each do |i|
       x = board_lane_x(i)
       lane = online_lane(view, i)
       u = enemy['board'][lane]
@@ -1998,7 +2007,7 @@ module Main
     return false if side[lane]
     opponents = side.equal?(@player) ? @enemy : @player
     sirens = []
-    opponents.each_with_index { |u, i| sirens << i if u && sigil_count(u, 'SIREN') > 0 && !side[i] }
+    opponents[0, LANES].each_with_index { |u, i| sirens << i if u && sigil_count(u, 'SIREN') > 0 && !side[i] }
     sirens.empty? || sirens.include?(lane)
   end
 
@@ -2006,6 +2015,7 @@ module Main
     return if battle_busy?
     return unless @selected && @hand[@selected]
     entry = @hand[@selected]
+    return if lane >= LANES && (lane > 5 || sigil_count(entry, 'GLITCH') == 0)
     id = card_id(entry)
     foil = card_foil?(entry)
     if !allowed_lane?(@player, lane)
@@ -2033,12 +2043,12 @@ module Main
     return unless unit
     data = CARDS[unit[:id]]
     bonus = 0
-    [lane - 1, lane + 1].each do |n|
-      bonus += sigil_count(side[n], 'ALPHA') if n >= 0 && n < LANES && side[n]
+    glitch_adjacent_lanes(lane).each do |n|
+      bonus += sigil_count(side[n], 'ALPHA') if n >= 0 && n < 6 && side[n]
     end
-    bonus -= sigil_count(target[lane], 'WEAKEN') if target[lane]
+    bonus -= sigil_count(target[lane], 'WEAKEN') if lane < LANES && target[lane]
     damage = [unit_attack(unit, side) + bonus, 0].max
-    victim = sigil_count(unit, 'FLYING') > 0 ? nil : target[target_lane]
+    victim = sigil_count(unit, 'FLYING') > 0 || lane >= LANES ? nil : target[target_lane]
     play_sound(victim ? 'card_attack_creature' : 'card_attack_directly')
     if victim
       damage = [damage - sigil_count(victim, 'ARMOR'), 0].max if sigil_count(unit, 'POISON') == 0
@@ -2066,7 +2076,7 @@ module Main
 
   # Kept as a synchronous rules helper; normal play uses the sequence below.
   def attack(side, target, enemy_side)
-    lanes = (0...LANES).to_a
+    lanes = [4, 0, 1, 2, 3, 5]
     lanes.reverse! if enemy_side
     lanes.each do |lane|
       unit = side[lane]
@@ -2092,7 +2102,7 @@ module Main
 
   def queue_attacks(side_name)
     side = side_name == :player ? @player : @enemy
-    lanes = (0...LANES).to_a
+    lanes = [4, 0, 1, 2, 3, 5]
     lanes.reverse! if side_name == :enemy
     lanes.each do |lane|
       unit = side[lane]
@@ -2497,7 +2507,7 @@ module Main
   end
 
   def card_art_path(id)
-    return 'sprites/nest/card_example_source.png' if id == 'hacker'
+    return 'sprites/nest/card_example_source.png' if id == 'hacker' || id == 'glitch_hacker'
     older = ['snake', 'anteater', 'armor', 'cobra', 'flyer', 'masochist', 'moon']
     older.include?(id) ? "sprites/nest/pixel_grid/cards/#{id}.png" : "sprites/nest/cards/#{id}.png"
   end
@@ -2523,7 +2533,7 @@ module Main
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_56ee/card/voucher_frame.png', scale_quality_enum: 0 }
-    p << { x: 9, y: 17, w: 26, h: 36, path: card_art_path(id), source_x: 7, source_y: 10, source_w: 26, source_h: 36, scale_quality_enum: 0 }
+    p << { x: 9, y: 17, w: 26, h: 36, path: card_art_path(id), source_x: id == 'glitch_hacker' ? 9 : 7, source_y: id == 'glitch_hacker' ? 17 : 10, source_w: 26, source_h: 36, scale_quality_enum: 0 }
     card_badges(p)
     editor_chars(translate(CARDS[id][:name]))[0, 6].each_with_index do |char, index|
       source = card_glyph_position(char) || card_glyph_position('?')
@@ -2553,7 +2563,7 @@ module Main
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_56ee/card/card_frame.png', scale_quality_enum: 0 }
-    p << { x: 9, y: 17, w: 26, h: 36, path: card_art_path(id), source_x: id == 'hacker' ? 9 : 7, source_y: id == 'hacker' ? 17 : 10, source_w: 26, source_h: 36, scale_quality_enum: 0 }
+    p << { x: 9, y: 17, w: 26, h: 36, path: card_art_path(id), source_x: (id == 'hacker' || id == 'glitch_hacker') ? 9 : 7, source_y: (id == 'hacker' || id == 'glitch_hacker') ? 17 : 10, source_w: 26, source_h: 36, scale_quality_enum: 0 }
     card_badges(p)
 
     editor_chars(translate(data[:name]))[0, 6].to_a.each_with_index do |char, index|
@@ -2563,11 +2573,12 @@ module Main
         source_w: 6, source_h: 8, r: 0, g: 0, b: 0, scale_quality_enum: 0 }
     end
 
-    sigils = id == 'hacker' ? 'HACKER+BALLAST' : (entry && entry[:sigils] ? entry[:sigils].join('+') : data[:sigil])
+    sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : (id == 'hacker' ? 'HACKER+BALLAST' : data[:sigil])
     unless sigils.empty? || sigils == 'NONE'
       sigil_text = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
-      safe = editor_chars(sigil_text).map { |c| card_glyph_position(c) ? c : '?' }[0, 5].join
-      card_pixel_text(p, safe, 24, 14, 30, 1, [255, 255, 255])
+      limit = sigils == 'GLITCH' ? 6 : 5
+      safe = editor_chars(sigil_text).map { |c| card_glyph_position(c) ? c : '?' }[0, limit].join
+      card_pixel_text(p, safe, 24, 14, limit * 6, 1, [255, 255, 255])
     end
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
@@ -2659,6 +2670,16 @@ module Main
           offset = attack_offset(:player, i)
           card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry], dice_pending?(:player, i) ? nil : @player[i])
         end
+      end
+    end
+    [4, 5].each do |i|
+      u = @player[i]
+      next unless u
+      x = board_lane_x(i)
+      begin_card_drag(:offline_board, i, u[:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, u[:foil]) unless battle_busy?
+      unless reserve_drag_render_slot?(:offline_board, i)
+        offset = attack_offset(:player, i)
+        card(x, PLAYER_ROW_Y + offset, u[:id], u[:foil], false, CARD_W, CARD_H, u[:hp], offset == 0, u[:entry], dice_pending?(:player, i) ? nil : u)
       end
     end
     slot_hover_sound
@@ -2765,7 +2786,7 @@ module Main
     @bonus_message = BONUS_DESCRIPTIONS[type]
     @bonus_message_error = false
     if type == :cards || type == :treasure
-      @bonus_choices = (CARDS.keys - ['hacker', 'mouse']).shuffle.first(type == :cards ? 3 : 2)
+      @bonus_choices = (CARDS.keys - ['hacker', 'mouse', 'glitch_hacker']).shuffle.first(type == :cards ? 3 : 2)
     end
     switch_screen(:bonus)
   end
@@ -2984,3 +3005,5 @@ module Main
     switch_screen(:menu) if button(520, 280, 240, 50, 'MAIN MENU')
   end
 end
+
+Main::CARDS['glitch_hacker'] = { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'GLITCH' }

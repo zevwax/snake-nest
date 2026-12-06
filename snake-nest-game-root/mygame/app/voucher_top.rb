@@ -39,6 +39,22 @@ module SnakeNestVoucherTop
     false
   end
 
+  # Stable per-account event id prevents a recovered email reward from being
+  # counted twice if the game closed before its progress snapshot was saved.
+  def voucher_record_hacker_reward
+    return false unless playtime_path(@account_id)
+    rows = voucher_journal_read
+    unless rows.any? { |r| r['id'] == @account_id }
+      rows << { 'id' => @account_id, 'card' => 'glitch_hacker', 'time' => Time.now.to_i }
+      voucher_journal_write(rows)
+    end
+    @voucher_next_report = 0
+    true
+  rescue
+    error_notify('Voucher report could not be saved.')
+    false
+  end
+
   def voucher_tick
     return unless @account_id && @account_token
     if @voucher_request

@@ -1,4 +1,14 @@
 module SnakeNestDropTargets
+  def glitch_adjacent_lanes(lane)
+    case lane
+    when 4 then [0]
+    when 5 then [3]
+    when 0 then [4, 1]
+    when 3 then [2, 5]
+    else [lane - 1, lane + 1]
+    end
+  end
+
   def deck_hand_drag?
     @drag && [:offline_main_deck, :offline_side_deck, :online_main_deck, :online_side_deck].include?(@drag[:kind])
   end
@@ -80,6 +90,31 @@ module SnakeNestDropTargets
     if hand
       Main::LANES.times do |i|
         targets << { x: board_lane_x(i), y: Main::PLAYER_ROW_Y, w: Main::CARD_W, h: Main::CARD_H, kind: :lane, lane: i, reason: reasons[i] }
+      end
+    end
+    if kind == :offline_hand && sigil_count(@hand[index], 'GLITCH') > 0
+      [4, 5].each do |lane|
+        reason = if @player[lane]
+          :occupied
+        elsif !allowed_lane?(@player, lane)
+          :siren
+        elsif Main::CARDS[id][:cost] > @energy
+          :energy
+        end
+        targets << { x: board_lane_x(lane), y: Main::PLAYER_ROW_Y, w: Main::CARD_W, h: Main::CARD_H, kind: :lane, lane: lane, reason: reason }
+      end
+    end
+    if kind == :online_hand && id == 'glitch_hacker'
+      [4, 5].each do |visual_lane|
+        lane = online_lane(@net_view, visual_lane)
+        reason = if @net_view['me']['board'][lane]
+          :occupied
+        elsif (0...Main::LANES).any? { |n| @net_view['enemy']['board'][n] && @net_view['enemy']['board'][n]['id'] == 'siren' && !@net_view['me']['board'][n] }
+          :siren
+        elsif Main::CARDS[id][:cost] > @net_view['me']['energy'].to_i
+          :energy
+        end
+        targets << { x: board_lane_x(visual_lane), y: Main::PLAYER_ROW_Y, w: Main::CARD_W, h: Main::CARD_H, kind: :lane, lane: visual_lane, reason: reason }
       end
     end
     targets << { x: Main::RIGHT_PILE_X, y: Main::PLAYER_HAND_Y, w: Main::CARD_W, h: Main::CARD_H, kind: :discard, reason: discard_reason } if hand || board

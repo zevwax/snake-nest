@@ -1,5 +1,37 @@
 # Account requests use the public API key and a player session; no service secrets live here.
 module SnakeNestAccount
+  # Reward and marker share the same account snapshot; a retry or reload never
+  # creates a second voucher after it was earned (even if later lost in play).
+  def grant_hacker_email_voucher
+    return false unless @progress_loaded && @account_id && !(@account_confirmed_email || '').empty?
+    return false if @glitch_reward_granted
+    return false unless @foils.is_a?(Array) && @foils.length < 10000
+    @foils << 'glitch_hacker'
+    @glitch_reward_granted = true
+    @progress_dirty = true
+    voucher_record_hacker_reward
+    true
+  end
+
+  # Email reminder artwork is interactive, but is not a card tooltip target.
+  def password_reminder
+    return unless @account_id && (@account_confirmed_email || '').empty? && (playtime_total || 0) >= 420
+    rect(90, 510, 1000, 170, [0, 15, 15])
+    border(90, 510, 1000, 170, [0, 190, 190])
+    menu_pixel_text('LINK YOUR EMAIL TO YOUR ACCOUNT', 645, 650, 840, [0, 220, 220])
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
+    old_tooltip = @tooltip
+    card(110, 528, 'hacker', true, false, Main::CARD_W, Main::CARD_H, nil, true, { sigils: ['GLITCH'] }, nil, :email_hacker_preview)
+    @tooltip = old_tooltip
+    account_text_input if @account_focus == :email
+    label(214, 579, 'Email:', 13, [0, 220, 220])
+    editor_draw(:email, 290, 548, 300, 42, 33)
+    DR.start_text_input if @account_focus == :email
+    account_send(:link_email, @account_fields[:email].strip) if account_field_submit?(:email, auth_submit_button(610, 548, 455, 42, 'GET HACKER VOUCHER', !@account_request), !@account_request)
+    auth_present_text
+    paragraph(230, 533, @account_message, 9, 830) unless @account_message.to_s.empty? || @account_message_error
+  end
+
   AUTH_ROOT = 'https://ieypkiicvvnmvnvkxlea.supabase.co'
 
   def account_public_email(value)
@@ -245,6 +277,7 @@ module SnakeNestAccount
         @account_fields[:email] = data['email']
         @account_passwordless = false
         hacker_email_linked
+        grant_hacker_email_voucher
         @account_message = 'Your login details were sent to your email.'
         @account_message_error = false
         session_remember
