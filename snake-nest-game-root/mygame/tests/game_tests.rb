@@ -2345,8 +2345,8 @@ def test_all_scene_sprites_share_menu_grid args, assert
   game.battle_screen
   game.snap_scene_primitives(args.outputs[:nest_scene].primitives)
   items = args.outputs[:nest_scene].primitives
-  slot = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card_slots/card_slot.png' }
-  assert.equal! [86, 134], [slot[:w], slot[:h]]
+  table = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_6b3a0f5/screens/battle/table_clean.png' }
+  assert.equal! [1280, 720], [table[:w], table[:h]]
   card_target = args.outputs[:nest_card_0]
   die = card_target.primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/3.png' }
   assert.equal! [16, 32], [die[:w], die[:h]]
@@ -3378,10 +3378,10 @@ def test_side_deck_drag_draws_mouse_and_ends_turn args, assert
   game.instance_variable_set(:@draw, [{ id: 'alpha' }])
   game.instance_variable_set(:@hand, [])
   mouse = args.inputs.mouse
-  mouse.buttons.left.down = TestClick.new(Main::SIDE_PILE_X + 10, 30)
-  game.begin_card_drag(:offline_side_deck, 0, 'mouse', Main::SIDE_PILE_X, 0, Main::CARD_W, Main::CARD_H)
+  mouse.buttons.left.down = TestClick.new(Main::SIDE_PILE_X + 10, Main::PLAYER_HAND_Y + 10)
+  game.begin_card_drag(:offline_side_deck, 0, 'mouse', Main::SIDE_PILE_X, Main::PLAYER_HAND_Y, Main::CARD_W, Main::CARD_H)
   mouse.buttons.left.down = nil
-  mouse.buttons.left.up = TestClick.new(500, 50)
+  mouse.buttons.left.up = TestClick.new(500, Main::PLAYER_HAND_Y + 20)
   game.finish_card_drag
   mouse.buttons.left.up = nil
   assert.true! game.battle_busy?
@@ -3407,7 +3407,7 @@ def test_side_deck_drag_draws_mouse_and_ends_turn args, assert
   assert.equal! false, game.battle_busy?
   game.instance_variable_set(:@screen, :battle)
   game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'mouse', x: 274, y: 0, dx: 0, dy: 0, start_x: 274, start_y: 0 })
-  mouse.buttons.left.up = TestClick.new(Main::RIGHT_PILE_X + 10, 50)
+  mouse.buttons.left.up = TestClick.new(Main::RIGHT_PILE_X + 10, Main::PLAYER_HAND_Y + 20)
   assert.true! game.perform_card_drop
   mouse.buttons.left.up = nil
   assert.equal! 2, game.instance_variable_get(:@animation_queue).length
@@ -3482,19 +3482,35 @@ def test_new_battle_blueprint_uses_player_names_and_saved_rubies args, assert
   game.instance_variable_set(:@language, 'ru')
   game.instance_variable_get(:@account_fields)[:username] = 'my_username'
   args.outputs[:nest_scene].primitives.clear
-  game.battle_table(9, 8, 2, 5, 0, 0, nil, 0, nil, false, 'rival_name', 4, 7)
+  game.battle_table(8, 7, 2, 3, 0, 0, nil, 0, nil, false, 'rival_name', 4, 7)
   parts = args.outputs[:nest_scene].primitives
   texts = parts.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   assert.true! texts.include?('my_username')
   assert.true! texts.include?('rival_name')
-  assert.true! texts.include?('РУБИНЫ 7')
-  assert.true! texts.include?('РУБИНЫ 4')
-  assert.true! texts.include?('САЙД')
+  assert.true! texts.include?('7')
+  assert.true! texts.include?('4')
+  assert.true! texts.include?('САЙД КОЛОДА')
   assert.true! texts.include?('СБРОС')
-  assert.true! parts.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('resources_9fd8ab4/screens/battle/hand_player.png') }
-  assert.equal! 24, parts.count { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/heart.png') }
-  assert.equal! 24, parts.count { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/plate.png') }
-  assert.true! Main::PLAYER_HAND_Y + Main::CARD_H <= 188
+  table = parts.find { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/table_clean.png') }
+  assert.equal! [0, 0, 1280, 720], [table[:x], table[:y], table[:w], table[:h]]
+  wounds = parts.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/wound_token.png') }
+  assert.equal! [[500, 496], [756, 194], [724, 194]], wounds.map { |p| [p[:x], p[:y]] }
+  plates = parts.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/scale_token.png') }
+  assert.equal! 5, plates.length
   assert.true! Main::PLAYER_ROW_Y + Main::CARD_H <= Main::ENEMY_ROW_Y
-  assert.true! Main::ENEMY_HAND_Y + Main::CARD_H < 690
+  assert.true! Main::PLAYER_HAND_Y + Main::CARD_H <= 194
+end
+
+def test_blueprint_wounds_clamp_and_no_retreat_button args, assert
+  game = new_game
+  game.tick args
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_table(-3, 9, 0, 0, 0, 0, nil, 0, nil, false, nil, 0, 0, 9, 9)
+  parts = args.outputs[:nest_scene].primitives
+  wounds = parts.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/wound_token.png') }
+  assert.equal! 9, wounds.length
+  assert.true! wounds.all? { |p| p[:y] == 496 }
+  assert.equal! [240, 236], game.battle_wound_destination(true, 0, 9)
+  assert.equal! [1012, 450], game.battle_wound_destination(false, 0, 9)
+  assert.false! parts.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'RETREAT' }
 end

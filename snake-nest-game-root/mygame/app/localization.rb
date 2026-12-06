@@ -7,7 +7,7 @@ module SnakeNestLocalization
     'SIGN IN' => 'ВОЙТИ', 'SIGN UP' => 'РЕГИСТРАЦИЯ', 'CREATE ACCOUNT' => 'СОЗДАТЬ АККАУНТ', 'SIGN OUT' => 'ВЫЙТИ',
     'RUBIES' => 'РУБИНЫ', 'PLAYER' => 'ИГРОК', 'OPPONENT' => 'СОПЕРНИК', 'COMPUTER' => 'КОМПЬЮТЕР',
     'DISCARD' => 'СБРОС', 'HAND' => 'РУКА', 'TABLE' => 'СТОЛ',
-    'MOUSE' => 'МЫШЬ', 'NUTRITIOUS' => 'ПИТАТЕЛЬНЫЙ', 'SIDE' => 'САЙД', 'MAIN' => 'ОСНОВНАЯ',
+    'MOUSE' => 'МЫШЬ', 'NUTRITIOUS' => 'ПИТАТЕЛЬНЫЙ', 'SIDE' => 'САЙД', 'MAIN' => 'ОСНОВНАЯ', 'SIDE DECK' => 'САЙД КОЛОДА', 'MAIN DECK' => 'ОСН. КОЛОДА',
     'NUTRITIOUS - Discard from hand for 2 plates.' => 'ПИТАТЕЛЬНЫЙ - За сброс с руки даёт 2 пластины.',
     'Play a card or drag a deck card into your hand.' => 'Разыграй карту или перетащи карту из колоды в руку.',
     'HACKER' => 'ХАКЕР', 'BALLAST' => 'БАЛЛАСТ', 'KILL HACKER' => 'УБИТЬ ХАКЕРА', 'CLOSE' => 'ЗАКРЫТЬ',
