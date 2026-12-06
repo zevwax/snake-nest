@@ -321,7 +321,6 @@ module SnakeNestAccount
   end
 
   def auth_choice_screen
-    rect(0, 0, 1280, 720, [0, 9, 9])
     with_button_group(['SIGN UP', 'SIGN IN']) do
       account_open(:account_register) if auth_submit_button(400, 420, 480, 56, 'SIGN UP', !@account_request && !@device_request)
       account_open(:account_login) if auth_submit_button(400, 335, 480, 56, 'SIGN IN', !@account_request && !@device_request)
@@ -382,7 +381,6 @@ module SnakeNestAccount
   end
 
   def account_settings_screen
-    rect(0, 0, 1280, 720, [0, 9, 9])
     rect(0, 660, 1280, 60, [0, 20, 20])
     rect(0, 658, 1280, 2, [0, 135, 135])
     if (@account_confirmed_email || '').empty? && @account_focus == :password

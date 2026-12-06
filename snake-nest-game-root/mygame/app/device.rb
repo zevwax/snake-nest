@@ -172,7 +172,6 @@ module SnakeNestDevice
   end
 
   def device_screen
-    rect(0, 0, 1280, 720, [0, 9, 9])
     label(60, 625, 'TRUSTED DEVICES', 10, [0, 210, 210])
     rows = @device_rows || []
     last_page = [[((rows.length - 1) / 3).to_i, 0].max, 0].max

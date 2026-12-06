@@ -91,7 +91,7 @@ module Main
     @args = args
     setup unless @ready
     args.outputs.background_color = [0, 0, 0]
-    args.audio[:theme] ||= { input: 'sounds/theme.wav', looping: true, gain: @music_volume / 100.0 }
+    args.audio[:theme] ||= { input: 'sounds/ambient/ambient.mp3', looping: true, gain: @music_volume / 100.0 }
     args.audio[:theme][:gain] = @music_volume / 100.0
     @in_tick = true
     @card_index = 0
@@ -149,7 +149,7 @@ module Main
     target = @args.outputs[:nest_scene]
     target.w = LOGICAL_W
     target.h = LOGICAL_H
-    target.background_color = [0, 0, 0, 255]
+    target.background_color = [0, 0, 0, 0]
     @click = nil unless interactive
     panel_click = @click if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
     @click = nil if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
@@ -336,11 +336,24 @@ module Main
     "V #{SnakeNestRelease::CLIENT_VERSION.to_s.rjust(4, '0')}  #{utc.year.to_s.rjust(4, '0')}-#{utc.month.to_s.rjust(2, '0')}-#{utc.day.to_s.rjust(2, '0')} #{utc.hour.to_s.rjust(2, '0')}:#{utc.min.to_s.rjust(2, '0')}:#{utc.sec.to_s.rjust(2, '0')} UTC"
   end
 
+  # The source GIF has 2522 frames at 100 ms each. One frame is used
+  # throughout the game, so the animation does not restart on screen changes.
+  def background_frame(tick)
+    frame = ((tick / 6).to_i % 2522).to_s.rjust(4, '0')
+    "sprites/nest/resources_e3d2ddf/background/frames/#{frame}.png"
+  end
+
   def present_scene
+    background = background_frame(Kernel.tick_count)
+    if @background_previous_path && @background_previous_path != background
+      $gtk.reset_sprite(@background_previous_path)
+    end
+    @background_previous_path = background
+    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: background, scale_quality_enum: 0 }
     @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
     alpha = transition_alpha
     if alpha > 0
-      @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :solid, r: 0, g: 0, b: 0, a: alpha }
+      @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: background, a: alpha, scale_quality_enum: 0 }
     end
     # The stamp is composited last, including over fully opaque transitions.
     stamp = build_stamp
@@ -577,15 +590,8 @@ module Main
   end
 
   def frame(title, subtitle)
-    rect(0, 0, 1280, 720, [0, 9, 9])
     rect(0, 660, 1280, 60, [0, 20, 20])
     rect(0, 658, 1280, 2, [0, 135, 135])
-  end
-
-  def menu_background(tick)
-    # New source GIF uses two 250 ms frames at 60 Hz.
-    frame_number = (tick / 15).to_i % 2
-    "sprites/nest/grid_2x/menu_0#{frame_number}.png"
   end
 
   # Text glyphs use their source pixels at 2×2; positions are logical integers.
@@ -615,7 +621,6 @@ module Main
   end
 
   def menu
-    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: menu_background(Kernel.tick_count), scale_quality_enum: 0 }
     items = ['PLAY', 'DECK', 'SETTINGS', 'ONLINE TOP', 'EXIT']
     items << 'CONTINUE' if @resume_screen
     with_button_group(items) do
@@ -1068,7 +1073,7 @@ module Main
   end
 
   def battle_table(enemy_hp, player_hp, enemy_energy, player_energy, enemy_hand_count, enemy_deck_count, enemy_discard_id, player_deck_count, player_discard_id, player_discard_foil = false, enemy_name = nil, enemy_rubies = nil, player_rubies = nil, enemy_max_hp = 9, player_max_hp = 9)
-    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/resources_6b3a0f5/screens/battle/table_clean.png', scale_quality_enum: 0 }
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/resources_e3d2ddf/battle_table_overlay.png', scale_quality_enum: 0 }
     pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id)
     pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', enemy_deck_count)
     card_back(ENEMY_SIDE_X, ENEMY_HAND_Y, CARD_W, CARD_H)
@@ -1913,8 +1918,6 @@ module Main
 
   def map_screen
     return unless @map
-    # Crop the 960×720 source at 2×, rather than resampling it to the screen.
-    scene_primitives << { x: -320, y: -360, w: 1920, h: 1440, path: 'sprites/nest/map/bg.png', scale_quality_enum: 0 }
     label(640, 665, "#{translate('LOCATION')} #{@location_number || 1}#{@run_endless ? ' / ENDLESS' : ' / 4'}", 15, [0, 230, 230], 1)
     MAP_EDGES.each do |from, destinations|
       destinations.each do |to|

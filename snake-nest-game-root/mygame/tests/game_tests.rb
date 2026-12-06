@@ -193,13 +193,14 @@ def test_main_menu_omits_slogans args, assert
   assert.true! shown.include?('PLAY')
 end
 
-def test_menu_animation_uses_existing_frame_names args, assert
+def test_background_animation_keeps_source_timing_and_loops args, assert
   game = new_game
-  assert.equal! 'sprites/nest/grid_2x/menu_00.png', game.menu_background(5)
-  assert.equal! 'sprites/nest/grid_2x/menu_00.png', game.menu_background(14)
-  assert.equal! 'sprites/nest/grid_2x/menu_01.png', game.menu_background(15)
-  assert.equal! 'sprites/nest/grid_2x/menu_01.png', game.menu_background(16)
-  assert.equal! 'sprites/nest/grid_2x/menu_00.png', game.menu_background(30)
+  root = 'sprites/nest/resources_e3d2ddf/background/frames/'
+  assert.equal! root + '0000.png', game.background_frame(0)
+  assert.equal! root + '0000.png', game.background_frame(5)
+  assert.equal! root + '0001.png', game.background_frame(6)
+  assert.equal! root + '2521.png', game.background_frame(2522 * 6 - 1)
+  assert.equal! root + '0000.png', game.background_frame(2522 * 6)
 end
 
 def test_offline_animations_resolve_each_strike_in_order args, assert
@@ -1771,7 +1772,9 @@ def test_build_stamp_is_last_even_over_transition args, assert
   output = args.outputs.primitives
   assert.equal! :nest_build_stamp, output[-1][:path]
   assert.equal! :solid, output[-2][:path]
-  assert.equal! 255, output[-3][:a], 'stamp remains over fully black transition'
+  assert.equal! 255, output[-3][:a], 'stamp remains over transition'
+  assert.equal! game.background_frame(Kernel.tick_count), output[-3][:path]
+  assert.equal! game.background_frame(Kernel.tick_count), output[0][:path]
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
   assert.equal! 18, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
@@ -2330,8 +2333,7 @@ def test_all_scene_sprites_share_menu_grid args, assert
   game.map_screen
   game.snap_scene_primitives(args.outputs[:nest_scene].primitives)
   items = args.outputs[:nest_scene].primitives
-  background = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/map/bg.png' }
-  assert.equal! [1920, 1440], [background[:w], background[:h]]
+  assert.false! items.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/map/bg.png' }
   icons = items.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/nodes/') }
   assert.equal! 6, icons.length
   assert.true! icons.all? { |p| p[:w] == 98 && p[:h] == 98 }
@@ -2345,7 +2347,7 @@ def test_all_scene_sprites_share_menu_grid args, assert
   game.battle_screen
   game.snap_scene_primitives(args.outputs[:nest_scene].primitives)
   items = args.outputs[:nest_scene].primitives
-  table = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_6b3a0f5/screens/battle/table_clean.png' }
+  table = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_e3d2ddf/battle_table_overlay.png' }
   assert.equal! [1280, 720], [table[:w], table[:h]]
   card_target = args.outputs[:nest_card_0]
   die = card_target.primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/3.png' }
@@ -3491,7 +3493,7 @@ def test_new_battle_blueprint_uses_player_names_and_saved_rubies args, assert
   assert.true! texts.include?('4')
   assert.true! texts.include?('САЙД КОЛОДА')
   assert.true! texts.include?('СБРОС')
-  table = parts.find { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/table_clean.png') }
+  table = parts.find { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/battle_table_overlay.png') }
   assert.equal! [0, 0, 1280, 720], [table[:x], table[:y], table[:w], table[:h]]
   wounds = parts.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/wound_token.png') }
   assert.equal! [[500, 496], [756, 194], [724, 194]], wounds.map { |p| [p[:x], p[:y]] }
@@ -3513,4 +3515,24 @@ def test_blueprint_wounds_clamp_and_no_retreat_button args, assert
   assert.equal! [240, 236], game.battle_wound_destination(true, 0, 9)
   assert.equal! [1012, 450], game.battle_wound_destination(false, 0, 9)
   assert.false! parts.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'RETREAT' }
+end
+
+def test_global_background_is_beneath_every_screen_and_transition args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.start_battle
+  240.times { game.update_battle_animation }
+  [:menu, :map, :battle, :online_battle, :auth_choice, :account_settings, :account_devices, :settings].each do |screen|
+    game.instance_variable_set(:@screen, screen)
+    game.instance_variable_set(:@transition, nil)
+    args.outputs[:nest_scene].primitives.clear
+    args.outputs.primitives.clear
+    game.render_scene(false)
+    game.present_scene
+    assert.equal! game.background_frame(Kernel.tick_count), args.outputs.primitives[0][:path], screen.to_s
+    assert.equal! :nest_scene, args.outputs.primitives[1][:path], screen.to_s
+    parts = args.outputs[:nest_scene].primitives
+    assert.false! parts.any? { |p| p.is_a?(Hash) && p[:primitive_marker] == :solid && p[:x] == 0 && p[:y] == 0 && p[:w] == 1280 && p[:h] == 720 && (p[:a] || 255) == 255 }, screen.to_s
+  end
 end
