@@ -3364,6 +3364,7 @@ def test_enter_submits_inline_email_fields args, assert
   game.instance_variable_set(:@test_submissions, [])
   game.instance_variable_set(:@screen, :battle)
   game.instance_variable_set(:@enemy, [game.make_unit('hacker'), nil, nil, nil])
+  game.instance_variable_set(:@hacker_notice_card, { x: game.board_lane_x(0), y: Main::ENEMY_ROW_Y, w: Main::CARD_W, h: Main::CARD_H, screen: :battle })
   game.render_hacker_notice
   assert.equal! [[:link_email, 'user@example.com']], game.instance_variable_get(:@test_submissions)
   args.inputs.keyboard.clear
@@ -3713,4 +3714,106 @@ def test_online_wounds_use_opponent_orientation args, assert
   game.render_online_animation({ 'player' => 1 })
   wounds = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/wound_token.png') }
   assert.equal! [180, 0], wounds.map { |p| p[:angle] }
+end
+
+def test_hacker_hover_tooltip_closes_outside_card_and_panel args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.start_run
+  game.start_battle
+  240.times { game.update_battle_animation }
+  game.instance_variable_set(:@account_id, 'test-account')
+  game.instance_variable_set(:@account_confirmed_email, '')
+  game.instance_variable_set(:@enemy, [game.make_unit('hacker'), nil, nil, nil])
+  mouse = args.inputs.mouse
+  mouse.x = game.board_lane_x(0) + 20
+  mouse.y = Main::ENEMY_ROW_Y + 50
+  game.instance_variable_set(:@click, nil)
+  game.render_scene(true)
+  assert.true! game.instance_variable_get(:@hacker_notice_open)
+  card = game.instance_variable_get(:@hacker_notice_card)
+  panel = game.hacker_notice_rect
+  assert.equal! card[:x] + card[:w], panel[0], 'tooltip touches card with no hover gap'
+  mouse.x = panel[0]
+  mouse.y = Main::ENEMY_ROW_Y + 40
+  game.update_hacker_notice(true)
+  assert.true! game.instance_variable_get(:@hacker_notice_open)
+  assert.true! game.hacker_notice_mouse_in_panel?
+  game.instance_variable_set(:@account_focus, :email)
+  game.instance_variable_get(:@account_fields)[:email] = 'test@example.com'
+  mouse.x = 50
+  mouse.y = 50
+  game.update_hacker_notice(true)
+  assert.false! game.instance_variable_get(:@hacker_notice_open)
+  assert.equal! nil, game.instance_variable_get(:@account_focus)
+  assert.equal! 'test@example.com', game.instance_variable_get(:@account_fields)[:email]
+  assert.equal! nil, game.instance_variable_get(:@hacker_notice_card)
+end
+
+def test_hacker_tooltip_tracks_its_online_card_and_does_not_block_other_inputs args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@account_id, 'test-account')
+  game.instance_variable_set(:@account_confirmed_email, '')
+  view = { 'player' => 1, 'enemy' => { 'board' => [{ 'id' => 'hacker' }, nil, nil, nil] } }
+  game.instance_variable_set(:@net_view, view)
+  mouse = args.inputs.mouse
+  x = game.board_lane_x(3)
+  mouse.x = x + 20
+  mouse.y = Main::ENEMY_ROW_Y + 30
+  game.card(x, Main::ENEMY_ROW_Y, 'hacker', false, false, Main::CARD_W, Main::CARD_H, nil, true)
+  assert.true! game.instance_variable_get(:@hacker_notice_open)
+  panel = game.hacker_notice_rect
+  assert.equal! x, panel[0] + panel[2], 'rightmost card has tooltip flush on its left'
+  mouse.x = x - 1
+  game.update_hacker_notice(true)
+  assert.true! game.instance_variable_get(:@hacker_notice_open)
+  assert.true! game.hacker_notice_mouse_in_panel?
+  view['enemy']['board'][0] = nil
+  game.update_hacker_notice(true)
+  assert.false! game.instance_variable_get(:@hacker_notice_open)
+  assert.false! game.hacker_notice_mouse_in_panel?
+end
+
+def test_side_deck_card_back_uses_exact_blueprint_canvas args, assert
+  game = new_game
+  game.tick args
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_table(9, 9, 0, 0, 0, 0, nil, 0, nil)
+  backs = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/back.png' }
+  player = backs.find { |p| p[:x] == Main::SIDE_PILE_X && p[:y] == Main::PLAYER_HAND_Y }
+  assert.equal! [252, 58, 86, 134], [player[:x], player[:y], player[:w], player[:h]]
+  assert.equal! 0, player[:scale_quality_enum]
+end
+
+def test_hacker_hover_form_accepts_email_click_and_enter args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.start_run
+  game.start_battle
+  240.times { game.update_battle_animation }
+  game.instance_variable_set(:@account_id, 'test-account')
+  game.instance_variable_set(:@account_confirmed_email, '')
+  game.instance_variable_set(:@enemy, [game.make_unit('hacker'), nil, nil, nil])
+  def game.account_send(action, value = nil); (@hover_submissions ||= []) << [action, value]; end
+  mouse = args.inputs.mouse
+  mouse.x = game.board_lane_x(0) + 20
+  mouse.y = Main::ENEMY_ROW_Y + 40
+  game.instance_variable_set(:@click, nil)
+  game.render_scene(true)
+  panel = game.hacker_notice_rect
+  mouse.x = panel[0] + 110
+  mouse.y = panel[1] + 66
+  game.instance_variable_set(:@click, TestClick.new(mouse.x, mouse.y))
+  game.render_scene(true)
+  assert.equal! :email, game.instance_variable_get(:@account_focus)
+  game.instance_variable_get(:@account_fields)[:email] = 'test@example.com'
+  game.instance_variable_set(:@click, nil)
+  args.inputs.keyboard.key_down.enter = true
+  game.render_scene(true)
+  assert.equal! [[:link_email, 'test@example.com']], game.instance_variable_get(:@hover_submissions)
+  args.inputs.keyboard.clear
 end

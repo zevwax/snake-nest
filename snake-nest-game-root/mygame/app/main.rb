@@ -10,6 +10,7 @@ require 'app/sessions.rb'
 require 'app/device.rb'
 require 'app/error_notice.rb'
 require 'app/battle_ui.rb'
+require 'app/hacker_tooltip.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
@@ -26,6 +27,7 @@ module Main
   include SnakeNestDevice
   include SnakeNestErrorNotice
   include SnakeNestBattleUI
+  include SnakeNestHackerTooltip
   CARDS = {
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
@@ -154,8 +156,9 @@ module Main
     target.h = LOGICAL_H
     target.background_color = [0, 0, 0, 0]
     @click = nil unless interactive
-    panel_click = @click if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
-    @click = nil if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
+    update_hacker_notice(interactive)
+    panel_click = @click if hacker_notice_mouse_in_panel?
+    @click = nil if hacker_notice_mouse_in_panel?
     case @screen
     when :auth_choice then auth_choice_screen
     when :accounts then sessions_screen
@@ -186,7 +189,7 @@ module Main
     render_dragged_card if interactive && @drag
     render_returning_card if @return_drag && @return_drag[:screen] == @screen
     render_card_tooltip if @tooltip && !@drag && !@hacker_notice_open
-    @click = panel_click if @hacker_notice_open && panel_click
+    @click = panel_click if hacker_notice_mouse_in_panel? && panel_click
     render_hacker_notice if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
     online_search_panel if @net_searching && interactive
     breadcrumbs(interactive) unless [:battle, :online_battle].include?(@screen)
@@ -1138,7 +1141,7 @@ module Main
   def begin_card_drag(kind, index, id, x, y, w, h, foil = false)
     w, h = CARD_W, CARD_H
     down = @args.inputs.mouse.down
-    return if @transition || @hacker_notice_open
+    return if @transition || hacker_notice_mouse_in_panel?
     return unless !@drag && !@return_drag && point_in?(down, x, y, w, h)
     @drag = { kind: kind, index: index, id: id, x: x, y: y, w: w, h: h,
               dx: down.x - x, dy: down.y - y, start_x: down.x, start_y: down.y, foil: foil }
@@ -1412,37 +1415,6 @@ module Main
     border(x, y - height, 430, height, [0, 200, 200])
     label(x + 10, y - 5, CARDS[tip[:id]][:name], 17, [0, 255, 255])
     lines.each_with_index { |line, index| label(x + 10, y - 53 - index * 28, line, 13, [0, 190, 190]) }
-  end
-
-  def render_hacker_notice
-    present = if @screen == :battle
-                (@enemy || []).any? { |unit| unit && unit[:id] == 'hacker' }
-              else
-                @net_view && @net_view['enemy'] && (@net_view['enemy']['board'] || []).any? { |unit| unit && unit['id'] == 'hacker' }
-              end
-    if !present || !@account_id || !(@account_confirmed_email || '').empty?
-      @hacker_notice_open = false
-      return
-    end
-    rect(390, 245, 540, 310, [0, 12, 12], 250)
-    border(390, 245, 540, 310, [0, 200, 200])
-    label(410, 540, 'HACKER', 17, [0, 255, 255])
-    paragraph(410, 508, 'Link your email to kill this card and protect your Snake Nest account. We will send your login details by email.', 13, 500)
-    paragraph(410, 405, 'BALLAST - This card cannot be sacrificed.', 13, 500)
-    label(410, 326, 'Email:', 13, [0, 220, 220])
-    account_text_input if @account_focus == :email
-    editor_draw(:email, 490, 300, 320, 42, 33)
-    DR.start_text_input if @account_focus == :email
-    if account_field_submit?(:email, auth_submit_button(545, 264, 220, 34, 'KILL HACKER', !@account_request), !@account_request)
-      account_send(:link_email, @account_fields[:email].strip)
-    end
-    if auth_submit_button(820, 264, 90, 34, 'CLOSE', true)
-      @hacker_notice_open = false
-      @account_focus = nil
-      @editor_field = nil
-      DR.stop_text_input
-    end
-    auth_present_text
   end
 
   # The server journals every committed state transition. These copies are
@@ -2080,7 +2052,7 @@ module Main
   end
 
   def hacker_email_linked
-    @hacker_notice_open = false
+    close_hacker_notice
     @account_focus = nil
     @editor_field = nil
     DR.stop_text_input
@@ -2685,9 +2657,12 @@ module Main
     tilt = hoverable ? (@card_tilts[key] ||= [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0]
     mouse = @args.inputs.mouse
     hovered = hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h
-    if hovered && !@drag
+    if hovered && !@drag && !hacker_notice_mouse_in_panel?
       @tooltip = { id: id, x: mouse.x, y: mouse.y, entry: entry }
-      @hacker_notice_open = true if id == 'hacker' && y >= ENEMY_ROW_Y && (@account_confirmed_email || '').empty?
+      if id == 'hacker' && y >= ENEMY_ROW_Y && [:battle, :online_battle].include?(@screen) && @account_id && (@account_confirmed_email || '').empty?
+        @hacker_notice_open = true
+        @hacker_notice_card = { x: x, y: y, w: w, h: h, screen: @screen }
+      end
     end
     dx = hovered ? (mouse.x - (x + w / 2.0)) / (w / 2.0) : 0.0
     dy = hovered ? (mouse.y - (y + h / 2.0)) / (h / 2.0) : 0.0
