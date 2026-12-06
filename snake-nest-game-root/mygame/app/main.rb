@@ -1097,11 +1097,11 @@ module Main
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/resources_e3d2ddf/battle_table_overlay.png', scale_quality_enum: 0 }
     pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id)
     pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', enemy_deck_count)
-    card_back(ENEMY_SIDE_X, ENEMY_HAND_Y, CARD_W, CARD_H)
+    card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false, nil, nil, :side_enemy)
     n = enemy_hand_count || 0
     n.times { |i| card_back(enemy_hand_card_x(i, n), ENEMY_HAND_Y, CARD_W, CARD_H) }
     pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', player_deck_count)
-    card_back(SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
+    card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false, nil, nil, :side_player)
     pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil)
     battle_blueprint_captions(enemy_name, enemy_rubies, player_rubies)
     battle_blueprint_tokens(enemy_hp, player_hp, enemy_energy, player_energy, enemy_max_hp, player_max_hp)
@@ -1257,7 +1257,9 @@ module Main
     elsif d[:kind] == :bonus_slot
       @run_deck[(@bonus_slots || [])[d[:index]]]
     end
-    if [:offline_main_deck, :offline_side_deck, :online_main_deck, :online_side_deck].include?(d[:kind])
+    if [:offline_side_deck, :online_side_deck].include?(d[:kind])
+      card(x, y, 'mouse', false, false, d[:w], d[:h], nil, false, nil, nil, d[:render_index])
+    elsif [:offline_main_deck, :online_main_deck].include?(d[:kind])
       card_back(x, y, d[:w], d[:h])
     elsif [:reserve, :equipped].include?(d[:kind])
       voucher(x, y, d[:id], d[:w], d[:h], false, false, d[:render_index])
@@ -1722,7 +1724,11 @@ module Main
           card(source_x + (dest - source_x) * t, PLAYER_HAND_Y, step[:id], true, false, CARD_W, CARD_H, nil, false)
         else
           source_x = step[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
-          card_back(source_x + (640 - source_x) * t, ENEMY_HAND_Y, CARD_W, CARD_H)
+          if step[:source] == :side
+            card(source_x + (640 - source_x) * t, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false)
+          else
+            card_back(source_x + (640 - source_x) * t, ENEMY_HAND_Y, CARD_W, CARD_H)
+          end
         end
       else
         visual_lane = online_lane(view, step[:lane])
@@ -2453,7 +2459,11 @@ module Main
       card(event[:from_x] + (target_x - event[:from_x]) * eased, event[:from_y] + (PLAYER_ROW_Y - event[:from_y]) * eased, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
     elsif event[:type] == :enemy_draw
       source_x = event[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
-      card_back(source_x + (640 - source_x) * eased, ENEMY_HAND_Y, CARD_W, CARD_H)
+      if event[:source] == :side
+        card(source_x + (640 - source_x) * eased, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false)
+      else
+        card_back(source_x + (640 - source_x) * eased, ENEMY_HAND_Y, CARD_W, CARD_H)
+      end
     else
       target_x = board_lane_x(event[:lane])
       card(640 + (target_x - 640) * eased, ENEMY_HAND_Y + (ENEMY_ROW_Y - ENEMY_HAND_Y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false)

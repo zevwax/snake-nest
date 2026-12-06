@@ -3777,15 +3777,24 @@ def test_hacker_tooltip_tracks_its_online_card_and_does_not_block_other_inputs a
   assert.false! game.hacker_notice_mouse_in_panel?
 end
 
-def test_side_deck_card_back_uses_exact_blueprint_canvas args, assert
+def test_side_decks_show_mouse_face_on_the_blueprint_canvas args, assert
   game = new_game
   game.tick args
+  game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_scene].primitives.clear
   game.battle_table(9, 9, 0, 0, 0, 0, nil, 0, nil)
-  backs = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/back.png' }
-  player = backs.find { |p| p[:x] == Main::SIDE_PILE_X && p[:y] == Main::PLAYER_HAND_Y }
+  parts = args.outputs[:nest_scene].primitives
+  player = parts.find { |p| p.is_a?(Hash) && p[:path] == :nest_card_side_player }
+  enemy = parts.find { |p| p.is_a?(Hash) && p[:path] == :nest_card_side_enemy }
   assert.equal! [252, 58, 86, 134], [player[:x], player[:y], player[:w], player[:h]]
-  assert.equal! 0, player[:scale_quality_enum]
+  assert.equal! [942, 520, 86, 134], [enemy[:x], enemy[:y], enemy[:w], enemy[:h]]
+  [:nest_card_side_player, :nest_card_side_enemy].each do |target|
+    parts = args.outputs[target].primitives
+    assert.true! parts.any? { |p| p.is_a?(Hash) && p[:path] == game.card_art_path('mouse') }
+    assert.true! parts.any? { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/card_frame.png') }
+    assert.false! parts.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('/d6/') }
+  end
+  assert.equal! 0, game.instance_variable_get(:@card_index), 'side pile render targets do not shift other cards'
 end
 
 def test_hacker_hover_form_accepts_email_click_and_enter args, assert
@@ -3816,4 +3825,53 @@ def test_hacker_hover_form_accepts_email_click_and_enter args, assert
   game.render_scene(true)
   assert.equal! [[:link_email, 'test@example.com']], game.instance_variable_get(:@hover_submissions)
   args.inputs.keyboard.clear
+end
+
+def test_side_deck_drag_and_return_show_mouse_face_but_main_deck_stays_hidden args, assert
+  game = new_game
+  game.tick args
+  [:offline_side_deck, :online_side_deck].each do |kind|
+    game.instance_variable_set(:@card_index, 0)
+    args.outputs[:nest_scene].primitives.clear
+    args.outputs[:nest_card_0].primitives.clear
+    game.render_drag_card_at({ kind: kind, id: 'mouse', w: Main::CARD_W, h: Main::CARD_H }, 200, 150)
+    assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_card_0 }
+    assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == game.card_art_path('mouse') }
+  end
+  [:offline_main_deck, :online_main_deck].each do |kind|
+    args.outputs[:nest_scene].primitives.clear
+    game.render_drag_card_at({ kind: kind, id: 'snake', w: Main::CARD_W, h: Main::CARD_H }, 200, 150)
+    assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/back.png' }
+  end
+end
+
+def test_opponent_side_draw_shows_mouse_offline_and_online args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  args.outputs[:nest_card_0].primitives.clear
+  game.instance_variable_set(:@animation, { type: :enemy_draw, id: 'mouse', source: :side, elapsed: 10, duration: 30 })
+  game.render_battle_animation
+  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == game.card_art_path('mouse') }
+  assert.false! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/back.png' }
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  args.outputs[:nest_card_0].primitives.clear
+  game.instance_variable_set(:@net_animation, { type: :deal, owner: :enemy, source: :side, elapsed: 10, duration: 30 })
+  game.instance_variable_set(:@net_wounds, [])
+  game.render_online_animation({ 'player' => 0 })
+  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == game.card_art_path('mouse') }
+  assert.false! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/back.png' }
+  [:offline, :online].each do |mode|
+    args.outputs[:nest_scene].primitives.clear
+    if mode == :offline
+      game.instance_variable_set(:@animation, { type: :enemy_draw, id: 'snake', source: :main, elapsed: 10, duration: 30 })
+      game.render_battle_animation
+    else
+      game.instance_variable_set(:@net_animation, { type: :deal, owner: :enemy, source: :main, elapsed: 10, duration: 30 })
+      game.render_online_animation({ 'player' => 0 })
+    end
+    assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/back.png' }
+  end
 end
