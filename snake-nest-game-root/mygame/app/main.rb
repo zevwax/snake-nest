@@ -1426,7 +1426,7 @@ module Main
       end
     end
     @net_steps << { type: :sync, view: after, duration: 1 }
-    if before && before['turn'] != after['turn'] && after['status'] == 'playing'
+    if (!before || before['turn'] != after['turn']) && after['status'] == 'playing'
       @net_steps << { type: :phase_begin, owner: after['turn'] == after['player'] ? :me : :enemy, duration: 30 }
     end
   end

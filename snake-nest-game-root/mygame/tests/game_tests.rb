@@ -384,7 +384,7 @@ def test_online_journal_replays_without_skipping_or_duplicate_events args, asser
   assert.equal! 3, game.instance_variable_get(:@net_events).length
   60.times { game.update_online_animation }
   assert.equal! 1, game.instance_variable_get(:@net_visual)['me']['hand'].length
-  32.times { game.update_online_animation }
+  62.times { game.update_online_animation }
   assert.equal! 'snake', game.instance_variable_get(:@net_visual)['me']['board'][0]['id']
   142.times { game.update_online_animation }
   assert.equal! 9, game.instance_variable_get(:@net_visual)['enemy']['hp']
@@ -4248,4 +4248,37 @@ def test_battle_phase_labels_and_burn_sequences args, assert
   assert.equal! 7, game.battle_phase_index(true, view)
   game.instance_variable_set(:@net_animation, { type: :phase_burn, owner: :enemy })
   assert.equal! 9, game.battle_phase_index(true, view)
+end
+
+def test_online_finish_phase_is_taken_from_journal_for_both_players args, assert
+  game = new_game
+  game.tick args
+  me = { 'turn' => 0, 'player' => 0, 'draw_phase' => true }
+  enemy = { 'turn' => 0, 'player' => 1, 'draw_phase' => true }
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@net_visual, me)
+  assert.true! game.phase_draw_choice?
+  assert.equal! 2, game.battle_phase_index(true, me)
+  game.instance_variable_set(:@net_visual, enemy)
+  assert.equal! false, game.phase_draw_choice?
+  assert.equal! 7, game.battle_phase_index(true, enemy)
+  game.instance_variable_set(:@net_animation, { type: :phase_begin, owner: :enemy })
+  assert.equal! 5, game.battle_phase_index(true, enemy)
+end
+
+def test_online_finish_button_sends_phase_action args, assert
+  game = new_game
+  game.tick args
+  def game.online_send(op, *rest); @phase_test_sent = op; end
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@net_visual, { 'turn' => 0, 'player' => 0, 'draw_phase' => false })
+  game.instance_variable_set(:@net_history_due, false)
+  game.instance_variable_set(:@net_request, nil)
+  game.instance_variable_set(:@net_animation, nil)
+  game.instance_variable_set(:@net_steps, [])
+  game.instance_variable_set(:@net_events, [])
+  game.instance_variable_set(:@click, TestClick.new(252, 428))
+  game.render_battle_phases(true, game.instance_variable_get(:@net_visual))
+  assert.equal! 'finish_play', game.instance_variable_get(:@phase_test_sent)
 end

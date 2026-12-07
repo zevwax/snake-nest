@@ -1,8 +1,12 @@
-# Resource phase indicators. The server remains authoritative for online turns;
-# Finish is a local pre-draw choice and the existing end RPC commits the draw.
+# Resource phase indicators; the v5 journal synchronizes the pre-draw phase.
 module SnakeNestBattlePhases
   def phase_draw_choice?
-    !!@phase_draw_choice
+    if @screen == :online_battle
+      view = @net_visual || @net_view
+      !!(view && view['turn'] == view['player'] && view['draw_phase'])
+    else
+      !!@phase_draw_choice
+    end
   end
 
   def battle_phase_index(online = false, view = nil)
@@ -16,7 +20,7 @@ module SnakeNestBattlePhases
       return base + 2 if step && step[:type] == :deal && step[:source]
       return base + 3 if step && [:strike, :collect, :wound].include?(step[:type])
       return base + 4 if step && step[:type] == :phase_burn
-      return 2 if !enemy && phase_draw_choice?
+      return base + 2 if view && view['draw_phase']
       base + 1
     else
       event = @animation
@@ -95,7 +99,9 @@ module SnakeNestBattlePhases
       width = editor_chars(text).length * 12 + 8
       border(xbutton, top - 22 - 17, width, 18, [0, 185, 185])
       label(xbutton + 4, top - 22 + 3, text, 16, [0, 185, 185])
-      @phase_draw_choice = true if hit?(xbutton, top - 22 - 17, width, 18)
+      if hit?(xbutton, top - 22 - 17, width, 18)
+        online ? online_send('finish_play') : @phase_draw_choice = true
+      end
     end
     render_phase_deck_prompt if phase_draw_choice? && enabled
   end
