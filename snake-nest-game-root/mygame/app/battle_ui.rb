@@ -1,10 +1,12 @@
 # The 640x360 battle blueprint is displayed at exactly 2x logical pixels.
 require 'app/music.rb'
 require 'app/drop_targets.rb'
+require 'app/battle_phases.rb'
 
 module SnakeNestBattleUI
   include SnakeNestMusic
   include SnakeNestDropTargets
+  include SnakeNestBattlePhases
   # Preserve the full 43x67 texture (including glyphs and dice) while rotating
   # the opponent's card, including perspective rendering and motion frames.
   def enemy_card(*arguments)

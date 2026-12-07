@@ -750,6 +750,7 @@ module Main
     return false unless release_available?
     return false if @net_searching
     @net_searching = true
+    @phase_draw_choice = false
     @net_search_error = false
     @net_token = nil
     @net_request = nil
@@ -1235,10 +1236,13 @@ module Main
       return false unless point_in?(up, HAND_LEFT, PLAYER_HAND_Y, HAND_RIGHT - HAND_LEFT, CARD_H)
       side = d[:kind] == :offline_side_deck || d[:kind] == :online_side_deck
       if @screen == :battle && !battle_busy? && (d[:kind] == :offline_main_deck || d[:kind] == :offline_side_deck)
-        return !!end_turn(side ? :side : :main)
+        result = end_turn(side ? :side : :main)
+        @phase_draw_choice = false if result
+        return !!result
       elsif @screen == :online_battle && @net_view && @net_view['status'] == 'playing' && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving && (d[:kind] == :online_main_deck || d[:kind] == :online_side_deck)
         return false if !side && (@net_view['me']['deck'] || []).empty?
         online_send(side ? 'end_side' : 'end_main')
+        @phase_draw_choice = false
         return true
       end
       return false
@@ -1417,10 +1421,14 @@ module Main
           targets.reverse! if owner == :enemy
           targets.each { |target| @net_steps << { type: :strike, owner: owner, lane: logical_lane, target_lane: target, duration: 32 } }
         end
-        @net_steps << { type: :collect, duration: 1 }
+        @net_steps << { type: :collect, owner: owner, duration: 1 }
+        @net_steps << { type: :phase_burn, owner: owner, duration: 30 }
       end
     end
     @net_steps << { type: :sync, view: after, duration: 1 }
+    if before && before['turn'] != after['turn'] && after['status'] == 'playing'
+      @net_steps << { type: :phase_begin, owner: after['turn'] == after['player'] ? :me : :enemy, duration: 30 }
+    end
   end
 
   def update_online_animation
@@ -1455,6 +1463,7 @@ module Main
     step = @net_animation
     return unless step
     step[:elapsed] += 1
+    play_sound('on_die_rolling_animation_started') if step[:type] == :dice && step[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS
     if step[:type] == :strike && step[:elapsed] == 16
       online_strike(step)
     end
@@ -1692,8 +1701,9 @@ module Main
     me = view['me']
     enemy = view['enemy']
     return unless me && enemy
+    @phase_draw_choice = false if view['turn'] != view['player']
     my_turn = view['turn'] == view['player'] && !online_animating? && !@net_history_due
-    battle_table(enemy['hp'], me['hp'], enemy['energy'], me['energy'], enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1], true, enemy['username'], enemy['rubies'] || 0, me['rubies'] || 0)
+    battle_table(enemy['hp'], me['hp'], (@net_animation && @net_animation[:type] == :phase_begin && @net_animation[:owner] == :enemy ? 0 : enemy['energy']), (@net_animation && @net_animation[:type] == :phase_begin && @net_animation[:owner] == :me ? 0 : me['energy']), enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1], true, enemy['username'], enemy['rubies'] || 0, me['rubies'] || 0)
     LANES.times do |i|
       x = board_lane_x(i)
       lane = online_lane(view, i)
@@ -1704,7 +1714,7 @@ module Main
       end
       u = me['board'][lane]
       if u
-        begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving
+        begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving && !phase_draw_choice?
         unless reserve_drag_render_slot?(:online_board, lane)
           offset = online_attack_offset(:me, lane)
           card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u)
@@ -1721,7 +1731,7 @@ module Main
       end
       u = me['board'][lane]
       if u
-        begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving
+        begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving && !phase_draw_choice?
         unless reserve_drag_render_slot?(:online_board, lane)
           offset = online_attack_offset(:me, lane)
           card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u)
@@ -1733,7 +1743,7 @@ module Main
     if my_turn && !@net_request && !@net_leaving
       begin_card_drag(:online_main_deck, 0, me['deck'][0], LEFT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H) if me['deck'] && !me['deck'].empty?
       begin_card_drag(:online_side_deck, 0, 'mouse', SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
-      (me['hand'].length - 1).downto(0) do |i|
+      (phase_draw_choice? ? -1 : me['hand'].length - 1).downto(0) do |i|
         begin_card_drag(:online_hand, i, me['hand'][i], hand_card_x(i, me['hand'].length), PLAYER_HAND_Y, CARD_W, CARD_H, true)
       end
     end
@@ -1743,6 +1753,7 @@ module Main
     end
     render_battle_drop_targets
     finish_card_drag
+    render_battle_phases(true, view)
   end
 
   def online_result_screen(view)
@@ -1955,6 +1966,8 @@ module Main
   end
 
   def start_battle
+    @phase_draw_choice = false
+    @phase_attack_enemy = false
     count_started_battle
     @player = Array.new(LANES)
     @enemy = Array.new(LANES)
@@ -1985,6 +1998,7 @@ module Main
     @dying = []
     @record_wounds = false
     @hp_pulse = 0
+    @animation_queue << { type: :phase_begin, owner: :player, duration: 30 }
     4.times { queue_draw }
     4.times { @animation_queue << { type: :enemy_draw, duration: 30 } }
     @message = 'Dealing cards...' if battle_busy?
@@ -2024,7 +2038,7 @@ module Main
   end
 
   def play_card(lane)
-    return if battle_busy?
+    return if battle_busy? || phase_draw_choice?
     return unless @selected && @hand[@selected]
     entry = @hand[@selected]
     return if lane >= LANES && (lane > 5 || sigil_count(entry, 'GLITCH') == 0)
@@ -2129,12 +2143,14 @@ module Main
   def end_turn(source = :main)
     return false if battle_busy? || ![:main, :side].include?(source)
     return false unless queue_draw(false, source)
+    @animation_queue[-1][:turn_draw] = true
     @selected = nil
     @message = 'Resolving attacks...'
     @battle_message_error = false
     queue_attacks(:player)
-    @animation_queue << { type: :collect_wounds, duration: 1 }
-    @animation_queue << { type: :enemy_begin, duration: 1 }
+    @animation_queue << { type: :collect_wounds, side: :player, duration: 1 }
+    @animation_queue << { type: :phase_burn, owner: :player, duration: 30 }
+    @animation_queue << { type: :enemy_begin, duration: 30 }
     @animation_queue << { type: :enemy_plan, duration: 1 }
     @animation_queue << { type: :enemy_play, duration: 36 }
     @animation_queue << { type: :enemy_phase, duration: 1 }
@@ -2159,6 +2175,7 @@ module Main
     if !@animation && !@animation_queue.empty?
       @animation = @animation_queue.shift
       @animation[:elapsed] = 0
+      @phase_attack_enemy = @animation[:side] == :enemy if [:attack, :collect_wounds].include?(@animation[:type])
       if @animation[:type] == :enemy_draw
         @animation[:id] = @enemy_draw.shift
         if !@animation[:id] && @animation[:fallback_side]
@@ -2182,6 +2199,7 @@ module Main
     return unless @animation
     event = @animation
     event[:elapsed] += 1
+    play_sound('on_die_rolling_animation_started') if event[:type] == :dice && event[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS
     if event[:type] == :attack && event[:elapsed] == 16
       @record_wounds = true
       if event[:side] == :player
@@ -2259,10 +2277,11 @@ module Main
     when :plate
       @energy += 1
     when :enemy_phase
-      queue_attacks(:enemy)
-      @animation_queue << { type: :collect_wounds, duration: 1 }
       @animation_queue << { type: :enemy_draw, fallback_side: true, duration: 30 }
-      @animation_queue << { type: :new_turn, duration: 1 }
+      queue_attacks(:enemy)
+      @animation_queue << { type: :collect_wounds, side: :enemy, duration: 1 }
+      @animation_queue << { type: :phase_burn, owner: :enemy, duration: 30 }
+      @animation_queue << { type: :new_turn, duration: 30 }
     when :collect_wounds
       @animation_queue.unshift({ type: :resolve_wounds, duration: 1 })
       @wounds.reverse.each { |w| @animation_queue.unshift({ type: :wound, wound: w, duration: 18 }) }
@@ -2288,6 +2307,8 @@ module Main
         @animation_queue.clear
         lost_battle
       end
+    when :phase_burn
+      event[:owner] == :enemy ? @enemy_energy = 0 : @energy = 0
     when :new_turn
       @turn += 1
       @energy = 2
@@ -2676,7 +2697,7 @@ module Main
   end
 
   def battle_screen
-    battle_table(@enemy_hp, @player_hp, @enemy_energy, @energy, @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), translate('COMPUTER'), @enemy_fangs || 0, @fangs || 0, (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:enemy_hp], (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:player_hp])
+    battle_table(@enemy_hp, @player_hp, @enemy_energy, (@animation && @animation[:type] == :phase_begin ? 0 : @energy), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), translate('COMPUTER'), @enemy_fangs || 0, @fangs || 0, (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:enemy_hp], (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:player_hp])
     LANES.times do |i|
       x = board_lane_x(i)
       if @enemy[i]
@@ -2684,7 +2705,7 @@ module Main
         enemy_card(x, ENEMY_ROW_Y + offset, @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], offset == 0, nil, dice_pending?(:enemy, i) ? nil : @enemy[i])
       end
       if @player[i]
-        begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy?
+        begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy? || phase_draw_choice?
         unless reserve_drag_render_slot?(:offline_board, i)
           offset = attack_offset(:player, i)
           card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry], dice_pending?(:player, i) ? nil : @player[i])
@@ -2695,7 +2716,7 @@ module Main
       u = @player[i]
       next unless u
       x = board_lane_x(i)
-      begin_card_drag(:offline_board, i, u[:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, u[:foil]) unless battle_busy?
+      begin_card_drag(:offline_board, i, u[:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, u[:foil]) unless battle_busy? || phase_draw_choice?
       unless reserve_drag_render_slot?(:offline_board, i)
         offset = attack_offset(:player, i)
         card(x, PLAYER_ROW_Y + offset, u[:id], u[:foil], false, CARD_W, CARD_H, u[:hp], offset == 0, u[:entry], dice_pending?(:player, i) ? nil : u)
@@ -2705,7 +2726,7 @@ module Main
     unless battle_busy?
       begin_card_drag(:offline_main_deck, 0, card_id(@draw[0]), LEFT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H) unless @draw.empty?
       begin_card_drag(:offline_side_deck, 0, 'mouse', SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
-      (@hand.length - 1).downto(0) do |i|
+      (phase_draw_choice? ? -1 : @hand.length - 1).downto(0) do |i|
         entry = @hand[i]
         begin_card_drag(:offline_hand, i, card_id(entry), hand_card_x(i, @hand.length), PLAYER_HAND_Y, CARD_W, CARD_H, card_foil?(entry))
       end
@@ -2721,6 +2742,7 @@ module Main
     render_battle_animation
     render_dying_cards
     render_wounds
+    render_battle_phases
   end
 
   BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', river: 'RIVER', duplicate: 'DUPLICATE', treasure: 'TREASURE' }
