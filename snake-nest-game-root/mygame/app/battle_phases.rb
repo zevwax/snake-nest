@@ -1,14 +1,23 @@
 # Resource phase indicators; the v5 journal synchronizes the pre-draw phase.
 module SnakeNestBattlePhases
-  # DragonRuby runs at 60 ticks/second: two consecutive 450 ms flights.
-  PLATE_FLIGHT_TICKS = 27
-  PLATE_PHASE_TICKS = 54
+  # DragonRuby runs at 60 ticks/second: two consecutive 900 ms flights.
+  PLATE_FLIGHT_TICKS = 54
+  PLATE_PHASE_TICKS = 108
   # fire.gif: 10 frames of 100 ms each; keep in sync with the imported GIF.
   BURN_FADE_TICKS = 6
   BURN_WAIT_TICKS = 6
   BURN_FIRE_FRAME_TICKS = [6, 6, 6, 6, 6, 6, 6, 6, 6, 6]
   BURN_FIRE_TICKS = BURN_FIRE_FRAME_TICKS.inject(0) { |total, ticks| total + ticks }
   BURN_PHASE_TICKS = BURN_FIRE_TICKS + 2 * BURN_FADE_TICKS + 2 * BURN_WAIT_TICKS
+
+  # Saves can contain an active or queued phase from the previous 54-tick timing.
+  # Preserve its visual progress when restoring it, without repeating arrivals.
+  def normalize_plate_phase(event, online)
+    types = online ? [:phase_begin] : [:phase_begin, :enemy_begin, :new_turn]
+    return unless types.include?(event[:type]) && event[:duration] == 54
+    event[:duration] = PLATE_PHASE_TICKS
+    event[:elapsed] = (event[:elapsed] || 0) * 2
+  end
 
   def phase_sound(event, online)
     elapsed = event[:elapsed]

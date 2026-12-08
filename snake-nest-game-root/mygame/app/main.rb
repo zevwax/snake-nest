@@ -1470,6 +1470,7 @@ module Main
     end
     step = @net_animation
     return unless step
+    normalize_plate_phase(step, true)
     step[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if step[:type] == :phase_burn
     step[:elapsed] += 1
     phase_sound(step, true)
@@ -2208,6 +2209,7 @@ module Main
     end
     return unless @animation
     event = @animation
+    normalize_plate_phase(event, false)
     event[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if event[:type] == :phase_burn
     event[:elapsed] += 1
     phase_sound(event, false)
