@@ -1787,7 +1787,6 @@ module Main
   def encounter_result_screen
     frame("ENCOUNTER #{@encounter} / 3", 'ENCOUNTER COMPLETE')
     outcome_heading(true)
-    label(640, 390, 'The shop awaits.', 18, [0, 170, 170], 1)
     label(640, 355, "RUBIES  #{@fangs || 0}", 18, [255, 0, 0], 1)
     open_shop if button(520, 280, 240, 50, 'VISIT SHOP')
   end
@@ -3053,7 +3052,7 @@ module Main
         index = @bonus_page * 8 + n
         x = 190 + n * 110
         card(x, 350, card_id(entry), card_foil?(entry), @bonus_selected == index, 100, 180, nil, true, entry)
-        label(x + 50, 340, "#{entry[:attack_multiplier] || 1}x / #{entry[:dice] || 1}D6", 13, [0, 200, 200], 1)
+        label(x + 50, 340, "#{entry[:attack_multiplier] || 1}x / #{entry[:dice] || 1}D6", 13, [0, 200, 200], 1) unless @bonus_type == :duplicate
         bonus_select_run_card(index) if button(x, 285, 100, 36, 'SELECT')
       end
       @bonus_page -= 1 if button(390, 220, 100, 35, 'PREV', @bonus_page > 0)

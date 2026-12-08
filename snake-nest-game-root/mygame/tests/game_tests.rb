@@ -4847,3 +4847,38 @@ def test_burn_with_plates_still_runs_full_effect args, assert
   assert.equal! nil, game.instance_variable_get(:@animation)
   assert.equal! 0, game.instance_variable_get(:@energy)
 end
+
+def test_victory_and_duplicate_screen_omit_requested_labels args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@encounter, 1)
+  game.instance_variable_set(:@fangs, 3)
+  game.instance_variable_set(:@click, nil)
+  ['en', 'ru'].each do |language|
+    game.instance_variable_set(:@language, language)
+    args.outputs[:nest_scene].primitives.clear
+    game.encounter_result_screen
+    texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
+    assert.true! !texts.include?(game.translate('The shop awaits.'))
+    assert.true! texts.include?(game.translate('YOU WIN'))
+    assert.true! texts.include?(game.translate('VISIT SHOP'))
+  end
+  game.instance_variable_set(:@run_deck, [{ id: 'snake' }, { id: 'alpha', attack_multiplier: 2, dice: 2 }])
+  game.instance_variable_set(:@bonus_page, 0)
+  game.instance_variable_set(:@bonus_message, '')
+  game.instance_variable_set(:@bonus_message_error, false)
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@bonus_type, :duplicate)
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_screen
+  texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
+  assert.true! !texts.include?('1x / 1D6')
+  assert.true! !texts.include?('2x / 2D6')
+  assert.equal! 2, texts.count { |t| t == 'SELECT' }
+  game.instance_variable_set(:@bonus_type, :remove)
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_screen
+  texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
+  assert.true! texts.include?('1x / 1D6')
+  assert.true! texts.include?('2x / 2D6')
+end
