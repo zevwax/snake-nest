@@ -5,6 +5,7 @@ module SnakeNestLocalization
     'IMMORTAL - Cannot be lost on defeat.' => 'БЕССМЕРТНЫЙ - Не теряется при поражении.',
     'ACCOUNT' => 'АККАУНТ', 'SIGN IN OR CREATE ACCOUNT' => 'ВОЙТИ ИЛИ СОЗДАТЬ АККАУНТ',
     'SIGN IN' => 'ВОЙТИ', 'SIGN UP' => 'РЕГИСТРАЦИЯ', 'CREATE ACCOUNT' => 'СОЗДАТЬ АККАУНТ', 'SIGN OUT' => 'ВЫЙТИ',
+    'GLOSSARY' => 'ГЛОССАРИЙ', 'NEW' => 'НОВОЕ',
     'RUBIES' => 'РУБИНЫ', 'PLAYER' => 'ИГРОК', 'OPPONENT' => 'СОПЕРНИК', 'COMPUTER' => 'КОМПЬЮТЕР',
     'DISCARD' => 'СБРОС', 'HAND' => 'РУКА', 'TABLE' => 'СТОЛ',
     'MOUSE' => 'МЫШЬ', 'NUTRITIOUS' => 'ПИТАТЕЛЬНЫЙ', 'SIDE' => 'САЙД', 'MAIN' => 'ОСНОВНАЯ', 'SIDE DECK' => 'САЙД КОЛОДА', 'MAIN DECK' => 'ОСН. КОЛОДА',

@@ -117,6 +117,7 @@ module SnakeNestProgressCloud
 
   def progress_defaults
     SnakeNestProgressCodec::PROGRESS_FIELDS.each { |field| instance_variable_set("@#{field}", nil) }
+    @glossary_seen = SnakeNestGlossary::GLOSSARY_STARTER.dup
     @glitch_reward_granted = false
     @foils = Main::STARTER.dup
     @immortal_voucher_indices = [0, 1, 2, 3]
@@ -142,6 +143,12 @@ module SnakeNestProgressCloud
     snapshot = progress_parse_snapshot(data)
     foils = snapshot[:foils]
     indices = snapshot[:equipped]
+    seen = snapshot[:glossary_seen]
+    raise 'Invalid glossary' unless seen.nil? || (seen.is_a?(Array) && seen.length <= Main::CARDS.length && seen.uniq.length == seen.length && seen.all? { |id| Main::CARDS[id] })
+    bonus_new = snapshot[:bonus_new_ids]
+    raise 'Invalid new cards' unless bonus_new.nil? || (bonus_new.is_a?(Array) && bonus_new.length <= 3 && bonus_new.all? { |id| Main::CARDS[id] })
+    online_new = snapshot[:glossary_online_new]
+    raise 'Invalid online discoveries' unless online_new.nil? || (online_new.is_a?(Hash) && online_new.length <= 6 && online_new.all? { |lane, id| lane.is_a?(Integer) && lane.between?(0, 5) && Main::CARDS[id] })
     reward = snapshot[:glitch_reward_granted]
     raise 'Invalid Hacker reward' unless reward.nil? || reward == true || reward == false
     count = snapshot[:started_battles]
@@ -249,6 +256,10 @@ module SnakeNestProgressCloud
     migrated_health = migrate_battle_player_health
     migrated = migrated || migrated_health
     restore_dice_animations
+    if decoded && !decoded.key?(:glossary_seen)
+      glossary_migrate_legacy
+      migrated = true
+    end
     if @progress_enter_menu
       resumable = [:battle, :map, :shop, :bonus, :encounter_result, :run_victory, :result, :online, :online_battle, :online_result]
       @resume_screen = @screen if resumable.include?(@screen)

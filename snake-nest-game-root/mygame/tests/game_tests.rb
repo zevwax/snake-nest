@@ -2608,7 +2608,7 @@ def test_main_menu_buttons_match_longest_label_in_both_languages args, assert
       args.outputs[:nest_scene].primitives.clear
       game.menu
       buttons = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/ui/buttons/derived/button_from_') }
-      assert.equal! resume ? 6 : 5, buttons.length
+      assert.equal! resume ? 7 : 6, buttons.length
       assert.equal! 1, buttons.map { |p| p[:w] }.uniq.length
       assert.equal! 1, buttons.map { |p| p[:path].split('_chars_')[0] }.uniq.length
       assert.equal! 1, buttons.map { |p| p[:x] }.uniq.length
@@ -3380,6 +3380,8 @@ def test_side_deck_drag_draws_mouse_and_ends_turn args, assert
   game.instance_variable_set(:@encounter, 1)
   game.start_battle
   348.times { game.update_battle_animation }
+  game.instance_variable_set(:@enemy_draw, Array.new(20) { 'snake' })
+  game.instance_variable_set(:@enemy_hand, Array.new(4) { 'snake' })
   game.instance_variable_set(:@draw, [{ id: 'alpha' }])
   game.instance_variable_set(:@hand, [])
   mouse = args.inputs.mouse
@@ -4914,4 +4916,163 @@ def test_battle_phase_labels_and_finish_fit_blueprint_frames args, assert
     assert.true! glyphs.all? { |v| v[:x] >= frame[:x] + 2 && v[:x] + v[:w] <= frame[:x] + frame[:w] - 2 && v[:y] >= frame[:y] + 2 && v[:y] + v[:h] <= frame[:y] + frame[:h] - 2 }
     assert.true! fill[:x] + fill[:w] < frame[:x]
   end
+end
+
+def test_glossary_defaults_unlocks_and_account_snapshot args, assert
+  game = new_game
+  game.tick args
+  assert.equal! ['snake', 'double', 'alpha', 'mouse'], game.glossary_seen
+  assert.true! game.glossary_discover('poison')
+  assert.equal! false, game.glossary_discover('poison')
+  assert.equal! false, game.glossary_discover('not_a_card')
+  snapshot = game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))
+  assert.true! snapshot[:glossary_seen].include?('poison')
+  game.progress_defaults
+  assert.equal! ['snake', 'double', 'alpha', 'mouse'], game.glossary_seen
+  assert.true! !game.glossary_seen.include?('poison')
+end
+
+def test_glossary_unknown_card_is_black_only_and_known_card_has_tooltip args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :glossary)
+  game.instance_variable_set(:@glossary_page, 0)
+  args.inputs.mouse.x = 222
+  args.inputs.mouse.y = 460
+  game.instance_variable_set(:@tooltip, nil)
+  args.outputs[:nest_scene].primitives.clear
+  game.glossary_screen
+  hidden = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/glossary/unknown.png') }
+  assert.equal! Main::CARDS.length - 4, hidden.length
+  assert.equal! 'mouse', game.instance_variable_get(:@tooltip)[:id]
+  # Hacker is the second card; its opaque silhouette must not reveal a tooltip.
+  args.inputs.mouse.x = 352
+  args.inputs.mouse.y = 460
+  game.instance_variable_set(:@tooltip, nil)
+  args.outputs[:nest_scene].primitives.clear
+  game.glossary_screen
+  assert.equal! nil, game.instance_variable_get(:@tooltip)
+  game.glossary_discover('hacker')
+  game.glossary_screen
+  assert.equal! 'hacker', game.instance_variable_get(:@tooltip)[:id]
+end
+
+def test_glossary_card_choices_have_exactly_one_unknown_and_only_reveal_when_visible args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  100.times do
+    options = game.glossary_choice_cards
+    assert.equal! 3, options.length
+    assert.equal! 3, options.uniq.length
+    assert.equal! 1, options.count { |id| !game.glossary_seen.include?(id) }
+    assert.true! (options & SnakeNestGlossary::GLOSSARY_SPECIAL).empty?
+  end
+  game.begin_bonus(:cards, :map)
+  options = game.instance_variable_get(:@bonus_choices)
+  unknown = options.find { |id| !game.glossary_seen.include?(id) }
+  game.instance_variable_set(:@transition, { to: :bonus, elapsed: 15 })
+  game.glossary_reveal_choices
+  assert.true! !game.glossary_seen.include?(unknown)
+  game.instance_variable_set(:@transition, nil)
+  game.glossary_reveal_choices
+  assert.true! game.glossary_seen.include?(unknown)
+  assert.equal! [unknown], game.instance_variable_get(:@bonus_new_ids)
+  game.glossary_reveal_choices
+  assert.equal! [unknown], game.instance_variable_get(:@bonus_new_ids)
+  game.instance_variable_set(:@glossary_seen, Main::CARDS.keys.dup)
+  assert.equal! 3, game.glossary_choice_cards.length
+  assert.equal! 0, game.glossary_choice_cards.count { |id| !game.glossary_seen.include?(id) }
+end
+
+def test_glossary_offline_enemy_deck_has_at_most_one_unseen_card args, assert
+  game = new_game
+  game.tick args
+  100.times do
+    deck = game.glossary_offline_enemy_deck
+    unknown = deck.select { |id| !game.glossary_seen.include?(id) }
+    assert.equal! 1, unknown.length
+    assert.true! (unknown & SnakeNestGlossary::GLOSSARY_SPECIAL).empty?
+  end
+  game.instance_variable_set(:@glossary_seen, Main::CARDS.keys.dup)
+  assert.equal! 0, game.glossary_offline_enemy_deck.count { |id| !game.glossary_seen.include?(id) }
+end
+
+def test_glossary_new_badge_follows_first_enemy_play_online_and_offline args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
+  game.instance_variable_set(:@player, [nil, nil, nil, nil])
+  game.instance_variable_set(:@enemy_energy, 5)
+  game.instance_variable_set(:@enemy_hand, ['poison'])
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [{ type: :enemy_play, duration: 2 }])
+  game.update_battle_animation
+  event = game.instance_variable_get(:@animation)
+  assert.equal! 'poison', event[:id]
+  assert.equal! true, event[:glossary_new]
+  assert.true! game.glossary_seen.include?('poison')
+  game.update_battle_animation
+  assert.equal! true, game.instance_variable_get(:@enemy)[event[:lane]][:glossary_new]
+  game.instance_variable_set(:@screen, :online_battle)
+  view = { 'player' => 0, 'turn' => 1, 'me' => { 'board' => [nil, nil, nil, nil], 'energy' => 2 }, 'enemy' => { 'board' => [nil, nil, nil, nil], 'energy' => 3, 'hand_count' => 1 } }
+  game.instance_variable_set(:@net_visual, view)
+  game.instance_variable_set(:@net_events, [])
+  game.instance_variable_set(:@net_animation, nil)
+  game.instance_variable_set(:@net_steps, [{ type: :place, owner: :enemy, lane: 1, id: 'armor', unit: { 'id' => 'armor', 'hp' => 5, 'max_hp' => 5 }, energy: 1, duration: 2 }])
+  game.update_online_animation
+  assert.true! game.glossary_seen.include?('armor')
+  assert.equal! true, game.instance_variable_get(:@net_animation)[:glossary_new]
+  game.glossary_online_board(view)
+  assert.equal! 'armor', game.instance_variable_get(:@glossary_online_new)[1]
+  game.update_online_animation
+  game.glossary_online_board(view)
+  assert.equal! 'armor', game.instance_variable_get(:@glossary_online_new)[1]
+  view['enemy']['board'][1] = nil
+  game.glossary_online_board(view)
+  assert.equal! nil, game.instance_variable_get(:@glossary_online_new)[1]
+end
+
+def test_glossary_legacy_migration_and_special_rewards args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, ['snake', 'snake', 'double', 'alpha', 'poison'])
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@enemy, [{ id: 'hacker' }, nil, nil, nil])
+  game.instance_variable_set(:@enemy_hand, ['armor', 'cobra', 'flyer'])
+  game.instance_variable_set(:@enemy_draw, ['armor', 'cobra', 'moon', 'snake'])
+  game.glossary_migrate_legacy
+  assert.true! game.glossary_seen.include?('poison')
+  assert.true! game.glossary_seen.include?('hacker')
+  remaining = game.instance_variable_get(:@enemy_hand) + game.instance_variable_get(:@enemy_draw)
+  assert.true! remaining.count { |id| !game.glossary_seen.include?(id) } <= 1
+  game.instance_variable_set(:@progress_loaded, true)
+  game.instance_variable_set(:@account_id, 'example')
+  game.instance_variable_set(:@account_confirmed_email, 'a@example.com')
+  game.instance_variable_set(:@glitch_reward_granted, false)
+  assert.true! game.grant_hacker_email_voucher
+  assert.true! game.glossary_seen.include?('glitch_hacker')
+end
+
+
+def test_glossary_treasure_vouchers_do_not_reveal_unseen_cards args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  30.times do
+    game.begin_bonus(:treasure, :map)
+    choices = game.instance_variable_get(:@bonus_choices)
+    assert.equal! 2, choices.length
+    assert.true! choices.all? { |id| game.glossary_seen.include?(id) }
+  end
+end
+
+def test_glossary_online_badge_snapshot_roundtrip args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@glossary_online_new, { 1 => 'poison' })
+  snapshot = game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))
+  assert.equal!({ 1 => 'poison' }, snapshot[:glossary_online_new])
+  game.progress_validate_snapshot(DR.parse_json(game.progress_snapshot_json))
 end

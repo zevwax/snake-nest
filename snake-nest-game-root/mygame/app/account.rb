@@ -7,6 +7,7 @@ module SnakeNestAccount
     return false if @glitch_reward_granted
     return false unless @foils.is_a?(Array) && @foils.length < 10000
     @foils << 'glitch_hacker'
+    glossary_discover('glitch_hacker')
     @glitch_reward_granted = true
     @progress_dirty = true
     voucher_record_hacker_reward

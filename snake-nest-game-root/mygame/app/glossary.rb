@@ -1,0 +1,140 @@
+# Per-account discoveries. Ordinary cards have controlled offline introductions;
+# Mouse, Hacker and Glitch Hacker follow their own special availability rules.
+module SnakeNestGlossary
+  GLOSSARY_STARTER = ['snake', 'double', 'alpha', 'mouse']
+  GLOSSARY_SPECIAL = ['mouse', 'hacker', 'glitch_hacker']
+  GLOSSARY_PAGE_SIZE = 14
+
+  def glossary_seen
+    @glossary_seen ||= GLOSSARY_STARTER.dup
+  end
+
+  def glossary_discover(id)
+    return false unless Main::CARDS[id] && !glossary_seen.include?(id)
+    glossary_seen << id
+    @progress_dirty = true
+    true
+  end
+
+  def glossary_regular_cards
+    Main::CARDS.keys.reject { |id| GLOSSARY_SPECIAL.include?(id) }
+  end
+
+  def glossary_choice_cards
+    pool = glossary_regular_cards
+    known = pool.select { |id| glossary_seen.include?(id) }
+    unseen = pool - known
+    return pool.shuffle.first(3) if unseen.empty?
+    (known.shuffle.first(2) + [unseen.sample]).shuffle
+  end
+
+  def glossary_offline_enemy_deck
+    pool = glossary_regular_cards
+    known = pool.select { |id| glossary_seen.include?(id) }
+    unseen = pool - known
+    known = ['snake', 'double', 'alpha'] if known.empty?
+    deck = (known + known + ['snake', 'snake']).shuffle
+    deck.insert(rand(deck.length + 1), unseen.sample) unless unseen.empty?
+    deck
+  end
+
+  # A pre-feature save may have multiple unknown cards in the opponent's
+  # private hand/deck. Keep at most one single introduction, never leak them.
+  def glossary_migrate_enemy_deck
+    return unless @screen == :battle || @resume_screen == :battle
+    return unless @enemy_draw.is_a?(Array) && @enemy_hand.is_a?(Array)
+    pool = glossary_regular_cards
+    known = pool.select { |id| glossary_seen.include?(id) }
+    known = ['snake', 'double', 'alpha'] if known.empty?
+    allow = (pool - known).sample
+    used = false
+    [@enemy_hand, @enemy_draw].each do |deck|
+      deck.map! do |id|
+        if pool.include?(id) && !glossary_seen.include?(id)
+          if id == allow && !used
+            used = true
+            id
+          else
+            known.sample
+          end
+        else
+          id
+        end
+      end
+    end
+  end
+
+  def glossary_migrate_legacy
+    @glossary_seen = GLOSSARY_STARTER.dup
+    (@foils || []).each { |id| glossary_discover(id) }
+    (@run_deck || []).each { |entry| glossary_discover(card_id(entry)) }
+    (@enemy || []).each { |unit| glossary_discover(unit[:id]) if unit }
+    glossary_discover('glitch_hacker') if @glitch_reward_granted
+    glossary_migrate_enemy_deck
+    @progress_dirty = true
+  end
+
+  def glossary_reveal_choices
+    return if @bonus_new_ids || @bonus_type != :cards || !@bonus_choices
+    return if @transition && transition_alpha >= 255
+    @bonus_new_ids = []
+    @bonus_choices.each { |id| @bonus_new_ids << id if glossary_discover(id) }
+  end
+
+  def glossary_online_reveal(step)
+    return unless step[:owner] == :enemy && step[:id]
+    @glossary_online_new ||= {}
+    @glossary_online_new.delete(step[:lane])
+    if glossary_discover(step[:id])
+      step[:glossary_new] = true
+      @glossary_online_new[step[:lane]] = step[:id]
+    end
+  end
+
+  def glossary_online_board(view)
+    return unless view && view['enemy'] && view['enemy']['board']
+    @glossary_online_new ||= {}
+    view['enemy']['board'].each_with_index do |unit, lane|
+      if unit
+        id = unit['id']
+        @glossary_online_new.delete(lane) if @glossary_online_new[lane] != id
+        @glossary_online_new[lane] = id if glossary_discover(id)
+      else
+        placing = @net_animation && @net_animation[:type] == :place && @net_animation[:owner] == :enemy && @net_animation[:lane] == lane
+        @glossary_online_new.delete(lane) unless placing
+      end
+    end
+  end
+
+  def glossary_new_badge(primitives)
+    text = translate('NEW')
+    width = editor_chars(text).length * 6
+    x = 42 - width - 2
+    primitives << { x: x, y: 57, w: width + 2, h: 10, path: :solid, r: 0, g: 0, b: 0 }
+    card_pixel_text(primitives, text, x + 1 + width / 2, 58, width, 1, [0, 255, 255])
+  end
+
+  def glossary_screen
+    frame('GLOSSARY', '')
+    label(640, 655, 'GLOSSARY', 18, [0, 220, 220], 1)
+    # A shared dark backing makes a genuinely black silhouette visible without
+    # revealing its name, artwork, stats, or tooltip.
+    rect(160, 175, 960, 440, [0, 35, 35], 235)
+    ids = Main::CARDS.keys
+    @glossary_page ||= 0
+    last = [((ids.length - 1) / GLOSSARY_PAGE_SIZE).to_i, 0].max
+    @glossary_page = [[@glossary_page, 0].max, last].min
+    (ids[@glossary_page * GLOSSARY_PAGE_SIZE, GLOSSARY_PAGE_SIZE] || []).each_with_index do |id, i|
+      x = 212 + (i % 7) * 130
+      y = i < 7 ? 450 : 250
+      if glossary_seen.include?(id)
+        card(x, y, id, false, false, Main::CARD_W, Main::CARD_H)
+      else
+        scene_primitives << { x: x, y: y, w: Main::CARD_W, h: Main::CARD_H, path: 'sprites/nest/glossary/unknown.png', scale_quality_enum: 0 }
+      end
+    end
+    @glossary_page -= 1 if button(330, 95, 100, 35, 'PREV', @glossary_page > 0)
+    label(640, 123, "#{@glossary_page + 1} / #{last + 1}", 14, [0, 180, 180], 1)
+    @glossary_page += 1 if button(850, 95, 100, 35, 'NEXT', @glossary_page < last)
+  end
+end

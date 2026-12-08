@@ -11,6 +11,7 @@ require 'app/device.rb'
 require 'app/error_notice.rb'
 require 'app/battle_ui.rb'
 require 'app/hacker_tooltip.rb'
+require 'app/glossary.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
@@ -28,6 +29,7 @@ module Main
   include SnakeNestErrorNotice
   include SnakeNestBattleUI
   include SnakeNestHackerTooltip
+  include SnakeNestGlossary
   CARDS = {
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
@@ -168,6 +170,7 @@ module Main
     when :account_devices then device_screen
     when :account_loading then progress_loading_screen
     when :menu then menu
+    when :glossary then glossary_screen
     when :play then play_menu
     when :voucher_top then voucher_top_screen
     when :difficulty then difficulty_screen
@@ -227,6 +230,7 @@ module Main
       when :settings then root + [['SETTINGS', :settings]]
       when :sound_settings then root + [['SETTINGS', :settings], ['SOUND', :sound_settings]]
       when :deck then root + [['DECK', :deck]]
+      when :glossary then root + [['GLOSSARY', :glossary]]
       when :play then root + [['PLAY', :play]]
       when :difficulty then root + [['PLAY', :play], ['DIFFICULTY', :difficulty]]
       when :voucher_top then root + [['ONLINE TOP', :voucher_top]]
@@ -391,6 +395,7 @@ module Main
   def setup
     @ready = true
     @language = 'en'
+    @glossary_seen = SnakeNestGlossary::GLOSSARY_STARTER.dup
     account_setup
     progress_cloud_reset
     release_setup
@@ -644,15 +649,16 @@ module Main
   end
 
   def menu
-    items = ['PLAY', 'DECK', 'SETTINGS', 'ONLINE TOP', 'EXIT']
+    items = ['PLAY', 'DECK', 'SETTINGS', 'ONLINE TOP', 'EXIT', 'GLOSSARY']
     items << 'CONTINUE' if @resume_screen
     with_button_group(items) do
+      switch_screen(:glossary) if menu_nav_button(520, 305, 240, 46, 'GLOSSARY')
       switch_screen(:play) if menu_nav_button(520, 250, 240, 46, 'PLAY')
       switch_screen(:deck) if menu_nav_button(520, 195, 240, 46, 'DECK')
       switch_screen(:settings) if menu_nav_button(520, 140, 240, 46, 'SETTINGS')
       voucher_top_open if menu_nav_button(520, 85, 240, 46, 'ONLINE TOP', !!@account_token)
       switch_screen(:quit) if menu_nav_button(520, 30, 240, 46, 'EXIT')
-      if @resume_screen && menu_nav_button(520, 305, 240, 46, 'CONTINUE')
+      if @resume_screen && menu_nav_button(520, 360, 240, 46, 'CONTINUE')
         destination = @resume_screen
         @resume_screen = nil
         switch_screen(destination)
@@ -760,6 +766,7 @@ module Main
     @phase_draw_choice = false
     @net_search_error = false
     @net_token = nil
+    @glossary_online_new = {}
     @net_request = nil
     @net_view = nil
     @net_visual = nil
@@ -1463,6 +1470,7 @@ module Main
           @net_visual['enemy']['hand_count'] -= 1
         end
       elsif step[:type] == :place
+        glossary_online_reveal(step)
         if step[:owner] == :me && step[:hand_index]
           @net_visual['me']['hand'].delete_at(step[:hand_index])
         elsif step[:owner] == :enemy && step[:id] != 'hacker'
@@ -1682,7 +1690,7 @@ module Main
         start_y = step[:owner] == :me ? PLAYER_HAND_Y : ENEMY_HAND_Y
         end_y = step[:owner] == :me ? PLAYER_ROW_Y : ENEMY_ROW_Y
         if step[:owner] == :enemy
-          enemy_card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false)
+          enemy_card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, step[:glossary_new])
         else
           card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false)
         end
@@ -1715,6 +1723,7 @@ module Main
     me = view['me']
     enemy = view['enemy']
     return unless me && enemy
+    glossary_online_board(view)
     @phase_draw_choice = false if view['turn'] != view['player']
     my_turn = view['turn'] == view['player'] && !online_animating? && !@net_history_due
     battle_table(enemy['hp'], me['hp'], phase_visible_energy(enemy['energy'], true, true), phase_visible_energy(me['energy'], false, true), enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1], true, enemy['username'], enemy['rubies'] || 0, me['rubies'] || 0)
@@ -1724,7 +1733,7 @@ module Main
       u = enemy['board'][lane]
       if u
         offset = online_attack_offset(:enemy, lane)
-        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u, nil, u)
+        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u, nil, u, (@glossary_online_new || {})[lane] == u['id'])
       end
       u = me['board'][lane]
       if u
@@ -1741,7 +1750,7 @@ module Main
       u = enemy['board'][lane]
       if u
         offset = online_attack_offset(:enemy, lane)
-        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u, nil, u)
+        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u, nil, u, (@glossary_online_new || {})[lane] == u['id'])
       end
       u = me['board'][lane]
       if u
@@ -1996,8 +2005,7 @@ module Main
     @enemy_energy = 2
     @enemy_fangs = 0
     @enemy_discard = []
-    enemy_pool = @encounter == 1 ? ['snake', 'snake', 'double'] : ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer', 'masochist', 'anteater', 'moon']
-    @enemy_draw = (enemy_pool + enemy_pool + ['snake', 'snake']).shuffle
+    @enemy_draw = glossary_offline_enemy_deck
     @enemy_hand = []
     @turn = 1
     @hacker_autoplay_done = false
@@ -2024,6 +2032,7 @@ module Main
     lane = @enemy.index(nil)
     return if lane.nil?
     @enemy[lane] = make_unit('hacker', false, 999)
+    @enemy[lane][:glossary_new] = glossary_discover('hacker')
     @hacker_autoplay_done = true
     @progress_dirty = true
     play_card_sound
@@ -2206,6 +2215,7 @@ module Main
           affordable = @enemy_hand.index { |id| CARDS[id][:cost] <= @enemy_energy }
           if affordable
             @animation[:id] = @enemy_hand.delete_at(affordable)
+            @animation[:glossary_new] = glossary_discover(@animation[:id])
             @enemy_energy -= CARDS[@animation[:id]][:cost]
           end
         end
@@ -2290,6 +2300,7 @@ module Main
         play_card_sound
         hp = event[:id] == 'mouse' ? 1 : rand(6) + 1
         @enemy[event[:lane]] = make_unit(event[:id], false, hp)
+        @enemy[event[:lane]][:glossary_new] = event[:glossary_new] if event[:glossary_new]
         if event[:id] != 'mouse'
           @enemy[event[:lane]][:dice_rolls] = [hp]
           @animation_queue.unshift({ type: :dice, owner: :enemy, lane: event[:lane], value: hp, duration: D6_TOTAL_TICKS })
@@ -2453,7 +2464,7 @@ module Main
       end
     else
       target_x = board_lane_x(event[:lane])
-      enemy_card(640 + (target_x - 640) * eased, ENEMY_HAND_Y + (ENEMY_ROW_Y - ENEMY_HAND_Y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false)
+      enemy_card(640 + (target_x - 640) * eased, ENEMY_HAND_Y + (ENEMY_ROW_Y - ENEMY_HAND_Y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, event[:glossary_new])
     end
   end
 
@@ -2609,7 +2620,7 @@ module Main
   # Composite each card to a texture so art, frame and live stats tilt together.
   # The small perspective deformation is driven by mouse position, then eased
   # back to flat when the pointer leaves. Hit testing stays on the original slot.
-  def card(x, y, id, foil = false, selected = false, w = 120, h = 160, hp = nil, hoverable = true, entry = nil, die_unit = nil, render_index = nil, board_unit = nil)
+  def card(x, y, id, foil = false, selected = false, w = 120, h = 160, hp = nil, hoverable = true, entry = nil, die_unit = nil, render_index = nil, board_unit = nil, new_badge = false)
     w, h = CARD_W, CARD_H
     data = CARDS[id]
     return unless data
@@ -2655,6 +2666,7 @@ module Main
       p << { x: dx, y: 0, w: 16, h: 32, path: "sprites/nest/resources_13830/d6/result/#{value}.png", scale_quality_enum: 0 }
     end
     card_wound_tokens(p, die_unit)
+    glossary_new_badge(p) if new_badge || ((board_unit || die_unit) && ((board_unit || die_unit)[:glossary_new] || (board_unit || die_unit)['glossary_new']))
     p << { x: 0, y: 0, w: 43, h: 67, r: 255, g: 0, b: 0, primitive_marker: :border } if selected
 
     @card_tilts ||= {}
@@ -2853,14 +2865,18 @@ module Main
     @bonus_page = 0
     @bonus_message = BONUS_DESCRIPTIONS[type]
     @bonus_message_error = false
-    if type == :cards || type == :treasure
-      @bonus_choices = (CARDS.keys - ['hacker', 'mouse', 'glitch_hacker']).shuffle.first(type == :cards ? 3 : 2)
+    @bonus_new_ids = nil
+    if type == :cards
+      @bonus_choices = glossary_choice_cards
+    elsif type == :treasure
+      @bonus_choices = glossary_regular_cards.select { |id| glossary_seen.include?(id) }.shuffle.first(2)
     end
     switch_screen(:bonus)
   end
 
   def complete_bonus
     @bonus_slots = nil
+    @bonus_new_ids = nil
     switch_screen(@bonus_return)
   end
 
@@ -3022,6 +3038,7 @@ module Main
   end
 
   def bonus_screen
+    glossary_reveal_choices
     frame(BONUS_NAMES[@bonus_type], 'RUN ENCOUNTER')
     rect(1100, 535, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
     scene_primitives << { x: 1102, y: 537, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
@@ -3032,7 +3049,7 @@ module Main
         if @bonus_type == :treasure
           voucher(x, 330, id, 120, 190)
         else
-          card(x, 330, id, false, false, 120, 190)
+          card(x, 330, id, false, false, 120, 190, nil, true, nil, nil, nil, nil, (@bonus_new_ids || []).include?(id))
         end
         choose_bonus_card(index) if button(x, 265, 120, 40, 'CHOOSE')
       end if @bonus_choices

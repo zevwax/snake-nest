@@ -2,7 +2,7 @@
 # Symbols and hash keys are tagged explicitly so combat state round-trips.
 module SnakeNestProgressCodec
   PROGRESS_FIELDS = [
-    :foils, :equipped, :immortal_voucher_indices, :glitch_reward_granted, :suspended_foils, :music_volume, :sfx_volume, :language,
+    :foils, :equipped, :glossary_seen, :glossary_online_new, :bonus_new_ids, :immortal_voucher_indices, :glitch_reward_granted, :suspended_foils, :music_volume, :sfx_volume, :language,
     :completed_runs, :run_counted, :counted_match_token, :started_battles, :counted_started_match_token, :difficulty, :master_unlocked, :run_difficulty, :location_number, :run_endless,
     :run_deck, :run_earned_foils, :run_staked_indices, :encounter, :boss_battle, :fangs, :map,
     :player, :enemy, :hand, :draw, :discard, :player_hp, :enemy_hp, :battle_health_version,
@@ -72,7 +72,7 @@ module SnakeNestProgressCodec
       data[field] = value
     end
     screen = @transition && @transition[:to] != :quit ? @transition[:to] : @screen
-    screen = :menu if [:auth_choice, :accounts, :account_login, :account_password, :account_register, :account_settings, :account_loading, :settings, :sound_settings].include?(screen)
+    screen = :menu if [:auth_choice, :accounts, :glossary, :account_login, :account_password, :account_register, :account_settings, :account_loading, :settings, :sound_settings].include?(screen)
     data[:screen] = screen
     '{"format":1,"ambient_volume":' + (@ambient_volume || 25).to_s + ',"snapshot":' + progress_encode_value(data) + '}'
   end
