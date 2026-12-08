@@ -127,9 +127,9 @@ module Main
     end
     if @transition
       advance_transition
-      if @transition && @transition[:elapsed] > TRANSITION_PHASE_TICKS * 2
-        render_scene(false)
-      end
+      # Render targets must be populated every tick. Reusing :nest_scene
+      # without drawing it can expose DragonRuby's checkerboard placeholder.
+      render_scene(false)
     else
       @click = args.inputs.mouse.click
       if @screen == :map

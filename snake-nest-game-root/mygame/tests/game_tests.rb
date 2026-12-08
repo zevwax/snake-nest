@@ -1357,7 +1357,8 @@ def test_fast_progress_load_cancels_login_transition args, assert
   assert.equal! nil, game.instance_variable_get(:@transition)
   game.progress_cloud_response(:load, { 'revision' => 0, 'state' => nil })
   assert.equal! true, game.progress_apply_loaded
-  assert.equal! :menu, game.instance_variable_get(:@screen)
+  assert.equal! :account_loading, game.instance_variable_get(:@screen)
+  assert.equal! :menu, game.instance_variable_get(:@transition)[:to]
 end
 
 def test_battle_progress_restores_state_and_account_language args, assert
@@ -4610,4 +4611,41 @@ def test_scale_audio_arrival_and_fire_timing args, assert
     assert.equal! 'sfx_scale_token_is_burning', game.instance_variable_get(:@scale_sounds)[3]
     assert.equal! 4, game.instance_variable_get(:@scale_sounds).length
   end
+end
+
+def test_transition_populates_scene_each_tick_including_final_frame args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :account_password)
+  game.instance_variable_set(:@in_tick, true)
+  game.switch_screen(:menu)
+  game.instance_variable_set(:@in_tick, false)
+  45.times do |i|
+    args.outputs[:nest_scene].primitives.clear
+    args.outputs.primitives.clear
+    game.tick args
+    assert.true! !args.outputs[:nest_scene].primitives.empty?, "transition frame #{i + 1} must populate render target"
+    assert.true! args.outputs.primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_scene }
+  end
+  assert.equal! :menu, game.instance_variable_get(:@screen)
+  assert.equal! nil, game.instance_variable_get(:@transition)
+end
+
+def test_async_login_progress_fades_to_menu args, assert
+  game = new_game
+  game.tick args
+  def game.progress_cache_read; nil; end
+  def game.progress_cache_write(*args); end
+  game.instance_variable_set(:@screen, :account_loading)
+  game.instance_variable_set(:@in_tick, true)
+  game.instance_variable_set(:@progress_enter_menu, true)
+  game.instance_variable_set(:@progress_loaded_state, nil)
+  assert.true! game.progress_apply_loaded
+  assert.equal! :account_loading, game.instance_variable_get(:@screen)
+  assert.equal! :menu, game.instance_variable_get(:@transition)[:to]
+  assert.equal! 0, game.transition_alpha
+  30.times { game.advance_transition }
+  assert.equal! :menu, game.instance_variable_get(:@screen)
+  assert.equal! 255, game.transition_alpha
+  game.instance_variable_set(:@in_tick, false)
 end

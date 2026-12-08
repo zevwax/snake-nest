@@ -239,6 +239,7 @@ module SnakeNestProgressCloud
     use_cache = cache && cache['dirty'] == true && cache['revision'].to_i == @progress_revision && !same_copy
     source = use_cache ? cache['state'] : remote
     decoded = source ? progress_validate_snapshot(source) : nil
+    previous_screen = @screen
     progress_defaults
     decoded.each { |field, value| instance_variable_set("@#{field}", value) } if decoded
     @ambient_volume = @music_volume if decoded && !decoded.key?(:ambient_volume)
@@ -275,6 +276,13 @@ module SnakeNestProgressCloud
     grant_hacker_email_voucher
     progress_cache_write(progress_snapshot_json, @progress_dirty)
     DR.stop_text_input
+    # Applying a login result is asynchronous and used to jump straight to
+    # the menu, bypassing the same fade used by user-initiated navigation.
+    if @in_tick && previous_screen == :account_loading && @screen != previous_screen
+      destination = @screen
+      @screen = previous_screen
+      switch_screen(destination)
+    end
     true
   rescue
     @progress_loaded = false
