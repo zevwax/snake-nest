@@ -137,8 +137,16 @@ module SnakeNestBattlePhases
 
   def render_phase_deck_prompt
     mouse = @args.inputs.mouse
-    decks = [Main::SIDE_PILE_X, Main::LEFT_PILE_X]
-    return if decks.any? { |x| point_in?(mouse, x, Main::PLAYER_HAND_Y, Main::CARD_W, Main::CARD_H) }
+    deck_positions = [Main::SIDE_PILE_X, Main::LEFT_PILE_X]
+    return if deck_positions.any? { |x| point_in?(mouse, x, Main::PLAYER_HAND_Y, Main::CARD_W, Main::CARD_H) }
+    main_cards = if @screen == :online_battle
+      view = @net_visual || @net_view
+      view && view['me'] && view['me']['deck']
+    else
+      @draw
+    end
+    decks = [Main::SIDE_PILE_X]
+    decks << Main::LEFT_PILE_X if main_cards && !main_cards.empty?
     frame = ((Kernel.tick_count / 6).to_i % 6).to_s.rjust(2, '0')
     decks.each do |x|
       scene_primitives << { x: x, y: Main::PLAYER_HAND_Y, w: Main::CARD_W, h: Main::CARD_H, path: "sprites/nest/resources_b3e8b69/card_slots/frames/available_#{frame}.png", scale_quality_enum: 0 }

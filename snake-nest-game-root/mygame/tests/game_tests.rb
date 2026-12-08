@@ -4206,6 +4206,7 @@ def test_battle_phase_finish_prompts_both_decks_and_blocks_play args, assert
   game.start_battle
   294.times { game.update_battle_animation }
   game.instance_variable_set(:@phase_draw_choice, true)
+  game.instance_variable_set(:@draw, [{ id: 'snake' }])
   assert.equal! 2, game.battle_phase_index
   game.instance_variable_set(:@selected, 0)
   hand = game.instance_variable_get(:@hand).length
@@ -4447,4 +4448,33 @@ def test_plate_phase_duration_and_online_initial_sequence args, assert
   assert.equal! :phase_begin, steps[0][:type]
   assert.equal! 54, steps[0][:duration]
   assert.equal! :deal, steps[1][:type]
+end
+
+def test_draw_phase_prompts_only_nonempty_main_deck args, assert
+  game = new_game
+  game.tick args
+  args.inputs.mouse.x = 10
+  args.inputs.mouse.y = 10
+  [:battle, :online_battle].each do |screen|
+    game.instance_variable_set(:@screen, screen)
+    [[], ['snake']].each do |deck|
+      if screen == :battle
+        game.instance_variable_set(:@draw, deck)
+      else
+        game.instance_variable_set(:@net_visual, { 'me' => { 'deck' => deck } })
+      end
+      args.outputs[:nest_scene].primitives.clear
+      game.render_phase_deck_prompt
+      primitives = args.outputs[:nest_scene].primitives
+      frames = primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_slots/frames/available_') }
+      assert.equal! deck.empty? ? [Main::SIDE_PILE_X] : [Main::SIDE_PILE_X, Main::LEFT_PILE_X], frames.map { |p| p[:x] }
+      draw_labels = primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] == 'DRAW' }
+      assert.equal! deck.empty? ? 1 : 2, draw_labels.length
+    end
+  end
+  args.inputs.mouse.x = Main::LEFT_PILE_X + 5
+  args.inputs.mouse.y = Main::PLAYER_HAND_Y + 5
+  args.outputs[:nest_scene].primitives.clear
+  game.render_phase_deck_prompt
+  assert.equal! 0, args.outputs[:nest_scene].primitives.length
 end
