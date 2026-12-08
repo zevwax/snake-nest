@@ -74,7 +74,7 @@ module SnakeNestProgressCodec
     screen = @transition && @transition[:to] != :quit ? @transition[:to] : @screen
     screen = :menu if [:auth_choice, :accounts, :account_login, :account_password, :account_register, :account_settings, :account_loading, :settings, :sound_settings].include?(screen)
     data[:screen] = screen
-    '{"format":1,"snapshot":' + progress_encode_value(data) + '}'
+    '{"format":1,"ambient_volume":' + (@ambient_volume || 25).to_s + ',"snapshot":' + progress_encode_value(data) + '}'
   end
 
   def progress_parse_snapshot(data)
@@ -82,6 +82,7 @@ module SnakeNestProgressCodec
     decoded = progress_decode_value(data['snapshot'])
     raise 'Invalid snapshot' unless decoded.is_a?(Hash)
     raise 'Invalid fields' unless decoded.keys.all? { |key| PROGRESS_FIELDS.include?(key) }
+    decoded[:ambient_volume] = data['ambient_volume'] if data.key?('ambient_volume')
     decoded
   end
 end

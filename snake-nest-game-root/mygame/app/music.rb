@@ -5,8 +5,8 @@ module SnakeNestMusic
   MUSIC_FADE_TICKS = 60
 
   def update_audio_background
-    @args.audio[:theme] ||= { input: 'sounds/ambient/ambient.mp3', looping: true, gain: @music_volume / 100.0 }
-    @args.audio[:theme][:gain] = @music_volume / 100.0
+    @args.audio[:theme] ||= { input: 'sounds/ambient/ambient.mp3', looping: true, gain: (@ambient_volume || 25) / 100.0 }
+    @args.audio[:theme][:gain] = (@ambient_volume || 25) / 100.0
     music_update
   end
 

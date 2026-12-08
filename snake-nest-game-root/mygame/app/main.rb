@@ -403,7 +403,7 @@ module Main
     @immortal_voucher_indices = [0, 1, 2, 3]
     @equipped = [0, 1, 2, 3]
     @suspended_foils = []
-    @music_volume, @sfx_volume = [25, 100]
+    @music_volume, @sfx_volume, @ambient_volume = [25, 100, 25]
     @sfx_seq = 0
     # Legacy shared files are deliberately not imported into an arbitrary account.
     DR.set_window_size 1280, 720
@@ -463,10 +463,13 @@ module Main
   end
 
   def change_volume(channel, amount)
-    return false unless [:music, :effects].include?(channel) && amount.is_a?(Integer)
+    return false unless [:music, :effects, :ambient].include?(channel) && amount.is_a?(Integer)
     if channel == :music
       @music_volume = [[@music_volume + amount, 0].max, 100].min
-      @args.audio[:theme][:gain] = @music_volume / 100.0 if @args && @args.audio[:theme]
+      @args.audio[:music][:gain] = @music_volume / 100.0 if @args && @args.audio[:music] && !@music_fade
+    elsif channel == :ambient
+      @ambient_volume = [[(@ambient_volume || 25) + amount, 0].max, 100].min
+      @args.audio[:theme][:gain] = @ambient_volume / 100.0 if @args && @args.audio[:theme]
     else
       @sfx_volume = [[@sfx_volume + amount, 0].max, 100].min
       if @args
@@ -708,6 +711,10 @@ module Main
       change_volume(:effects, 10)
       play_card_sound
     end
+    label(290, 250, 'AMBIENT', 20, [0, 220, 220])
+    label(640, 250, "#{@ambient_volume}%", 20, [0, 220, 220], 1)
+    change_volume(:ambient, -10) if button(800, 200, 100, 50, '-')
+    change_volume(:ambient, 10) if button(920, 200, 100, 50, '+')
   end
 
   def play_menu

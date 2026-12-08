@@ -82,7 +82,7 @@ module SnakeNestLocalization
     'Confirm your email change by email.' => 'Подтверди смену адреса по почте.',
     'SETTINGS' => 'НАСТРОЙКИ', 'SOUND AND ACCOUNT' => 'ЗВУК И АККАУНТ',
     'SOUND' => 'ЗВУК', 'ACCOUNT - NOT READY' => 'АККАУНТ — В РАЗРАБОТКЕ',
-    'MUSIC AND SOUND EFFECTS' => 'МУЗЫКА И ЗВУКОВЫЕ ЭФФЕКТЫ', 'MUSIC' => 'МУЗЫКА', 'SOUND EFFECTS' => 'ЗВУКОВЫЕ ЭФФЕКТЫ',
+    'MUSIC AND SOUND EFFECTS' => 'МУЗЫКА И ЗВУКОВЫЕ ЭФФЕКТЫ', 'MUSIC' => 'МУЗЫКА', 'AMBIENT' => 'АМБИЕНТ', 'SOUND EFFECTS' => 'ЗВУКОВЫЕ ЭФФЕКТЫ',
     'PLAY' => 'ИГРАТЬ', 'DECK' => 'КОЛОДА', 'EXIT' => 'ВЫХОД', 'BACK' => 'НАЗАД',
     'CHOOSE YOUR PATH' => 'ВЫБЕРИ СВОЙ ПУТЬ', 'A path opens beneath the table.' => 'Под столом открывается путь.',
     'OFFLINE' => 'ОФЛАЙН', 'ONLINE' => 'ОНЛАЙН',

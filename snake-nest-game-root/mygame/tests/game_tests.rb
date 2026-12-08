@@ -1106,7 +1106,7 @@ def test_sound_settings_round_trip_and_independent_gain args, assert
   game.instance_variable_set(:@sfx_volume, 100)
   assert.equal! true, game.change_volume(:music, 10)
   assert.equal! [35, 100], game.instance_variable_get(:@written_audio)
-  assert.equal! 0.35, args.audio[:theme][:gain]
+  assert.equal! 0.25, args.audio[:theme][:gain]
   game.play_sound('cardslot_hover')
   channel = args.audio[:snake_sfx_1]
   assert.equal! 'sounds/sfx/cardslot_hover.wav', channel[:input]
@@ -1114,7 +1114,7 @@ def test_sound_settings_round_trip_and_independent_gain args, assert
   game.change_volume(:effects, -30)
   assert.equal! [35, 70], game.instance_variable_get(:@written_audio)
   assert.equal! 0.7, channel[:gain]
-  assert.equal! 0.35, args.audio[:theme][:gain]
+  assert.equal! 0.25, args.audio[:theme][:gain]
   game.change_volume(:effects, -1000)
   assert.equal! 0, game.instance_variable_get(:@sfx_volume)
   game.change_volume(:music, 1000)
@@ -2137,6 +2137,7 @@ def test_legacy_vouchers_migrate_restore_missing_and_save args, assert
   game.instance_variable_set(:@immortal_voucher_indices, nil)
   decoded = game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))
   decoded.delete(:immortal_voucher_indices)
+  decoded.delete(:ambient_volume)
   old = DR.parse_json('{"format":1,"snapshot":' + game.progress_encode_value(decoded) + '}')
   def game.progress_cache_read; nil; end
   def game.progress_cache_write(snapshot, dirty); @written_cache = [snapshot, dirty]; end
@@ -4281,4 +4282,51 @@ def test_online_finish_button_sends_phase_action args, assert
   game.instance_variable_set(:@click, TestClick.new(252, 428))
   game.render_battle_phases(true, game.instance_variable_get(:@net_visual))
   assert.equal! 'finish_play', game.instance_variable_get(:@phase_test_sent)
+end
+
+def test_ambient_volume_is_independent_and_saved args, assert
+  game = new_game
+  game.tick args
+  assert.equal! 0.25, args.audio[:theme][:gain]
+  original_music = args.audio[:music][:gain]
+  game.change_volume(:ambient, 35)
+  assert.equal! 0.6, args.audio[:theme][:gain]
+  assert.equal! original_music, args.audio[:music][:gain]
+  game.change_volume(:music, 10)
+  assert.equal! 0.6, args.audio[:theme][:gain]
+  assert.equal! 0.35, args.audio[:music][:gain]
+  game.change_volume(:effects, -50)
+  assert.equal! 0.6, args.audio[:theme][:gain]
+  saved = DR.parse_json(game.progress_snapshot_json)
+  assert.equal! 60, game.progress_validate_snapshot(saved)[:ambient_volume]
+  game.instance_variable_set(:@ambient_volume, 99)
+  game.progress_defaults
+  assert.equal! 25, game.instance_variable_get(:@ambient_volume)
+  game.change_volume(:ambient, -1000)
+  assert.equal! 0, game.instance_variable_get(:@ambient_volume)
+  game.change_volume(:ambient, 1000)
+  assert.equal! 100, game.instance_variable_get(:@ambient_volume)
+end
+
+def test_legacy_audio_progress_uses_old_music_for_ambient args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@music_volume, 70)
+  data = game.progress_decode_value(DR.parse_json(game.progress_snapshot_json)['snapshot'])
+  data.delete(:ambient_volume)
+  legacy = { 'format' => 1, 'snapshot' => DR.parse_json(game.progress_encode_value(data)) }
+  game.progress_cloud_reset
+  game.progress_cloud_response(:load, { 'revision' => 0, 'state' => legacy })
+  assert.equal! true, game.progress_apply_loaded
+  assert.equal! 70, game.instance_variable_get(:@ambient_volume)
+  game.update_audio_background
+  assert.equal! 0.7, args.audio[:theme][:gain]
+  game.instance_variable_set(:@ambient_volume, 101)
+  rejected = false
+  begin
+    game.progress_validate_snapshot(DR.parse_json(game.progress_snapshot_json))
+  rescue
+    rejected = true
+  end
+  assert.true! rejected
 end

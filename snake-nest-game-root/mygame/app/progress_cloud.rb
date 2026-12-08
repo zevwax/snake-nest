@@ -131,6 +131,7 @@ module SnakeNestProgressCloud
     @master_unlocked = false
     @music_volume = 25
     @sfx_volume = 100
+    @ambient_volume = 25
     @language = 'en'
     @screen = :menu
     @drag = nil
@@ -154,6 +155,7 @@ module SnakeNestProgressCloud
     staked = snapshot[:run_staked_indices]
     raise 'Invalid staked vouchers' unless staked.nil? || (staked.is_a?(Array) && staked.uniq.length == staked.length && staked.all? { |i| i.is_a?(Integer) && i >= 0 && i < foils.length })
     raise 'Invalid audio' unless [:music_volume, :sfx_volume].all? { |key| snapshot[key].is_a?(Integer) && snapshot[key].between?(0, 100) }
+    raise 'Invalid ambient' if snapshot.key?(:ambient_volume) && !(snapshot[:ambient_volume].is_a?(Integer) && snapshot[:ambient_volume].between?(0, 100))
     raise 'Invalid difficulty' unless [:easy, :normal, :hard, :master].include?(snapshot[:difficulty]) && [true, false].include?(snapshot[:master_unlocked])
     raise 'Invalid language' if snapshot.key?(:language) && !['en', 'ru'].include?(snapshot[:language])
     raise 'Invalid screen' unless PROGRESS_SCREENS.include?(snapshot[:screen])
@@ -239,6 +241,7 @@ module SnakeNestProgressCloud
     decoded = source ? progress_validate_snapshot(source) : nil
     progress_defaults
     decoded.each { |field, value| instance_variable_set("@#{field}", value) } if decoded
+    @ambient_volume = @music_volume if decoded && !decoded.key?(:ambient_volume)
     # Missing field in an old snapshot is distinct from fresh account defaults.
     @immortal_voucher_indices = nil if decoded && !decoded.key?(:immortal_voucher_indices)
     migrated = migrate_starter_vouchers
