@@ -70,10 +70,8 @@ module SnakeNestBattleUI
     battle_vertical_label(1026, 634, 'SIDE DECK', true)
     username = (@account_fields && @account_fields[:username]) || ''
     username = translate('PLAYER') if username.empty?
-    battle_vertical_label(204, 34, editor_chars(username)[0, 24].join, false, false)
-    battle_vertical_label(1060, 672, editor_chars(enemy_name || translate('OPPONENT'))[0, 24].join, true, false)
-    battle_ruby_count(player_rubies)
-    battle_ruby_count(enemy_rubies, true)
+    battle_vertical_label(32, 34, editor_chars(username)[0, 24].join, false, false)
+    battle_vertical_label(1238, 672, editor_chars(enemy_name || translate('OPPONENT'))[0, 24].join, true, false)
   end
 
   def battle_draw_token(x, y, name, enemy_wound = false)

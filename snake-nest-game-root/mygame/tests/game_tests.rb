@@ -2348,7 +2348,7 @@ def test_all_scene_sprites_share_menu_grid args, assert
   game.battle_screen
   game.snap_scene_primitives(args.outputs[:nest_scene].primitives)
   items = args.outputs[:nest_scene].primitives
-  table = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_e3d2ddf/battle_table_overlay.png' }
+  table = items.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_5299979/battle_table_overlay.png' }
   assert.equal! [1280, 720], [table[:w], table[:h]]
   card_target = args.outputs[:nest_card_0]
   die = card_target.primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/3.png' }
@@ -3491,8 +3491,8 @@ def test_new_battle_blueprint_uses_player_names_and_saved_rubies args, assert
   texts = parts.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   assert.true! texts.include?('my_username')
   assert.true! texts.include?('rival_name')
-  assert.true! texts.include?('7')
-  assert.true! texts.include?('4')
+  assert.true! !texts.include?('7')
+  assert.true! !texts.include?('4')
   assert.true! texts.include?('САЙД КОЛОДА')
   assert.true! texts.include?('СБРОС')
   table = parts.find { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/battle_table_overlay.png') }
@@ -4282,7 +4282,7 @@ def test_online_finish_button_sends_phase_action args, assert
   game.instance_variable_set(:@net_animation, nil)
   game.instance_variable_set(:@net_steps, [])
   game.instance_variable_set(:@net_events, [])
-  game.instance_variable_set(:@click, TestClick.new(252, 428))
+  game.instance_variable_set(:@click, TestClick.new(348, 320))
   game.render_battle_phases(true, game.instance_variable_get(:@net_visual))
   assert.equal! 'finish_play', game.instance_variable_get(:@phase_test_sent)
 end
@@ -4589,4 +4589,25 @@ def test_restored_burn_uses_gif_duration args, assert
   game.instance_variable_set(:@net_animation, { type: :phase_burn, owner: :me, elapsed: 29, duration: 30 })
   game.update_online_animation
   assert.equal! 84, game.instance_variable_get(:@net_animation)[:duration]
+end
+
+def test_scale_audio_arrival_and_fire_timing args, assert
+  game = new_game
+  game.tick args
+  def game.play_sound(name); (@scale_sounds ||= []) << name; end
+  [:phase_begin, :enemy_begin, :new_turn].each do |type|
+    game.instance_variable_set(:@scale_sounds, [])
+    (1..54).each { |t| game.phase_sound({ type: type, elapsed: t, duration: 54 }, false) }
+    assert.equal! ['sfx_on_scale_token_placed', 'sfx_on_scale_token_placed'], game.instance_variable_get(:@scale_sounds)
+  end
+  [:me, :enemy].each do |owner|
+    game.instance_variable_set(:@scale_sounds, [])
+    (1..54).each { |t| game.phase_sound({ type: :phase_begin, owner: owner, elapsed: t, duration: 54 }, true) }
+    assert.equal! 2, game.instance_variable_get(:@scale_sounds).length
+    (1..30).each { |t| game.phase_sound({ type: :plate, owner: owner, elapsed: t, duration: 30 }, true) }
+    assert.equal! 3, game.instance_variable_get(:@scale_sounds).length
+    (1..84).each { |t| game.phase_sound({ type: :phase_burn, owner: owner, elapsed: t, duration: 84 }, true) }
+    assert.equal! 'sfx_scale_token_is_burning', game.instance_variable_get(:@scale_sounds)[3]
+    assert.equal! 4, game.instance_variable_get(:@scale_sounds).length
+  end
 end

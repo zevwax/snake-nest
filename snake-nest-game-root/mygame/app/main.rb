@@ -1052,7 +1052,7 @@ module Main
   def play_sound(name)
     return unless @args
     @sfx_seq = ((@sfx_seq || 0) + 1) % 32
-    @args.audio["snake_sfx_#{@sfx_seq}".to_sym] = { input: "sounds/sfx/#{name}.wav", gain: (@sfx_volume || 100) / 100.0 }
+    @args.audio["snake_sfx_#{@sfx_seq}".to_sym] = { input: "sounds/sfx/#{name}.#{name == 'sfx_scale_token_is_burning' ? 'mp3' : 'wav'}", gain: (@sfx_volume || 100) / 100.0 }
   end
 
   def play_card_sound
@@ -1094,7 +1094,7 @@ module Main
   end
 
   def battle_table(enemy_hp, player_hp, enemy_energy, player_energy, enemy_hand_count, enemy_deck_count, enemy_discard_id, player_deck_count, player_discard_id, player_discard_foil = false, enemy_name = nil, enemy_rubies = nil, player_rubies = nil, enemy_max_hp = 9, player_max_hp = 9)
-    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/resources_e3d2ddf/battle_table_overlay.png', scale_quality_enum: 0 }
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/resources_5299979/battle_table_overlay.png', scale_quality_enum: 0 }
     pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id, false, true)
     pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', enemy_deck_count, nil, false, true)
     enemy_card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false, nil, nil, :side_enemy)
@@ -1472,6 +1472,7 @@ module Main
     return unless step
     step[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if step[:type] == :phase_burn
     step[:elapsed] += 1
+    phase_sound(step, true)
     play_sound('on_die_rolling_animation_started') if step[:type] == :dice && step[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS + 9
     if step[:type] == :strike && step[:elapsed] == 16
       online_strike(step)
@@ -2209,6 +2210,7 @@ module Main
     event = @animation
     event[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if event[:type] == :phase_burn
     event[:elapsed] += 1
+    phase_sound(event, false)
     play_sound('on_die_rolling_animation_started') if event[:type] == :dice && event[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS + 9
     if event[:type] == :attack && event[:elapsed] == 16
       @record_wounds = true

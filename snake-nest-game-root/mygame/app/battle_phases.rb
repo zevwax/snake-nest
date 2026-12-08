@@ -10,6 +10,18 @@ module SnakeNestBattlePhases
   BURN_FIRE_TICKS = BURN_FIRE_FRAME_TICKS.inject(0) { |total, ticks| total + ticks }
   BURN_PHASE_TICKS = BURN_FIRE_TICKS + 2 * BURN_FADE_TICKS + 2 * BURN_WAIT_TICKS
 
+  def phase_sound(event, online)
+    elapsed = event[:elapsed]
+    begin_types = online ? [:phase_begin] : [:phase_begin, :enemy_begin, :new_turn]
+    if begin_types.include?(event[:type]) && [PLATE_FLIGHT_TICKS, PLATE_PHASE_TICKS].include?(elapsed)
+      play_sound('sfx_on_scale_token_placed')
+    elsif [:plate, :enemy_plate].include?(event[:type]) && elapsed == event[:duration]
+      play_sound('sfx_on_scale_token_placed')
+    elsif event[:type] == :phase_burn && elapsed == BURN_FADE_TICKS + BURN_WAIT_TICKS
+      play_sound('sfx_scale_token_is_burning')
+    end
+  end
+
   def burn_darkness(elapsed)
     fade = BURN_FADE_TICKS.to_f
     end_fade = BURN_PHASE_TICKS - BURN_FADE_TICKS
@@ -126,22 +138,21 @@ module SnakeNestBattlePhases
       ['+2 Plates', 'Play cards', 'Draw 1 card', 'Cards attack', 'Plates burn']
     end
     headers = @language == 'ru' ? ['ВАШ ХОД', 'ХОД ВРАГА'] : ['YOUR TURN', 'ENEMY TURN']
-    # A 195x109 reference occupies the free left margin, at 2x.
-    x = 120
-    top = 462
-    rect(0, top - 9 * 22 - 20, 360, 222, [0, 0, 0], 220)
+    # The current blueprint places the opponent's five phases above ours.
+    x = 188
+    top = 464
+    display_idx = (idx + 5) % 10
     10.times do |i|
       y = top - i * 22
-      rect(x - 2, y - 17, editor_chars(lines[i % 5]).length * 12 + 4, 18, [0, 205, 205]) if i == idx
-      label(x, y + 3, lines[i % 5], 16, i == idx ? [0, 0, 0] : [0, 165, 165])
+      rect(x - 2, y - 17, editor_chars(lines[i % 5]).length * 12 + 4, 18, [0, 205, 205]) if i == display_idx
+      label(x, y + 3, lines[i % 5], 16, i == display_idx ? [0, 0, 0] : [0, 165, 165])
     end
-    label(2, top - 2 * 22 + 3, headers[0], 16, [0, 165, 165])
-    label(2, top - 7 * 22 + 3, headers[1], 16, [0, 165, 165])
-    rect(112, top - 9 * 22 - 17, 2, 220, [0, 145, 145])
+    label(32, top - 2 * 22 + 3, headers[1], 16, [0, 165, 165])
+    label(44, top - 7 * 22 + 3, headers[0], 16, [0, 165, 165])
+    rect(168, top - 9 * 22 - 17, 2, 220, [0, 145, 145])
     if idx == 1
-      rect(102, top - 22 - 10, 2, 8, [0, 220, 220])
-      rect(104, top - 22 - 8, 2, 4, [0, 220, 220])
-      rect(106, top - 22 - 7, 2, 2, [0, 220, 220])
+      rect(162, top - 7 * 22 - 10, 2, 8, [0, 220, 220])
+      rect(164, top - 7 * 22 - 8, 2, 4, [0, 220, 220])
     end
     render_phase_plate_flight(online)
     # Only the local play phase offers Finish; drawing directly still works.
@@ -152,9 +163,9 @@ module SnakeNestBattlePhases
     end
     if idx == 1 && enabled && !@drag
       text = @language == 'ru' ? 'ГОТОВО' : 'Finish'
-      xbutton = @language == 'ru' ? 280 : 248
+      xbutton = @language == 'ru' ? 370 : 344
       width = 78
-      ybutton = top - 22 - 18
+      ybutton = top - 6 * 22 - 18
       scene_primitives << { x: xbutton, y: ybutton, w: width, h: 20, path: 'sprites/nest/resources_0e32418/finish_frame.png', scale_quality_enum: 0 }
       label(xbutton + width / 2, ybutton + 19, text, 16, [0, 185, 185], 1)
       if hit?(xbutton, ybutton, width, 20)
