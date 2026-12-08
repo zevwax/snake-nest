@@ -74,6 +74,40 @@ module SnakeNestBattleUI
     battle_vertical_label(1238, 672, editor_chars(enemy_name || translate('OPPONENT'))[0, 24].join, true, false)
   end
 
+  # The card being dragged or dealt has already left its visual stack.
+  def visible_main_deck_count(count, online = false, enemy = false)
+    result = count.to_i
+    drag_kind = online ? :online_main_deck : :offline_main_deck
+    result -= 1 if !enemy && drag_origin?(drag_kind, 0)
+    step = online ? @net_animation : nil
+    if step && step[:type] == :deal && step[:source] != :side && ((step[:owner] == :enemy) == enemy)
+      result -= 1
+    end
+    [result, 0].max
+  end
+
+  # Populate the draw card's own render target before it flips from its back.
+  # It has a stable identity, independent of cards appearing or disappearing.
+  def warm_main_deck_card(entry, online = false)
+    return unless entry
+    step = online ? @net_animation : @animation
+    return if step && (online ? step[:type] == :deal && step[:owner] == :me : step[:type] == :draw)
+    id = online ? entry : card_id(entry)
+    card(-200, -200, id, false, false, Main::CARD_W, Main::CARD_H, nil, false, online ? nil : entry, nil, :draw_preview)
+  end
+
+  def card_wound_tokens(primitives, unit)
+    return unless unit
+    hp = unit[:hp] || unit['hp']
+    maximum = unit[:max_hp] || unit['max_hp']
+    return unless hp.is_a?(Numeric) && maximum.is_a?(Numeric)
+    count = [[maximum.to_i - hp.to_i, 0].max, maximum.to_i].min
+    count.times do |i|
+      primitives << { x: 9 + (i % 3) * 8, y: 22 + ((i / 3).to_i % 4) * 7,
+        w: 13, h: 14, path: 'sprites/nest/resources_6b3a0f5/screens/battle/wound_token.png', scale_quality_enum: 0 }
+    end
+  end
+
   def battle_draw_token(x, y, name, enemy_wound = false)
     width, height = name == 'scale_token.png' ? [30, 24] : [26, 28]
     scene_primitives << { x: x, y: y, w: width, h: height,

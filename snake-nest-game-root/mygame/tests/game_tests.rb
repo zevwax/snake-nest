@@ -1076,7 +1076,7 @@ def test_threefold_text_and_temporary_card_removal args, assert
   args.outputs[:nest_card_0].primitives.clear
   game.card(100, 100, 'alpha', true, true, 101, 141, 5)
   assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/card_frame.png' }
-  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:source_x] == 30 && p[:source_y] == 352 }
+  assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:source_x] == game.card_glyph_position('D')[0] && p[:source_y] == 384 - game.card_glyph_position('D')[1] - 8 }
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_card_0].primitives.clear
   game.card(100, 100, 'snake', false, false, 101, 141)
@@ -4665,4 +4665,60 @@ def test_old_saved_plate_flights_keep_progress_and_new_timing args, assert
     game.normalize_plate_phase(event, true)
     assert.equal! [108, 26], [event[:duration], event[:elapsed]]
   end
+end
+
+def test_card_health_label_never_changes_and_damage_tokens_follow_card args, assert
+  game = new_game
+  game.tick args
+  [nil, 5, 2].each do |hp|
+    args.outputs[:nest_card_0].primitives.clear
+    game.instance_variable_set(:@card_index, 0)
+    unit = hp ? { id: 'alpha', hp: hp, max_hp: 5, dice_rolls: [5] } : nil
+    game.card(100, 100, 'alpha', false, false, 86, 134, hp, false, nil, unit)
+    p = args.outputs[:nest_card_0].primitives
+    hp_glyphs = p.select { |v| v.is_a?(Hash) && v[:path] == 'sprites/nest/fonts/dinowyde_wip.png' && v[:y] == 3 && v[:x] >= 25 }
+    assert.equal! ['D', '6'].map { |c| game.card_glyph_position(c)[0] }, hp_glyphs.map { |v| v[:source_x] }
+    wounds = p.select { |v| v.is_a?(Hash) && v[:path].to_s.end_with?('wound_token.png') }
+    assert.equal! (hp ? 5 - hp : 0), wounds.length
+  end
+  args.outputs[:nest_card_0].primitives.clear
+  game.instance_variable_set(:@card_index, 0)
+  game.enemy_card(100, 100, 'snake', false, false, 86, 134, 2, false, nil, { 'id' => 'snake', 'hp' => 2, 'max_hp' => 4 })
+  assert.equal! 2, args.outputs[:nest_card_0].primitives.count { |v| v.is_a?(Hash) && v[:path].to_s.end_with?('wound_token.png') }
+  assert.equal! 180, args.outputs[:nest_scene].primitives[-1][:angle]
+end
+
+def test_last_main_card_disappears_from_stack_while_dragged_and_returned args, assert
+  game = new_game
+  game.tick args
+  [:offline_main_deck, :online_main_deck].each do |kind|
+    online = kind == :online_main_deck
+    game.instance_variable_set(:@net_animation, nil)
+    game.instance_variable_set(:@screen, online ? :online_battle : :battle)
+    game.instance_variable_set(:@drag, { kind: kind, index: 0 })
+    assert.equal! 0, game.visible_main_deck_count(1, online)
+    assert.equal! 1, game.visible_main_deck_count(2, online)
+    game.instance_variable_set(:@return_drag, game.instance_variable_get(:@drag))
+    game.instance_variable_set(:@drag, nil)
+    assert.equal! 0, game.visible_main_deck_count(1, online)
+    game.instance_variable_set(:@return_drag, nil)
+    assert.equal! 1, game.visible_main_deck_count(1, online)
+  end
+  game.instance_variable_set(:@net_animation, { type: :deal, owner: :me, source: :main })
+  assert.equal! 0, game.visible_main_deck_count(1, true)
+  assert.equal! 1, game.visible_main_deck_count(1, true, true)
+end
+
+def test_main_deck_flip_has_stable_prewarmed_target args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@animation, nil)
+  args.outputs[:nest_card_draw_preview].primitives.clear
+  game.warm_main_deck_card({ id: 'alpha' })
+  assert.true! args.outputs[:nest_card_draw_preview].primitives.any? { |v| v.is_a?(Hash) && v[:path] == 'sprites/nest/resources_56ee/card/card_frame.png' }
+  args.outputs[:nest_scene].primitives.clear
+  game.instance_variable_set(:@hand, [])
+  game.instance_variable_set(:@animation, { type: :draw, source: :main, id: 'alpha', entry: { id: 'alpha' }, elapsed: 1, duration: 30 })
+  game.render_battle_animation
+  assert.true! args.outputs[:nest_scene].primitives.any? { |v| v.is_a?(Hash) && v[:path] == :nest_card_draw_preview }
 end

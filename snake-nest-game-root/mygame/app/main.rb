@@ -1096,11 +1096,11 @@ module Main
   def battle_table(enemy_hp, player_hp, enemy_energy, player_energy, enemy_hand_count, enemy_deck_count, enemy_discard_id, player_deck_count, player_discard_id, player_discard_foil = false, enemy_name = nil, enemy_rubies = nil, player_rubies = nil, enemy_max_hp = 9, player_max_hp = 9)
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/resources_5299979/battle_table_overlay.png', scale_quality_enum: 0 }
     pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id, false, true)
-    pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', enemy_deck_count, nil, false, true)
+    pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', visible_main_deck_count(enemy_deck_count, @screen == :online_battle, true), nil, false, true)
     enemy_card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false, nil, nil, :side_enemy)
     n = enemy_hand_count || 0
     n.times { |i| card_back(enemy_hand_card_x(i, n), ENEMY_HAND_Y, CARD_W, CARD_H, true) }
-    pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', player_deck_count)
+    pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', visible_main_deck_count(player_deck_count, @screen == :online_battle))
     card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false, nil, nil, :side_player)
     pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil)
     battle_blueprint_captions(enemy_name, enemy_rubies, player_rubies)
@@ -1663,7 +1663,7 @@ module Main
         if step[:owner] == :me
           dest = hand_card_x(view['me']['hand'].length, view['me']['hand'].length + 1)
           source_x = step[:source] == :side ? SIDE_PILE_X : LEFT_PILE_X
-          card(source_x + (dest - source_x) * t, PLAYER_HAND_Y, step[:id], true, false, CARD_W, CARD_H, nil, false)
+          card(source_x + (dest - source_x) * t, PLAYER_HAND_Y, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, nil, step[:source] == :side ? :side_player : :draw_preview)
         else
           source_x = step[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
           if step[:source] == :side
@@ -1765,6 +1765,7 @@ module Main
     render_battle_drop_targets
     finish_card_drag
     render_battle_phases(true, view)
+    warm_main_deck_card((me['deck'] || [])[0], true)
   end
 
   def online_result_screen(view)
@@ -2432,7 +2433,7 @@ module Main
     if event[:type] == :draw
       target_x = hand_card_x(@hand.length, @hand.length + 1)
       source_x = event[:source] == :side ? SIDE_PILE_X : LEFT_PILE_X
-      card(source_x + (target_x - source_x) * eased, PLAYER_HAND_Y, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
+      card(source_x + (target_x - source_x) * eased, PLAYER_HAND_Y, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry], nil, event[:source] == :side ? :side_player : :draw_preview)
     elsif event[:type] == :play
       target_x = board_lane_x(event[:lane])
       card(event[:from_x] + (target_x - event[:from_x]) * eased, event[:from_y] + (PLAYER_ROW_Y - event[:from_y]) * eased, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
@@ -2633,7 +2634,7 @@ module Main
     end
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
-    health_text = hp ? hp.to_s : (id == 'mouse' ? '1' : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6'))
+    health_text = id == 'mouse' ? '1' : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6')
     [[data[:cost].to_s, 7, 57], [translate(attack_text.to_s), 7, 3], [health_text, 35, 3]].each do |value, vx, vy|
       safe = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }[0, 3].join
       card_pixel_text(p, safe, vx, vy, 18, 1, [0, 0, 0])
@@ -2644,6 +2645,7 @@ module Main
       dx = (43 - 16 - step * (rolls.length - 1) + index * step).round
       p << { x: dx, y: 0, w: 16, h: 32, path: "sprites/nest/resources_13830/d6/result/#{value}.png", scale_quality_enum: 0 }
     end
+    card_wound_tokens(p, die_unit)
     p << { x: 0, y: 0, w: 43, h: 67, r: 255, g: 0, b: 0, primitive_marker: :border } if selected
 
     @card_tilts ||= {}
@@ -2757,6 +2759,7 @@ module Main
     render_dying_cards
     render_wounds
     render_battle_phases
+    warm_main_deck_card(@draw[0])
   end
 
   BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', river: 'RIVER', duplicate: 'DUPLICATE', treasure: 'TREASURE' }
