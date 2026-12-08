@@ -4882,3 +4882,36 @@ def test_victory_and_duplicate_screen_omit_requested_labels args, assert
   assert.true! texts.include?('1x / 1D6')
   assert.true! texts.include?('2x / 2D6')
 end
+
+def test_battle_phase_labels_and_finish_fit_blueprint_frames args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.start_battle
+  348.times { game.update_battle_animation }
+  game.instance_variable_set(:@drag, nil)
+  ['en', 'ru'].each do |language|
+    game.instance_variable_set(:@language, language)
+    game.instance_variable_set(:@click, nil)
+    args.outputs[:nest_scene].primitives.clear
+    game.render_battle_phases
+    p = args.outputs[:nest_scene].primitives
+    braces = p.find { |v| v.is_a?(Hash) && v[:path].to_s.end_with?('/phase_braces.png') }
+    assert.equal! [162, 250, 18, 218], [braces[:x], braces[:y], braces[:w], braces[:h]]
+    title = language == 'ru' ? 'Розыгрыш карт' : 'Play cards'
+    text_index = p.index { |v| v.is_a?(Hash) && v[:semantic_text] == title && v[:r] == 0 && v[:g] == 0 }
+    first = p[text_index]
+    fill = p[text_index - 1]
+    assert.equal! [184, 316, game.editor_chars(title).length * 12 + 6, 20], [fill[:x], fill[:y], fill[:w], fill[:h]]
+    assert.equal! [fill[:x] + 4, fill[:y] + 2], [first[:x], first[:y]]
+    frame_index = p.index { |v| v.is_a?(Hash) && v[:path].to_s.end_with?('/finish_frame.png') }
+    frame = p[frame_index]
+    black = p[frame_index - 1]
+    assert.equal! [frame[:x] + 2, frame[:y] + 2, frame[:w] - 4, frame[:h] - 4, 0, 0, 0], [black[:x], black[:y], black[:w], black[:h], black[:r], black[:g], black[:b]]
+    name = language == 'ru' ? 'ГОТОВО' : 'Finish'
+    text_index = p.index { |v| v.is_a?(Hash) && v[:semantic_text] == name }
+    glyphs = p[text_index, game.editor_chars(name).length]
+    assert.true! glyphs.all? { |v| v[:x] >= frame[:x] + 2 && v[:x] + v[:w] <= frame[:x] + frame[:w] - 2 && v[:y] >= frame[:y] + 2 && v[:y] + v[:h] <= frame[:y] + frame[:h] - 2 }
+    assert.true! fill[:x] + fill[:w] < frame[:x]
+  end
+end
