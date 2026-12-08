@@ -389,7 +389,7 @@ def test_online_journal_replays_without_skipping_or_duplicate_events args, asser
   142.times { game.update_online_animation }
   assert.equal! 9, game.instance_variable_get(:@net_visual)['enemy']['hp']
   assert.equal! 1, game.instance_variable_get(:@net_wounds).length
-  150.times { game.update_online_animation }
+  204.times { game.update_online_animation }
   assert.equal! 8, game.instance_variable_get(:@net_visual)['enemy']['hp']
   assert.equal! 1, game.instance_variable_get(:@net_visual)['turn']
   assert.equal! false, game.online_animating?
@@ -2859,7 +2859,7 @@ def test_initial_deal_and_end_of_turn_draws_are_sequential args, assert
   33.times { game.update_battle_animation }
   assert.equal! 5, game.instance_variable_get(:@hand).length
   assert.equal! 8, game.instance_variable_get(:@enemy_hand).length
-  550.times { game.update_battle_animation }
+  658.times { game.update_battle_animation }
   assert.equal! 2, game.instance_variable_get(:@turn)
   assert.equal! 2, game.instance_variable_get(:@energy)
   assert.equal! 5, game.instance_variable_get(:@hand).length
@@ -4513,4 +4513,80 @@ def test_draw_prompts_hide_during_deck_drag_and_return_on_cancel args, assert
     mouse.buttons.left.up = nil
     game.instance_variable_set(:@return_drag, nil)
   end
+end
+
+def test_burn_phase_follows_fire_gif_timeline_and_layers args, assert
+  game = new_game
+  game.tick args
+  mod = SnakeNestBattlePhases
+  assert.equal! 60, mod::BURN_FIRE_TICKS
+  assert.equal! 84, mod::BURN_PHASE_TICKS
+  assert.equal! 0.0, game.burn_darkness(0)
+  assert.equal! 0.5, game.burn_darkness(3)
+  assert.equal! 1.0, game.burn_darkness(6)
+  assert.equal! 1.0, game.burn_darkness(78)
+  assert.equal! 0.5, game.burn_darkness(81)
+  assert.equal! 0.0, game.burn_darkness(84)
+  assert.equal! nil, game.burn_fire_frame(11)
+  assert.equal! 0, game.burn_fire_frame(12)
+  assert.equal! 0, game.burn_fire_frame(17)
+  assert.equal! 1, game.burn_fire_frame(18)
+  assert.equal! 9, game.burn_fire_frame(71)
+  assert.equal! nil, game.burn_fire_frame(72)
+  game.instance_variable_set(:@energy, 2)
+  game.instance_variable_set(:@enemy_energy, 1)
+  [:player, :enemy].each do |owner|
+    game.instance_variable_set(:@animation, { type: :phase_burn, owner: owner, elapsed: 12, duration: 84 })
+    args.outputs[:nest_scene].primitives.clear
+    game.render_burn_effect(false, nil)
+    parts = args.outputs[:nest_scene].primitives
+    assert.true! parts[0][:path].to_s.end_with?(owner == :enemy ? 'burn_mask_enemy.png' : 'burn_mask_player.png')
+    assert.equal! 255, parts[0][:a]
+    assert.equal! owner == :enemy ? 1 : 2, parts.length - 1
+    assert.true! parts[1][:path].to_s.end_with?('/fire/00.png')
+    assert.equal! owner == :enemy ? 568 : 28, parts[1][:y]
+    game.instance_variable_get(:@animation)[:elapsed] = 72
+    args.outputs[:nest_scene].primitives.clear
+    game.render_burn_effect(false, nil)
+    assert.equal! 1, args.outputs[:nest_scene].primitives.length
+  end
+  view = { 'me' => { 'energy' => 2 }, 'enemy' => { 'energy' => 1 } }
+  game.instance_variable_set(:@net_animation, { type: :phase_burn, owner: :enemy, elapsed: 18 })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_burn_effect(true, view)
+  assert.true! args.outputs[:nest_scene].primitives[1][:path].to_s.end_with?('/fire/01.png')
+end
+
+def test_dice_sound_starts_150ms_after_roll_begins args, assert
+  game = new_game
+  game.tick args
+  def game.play_sound(name); (@sound_test ||= []) << name; end
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@animation, { type: :dice, owner: :player, lane: 0, elapsed: 0, duration: Main::D6_TOTAL_TICKS })
+  38.times { game.update_battle_animation }
+  assert.equal! nil, game.instance_variable_get(:@sound_test)
+  game.update_battle_animation
+  assert.equal! ['on_die_rolling_animation_started'], game.instance_variable_get(:@sound_test)
+  game.instance_variable_set(:@sound_test, nil)
+  game.instance_variable_set(:@net_events, [])
+  game.instance_variable_set(:@net_steps, [])
+  game.instance_variable_set(:@net_animation, { type: :dice, owner: :me, lane: 0, elapsed: 0, duration: Main::D6_TOTAL_TICKS })
+  38.times { game.update_online_animation }
+  assert.equal! nil, game.instance_variable_get(:@sound_test)
+  game.update_online_animation
+  assert.equal! ['on_die_rolling_animation_started'], game.instance_variable_get(:@sound_test)
+end
+
+def test_restored_burn_uses_gif_duration args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@animation, { type: :phase_burn, owner: :player, elapsed: 29, duration: 30 })
+  game.update_battle_animation
+  assert.equal! 84, game.instance_variable_get(:@animation)[:duration]
+  game.instance_variable_set(:@net_steps, [])
+  game.instance_variable_set(:@net_events, [])
+  game.instance_variable_set(:@net_animation, { type: :phase_burn, owner: :me, elapsed: 29, duration: 30 })
+  game.update_online_animation
+  assert.equal! 84, game.instance_variable_get(:@net_animation)[:duration]
 end

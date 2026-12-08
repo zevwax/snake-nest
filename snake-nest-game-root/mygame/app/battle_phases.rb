@@ -3,6 +3,46 @@ module SnakeNestBattlePhases
   # DragonRuby runs at 60 ticks/second: two consecutive 450 ms flights.
   PLATE_FLIGHT_TICKS = 27
   PLATE_PHASE_TICKS = 54
+  # fire.gif: 10 frames of 100 ms each; keep in sync with the imported GIF.
+  BURN_FADE_TICKS = 6
+  BURN_WAIT_TICKS = 6
+  BURN_FIRE_FRAME_TICKS = [6, 6, 6, 6, 6, 6, 6, 6, 6, 6]
+  BURN_FIRE_TICKS = BURN_FIRE_FRAME_TICKS.inject(0) { |total, ticks| total + ticks }
+  BURN_PHASE_TICKS = BURN_FIRE_TICKS + 2 * BURN_FADE_TICKS + 2 * BURN_WAIT_TICKS
+
+  def burn_darkness(elapsed)
+    fade = BURN_FADE_TICKS.to_f
+    end_fade = BURN_PHASE_TICKS - BURN_FADE_TICKS
+    return [[elapsed / fade, 0].max, 1].min if elapsed < BURN_FADE_TICKS
+    return [[(BURN_PHASE_TICKS - elapsed) / fade, 0].max, 1].min if elapsed >= end_fade
+    1.0
+  end
+
+  def burn_fire_frame(elapsed)
+    offset = elapsed - BURN_FADE_TICKS - BURN_WAIT_TICKS
+    return nil if offset < 0 || offset >= BURN_FIRE_TICKS
+    BURN_FIRE_FRAME_TICKS.each_with_index do |duration, index|
+      return index if offset < duration
+      offset -= duration
+    end
+    nil
+  end
+
+  def render_burn_effect(online, view)
+    burn = online ? @net_animation : @animation
+    return unless burn && burn[:type] == :phase_burn
+    elapsed = (burn[:elapsed] || 0).to_i
+    enemy = burn[:owner] == :enemy
+    opacity = (255 * burn_darkness(elapsed)).round
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: "sprites/nest/resources_0e32418/burn_mask_#{enemy ? 'enemy' : 'player'}.png", a: opacity, scale_quality_enum: 0 }
+    frame = burn_fire_frame(elapsed)
+    return if frame.nil?
+    energy = online ? (view[enemy ? 'enemy' : 'me']['energy'] || 0).to_i : (enemy ? @enemy_energy : @energy).to_i
+    [energy, 9].min.times do |i|
+      x, y = battle_scale_destination(enemy, i)
+      scene_primitives << { x: x - 3, y: enemy ? y + 24 - 118 : y, w: 36, h: 118, path: "sprites/nest/resources_0e32418/fire/#{frame.to_s.rjust(2, '0')}.png", angle: enemy ? 180 : 0, scale_quality_enum: 0 }
+    end
+  end
 
   def phase_begin_event(online)
     event = online ? @net_animation : @animation
@@ -104,17 +144,6 @@ module SnakeNestBattlePhases
       rect(106, top - 22 - 7, 2, 2, [0, 220, 220])
     end
     render_phase_plate_flight(online)
-    if idx == 4 || idx == 9
-      burn = online ? @net_animation : @animation
-      if burn && burn[:type] == :phase_burn
-        frame = ((burn[:elapsed] / 6).to_i % 10).to_s.rjust(2, '0')
-        energy = online ? (view[idx == 9 ? 'enemy' : 'me']['energy'] || 0).to_i : (idx == 9 ? @enemy_energy : @energy).to_i
-        [energy, 9].min.times do |i|
-          xfire, yfire = battle_scale_destination(idx == 9, i)
-          scene_primitives << { x: xfire, y: yfire, w: 36, h: 118, path: "sprites/nest/resources_0e32418/fire/#{frame}.png", angle: idx == 9 ? 180 : 0, scale_quality_enum: 0 }
-        end
-      end
-    end
     # Only the local play phase offers Finish; drawing directly still works.
     enabled = if online
       view && view['turn'] == view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving
@@ -133,6 +162,7 @@ module SnakeNestBattlePhases
       end
     end
     render_phase_deck_prompt if phase_draw_choice? && enabled
+    render_burn_effect(online, view)
   end
 
   def render_phase_deck_prompt

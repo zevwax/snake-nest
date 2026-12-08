@@ -1430,7 +1430,7 @@ module Main
           targets.each { |target| @net_steps << { type: :strike, owner: owner, lane: logical_lane, target_lane: target, duration: 32 } }
         end
         @net_steps << { type: :collect, owner: owner, duration: 1 }
-        @net_steps << { type: :phase_burn, owner: owner, duration: 30 }
+        @net_steps << { type: :phase_burn, owner: owner, duration: SnakeNestBattlePhases::BURN_PHASE_TICKS }
       end
     end
     @net_steps << { type: :sync, view: after, duration: 1 }
@@ -1470,8 +1470,9 @@ module Main
     end
     step = @net_animation
     return unless step
+    step[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if step[:type] == :phase_burn
     step[:elapsed] += 1
-    play_sound('on_die_rolling_animation_started') if step[:type] == :dice && step[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS
+    play_sound('on_die_rolling_animation_started') if step[:type] == :dice && step[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS + 9
     if step[:type] == :strike && step[:elapsed] == 16
       online_strike(step)
     end
@@ -2157,7 +2158,7 @@ module Main
     @battle_message_error = false
     queue_attacks(:player)
     @animation_queue << { type: :collect_wounds, side: :player, duration: 1 }
-    @animation_queue << { type: :phase_burn, owner: :player, duration: 30 }
+    @animation_queue << { type: :phase_burn, owner: :player, duration: SnakeNestBattlePhases::BURN_PHASE_TICKS }
     @animation_queue << { type: :enemy_begin, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
     @animation_queue << { type: :enemy_plan, duration: 1 }
     @animation_queue << { type: :enemy_play, duration: 36 }
@@ -2206,8 +2207,9 @@ module Main
     end
     return unless @animation
     event = @animation
+    event[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if event[:type] == :phase_burn
     event[:elapsed] += 1
-    play_sound('on_die_rolling_animation_started') if event[:type] == :dice && event[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS
+    play_sound('on_die_rolling_animation_started') if event[:type] == :dice && event[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS + 9
     if event[:type] == :attack && event[:elapsed] == 16
       @record_wounds = true
       if event[:side] == :player
@@ -2288,7 +2290,7 @@ module Main
       @animation_queue << { type: :enemy_draw, fallback_side: true, duration: 30 }
       queue_attacks(:enemy)
       @animation_queue << { type: :collect_wounds, side: :enemy, duration: 1 }
-      @animation_queue << { type: :phase_burn, owner: :enemy, duration: 30 }
+      @animation_queue << { type: :phase_burn, owner: :enemy, duration: SnakeNestBattlePhases::BURN_PHASE_TICKS }
       @animation_queue << { type: :new_turn, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
     when :collect_wounds
       @animation_queue.unshift({ type: :resolve_wounds, duration: 1 })
