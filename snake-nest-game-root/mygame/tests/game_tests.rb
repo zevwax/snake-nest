@@ -4478,3 +4478,39 @@ def test_draw_phase_prompts_only_nonempty_main_deck args, assert
   game.render_phase_deck_prompt
   assert.equal! 0, args.outputs[:nest_scene].primitives.length
 end
+
+def test_draw_prompts_hide_during_deck_drag_and_return_on_cancel args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@transition, nil)
+  mouse = args.inputs.mouse
+  [[:battle, :offline_main_deck], [:battle, :offline_side_deck], [:online_battle, :online_main_deck], [:online_battle, :online_side_deck]].each do |screen, kind|
+    game.instance_variable_set(:@screen, screen)
+    game.instance_variable_set(:@phase_draw_choice, true)
+    game.instance_variable_set(:@draw, [{ id: 'snake' }])
+    game.instance_variable_set(:@net_visual, { 'status' => 'playing', 'player' => 0, 'turn' => 0, 'draw_phase' => true, 'me' => { 'deck' => ['snake'] } })
+    game.instance_variable_set(:@net_view, game.instance_variable_get(:@net_visual))
+    game.instance_variable_set(:@drag, { kind: kind, x: 252, y: Main::PLAYER_HAND_Y, dx: 0, dy: 0, start_x: 260, start_y: 80 })
+    mouse.x = 100
+    mouse.y = 400
+    args.outputs[:nest_scene].primitives.clear
+    game.render_phase_deck_prompt
+    assert.equal! 0, args.outputs[:nest_scene].primitives.length
+    mouse.buttons.left.up = TestClick.new(100, 400)
+    game.finish_card_drag
+    assert.equal! nil, game.instance_variable_get(:@drag)
+    assert.true! !!game.instance_variable_get(:@return_drag)
+    assert.true! game.phase_draw_choice?
+    args.outputs[:nest_scene].primitives.clear
+    game.render_phase_deck_prompt
+    frames = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_slots/frames/available_') }
+    assert.equal! [Main::SIDE_PILE_X, Main::LEFT_PILE_X], frames.map { |p| p[:x] }
+    mouse.x = Main::SIDE_PILE_X + 5
+    mouse.y = Main::PLAYER_HAND_Y + 5
+    args.outputs[:nest_scene].primitives.clear
+    game.render_phase_deck_prompt
+    assert.equal! 0, args.outputs[:nest_scene].primitives.length
+    mouse.buttons.left.up = nil
+    game.instance_variable_set(:@return_drag, nil)
+  end
+end

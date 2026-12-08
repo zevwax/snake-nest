@@ -136,6 +136,7 @@ module SnakeNestBattlePhases
   end
 
   def render_phase_deck_prompt
+    return if deck_hand_drag?
     mouse = @args.inputs.mouse
     deck_positions = [Main::SIDE_PILE_X, Main::LEFT_PILE_X]
     return if deck_positions.any? { |x| point_in?(mouse, x, Main::PLAYER_HAND_Y, Main::CARD_W, Main::CARD_H) }
