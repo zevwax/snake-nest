@@ -37,7 +37,7 @@ def test_run_and_rewards args, assert
   game.start_battle
   assert.equal! 4, game.instance_variable_get(:@run_deck).length
   assert.equal! 0, game.instance_variable_get(:@hand).length
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   assert.equal! 4, game.instance_variable_get(:@hand).length
   assert.equal! 2, game.instance_variable_get(:@energy)
   game.instance_variable_set(:@energy, 4)
@@ -209,7 +209,7 @@ def test_offline_animations_resolve_each_strike_in_order args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [game.make_unit('snake'), game.make_unit('double'), nil, nil])
   game.instance_variable_set(:@enemy_hp, 20)
   game.end_turn(:side)
@@ -283,7 +283,7 @@ def test_resource_battle_rules args, assert
   assert.equal! 9, game.instance_variable_get(:@player_hp)
   assert.equal! 9, game.instance_variable_get(:@enemy_hp)
   assert.equal! 0, game.instance_variable_get(:@enemy_hand).length
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@enemy, [game.make_unit('snake'), game.make_unit('double'), nil, game.make_unit('snake')])
   game.queue_attacks :enemy
   lanes = game.instance_variable_get(:@animation_queue).map { |e| e[:lane] }
@@ -300,7 +300,7 @@ def test_drag_only_and_foil_survives_play_and_discard args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@energy, 4)
   game.instance_variable_set(:@hand, [{ id: 'alpha', foil: true }])
   mouse = args.inputs.mouse
@@ -328,7 +328,7 @@ def test_invalid_drop_preserves_card args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   entry = game.instance_variable_get(:@hand)[0]
   mouse = args.inputs.mouse
   mouse.buttons.left.down = TestClick.new(320, 50)
@@ -347,7 +347,7 @@ def test_death_reaches_discard_after_animation args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [game.make_unit('poison'), nil, nil, nil])
   game.instance_variable_set(:@enemy, [game.make_unit('alpha'), nil, nil, nil])
   game.end_turn(:side)
@@ -382,9 +382,9 @@ def test_online_journal_replays_without_skipping_or_duplicate_events args, asser
   game.online_response('history', { 'events' => events })
   game.online_response('history', { 'events' => events })
   assert.equal! 3, game.instance_variable_get(:@net_events).length
-  60.times { game.update_online_animation }
+  114.times { game.update_online_animation }
   assert.equal! 1, game.instance_variable_get(:@net_visual)['me']['hand'].length
-  62.times { game.update_online_animation }
+  32.times { game.update_online_animation }
   assert.equal! 'snake', game.instance_variable_get(:@net_visual)['me']['board'][0]['id']
   142.times { game.update_online_animation }
   assert.equal! 9, game.instance_variable_get(:@net_visual)['enemy']['hp']
@@ -478,7 +478,7 @@ def test_discard_hand_and_board_grant_plates_after_flight args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, [{ id: 'snake', foil: true }])
   mouse = args.inputs.mouse
   mouse.buttons.left.down = TestClick.new(Main::HAND_LEFT + 15, Main::PLAYER_HAND_Y + 30)
@@ -527,7 +527,7 @@ def test_card_play_rolls_maximum_hp_and_dice_animation args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, [{ id: 'snake', foil: true }])
   game.instance_variable_set(:@selected, 0)
   game.play_card(0)
@@ -611,7 +611,7 @@ def test_enemy_discard_animation_credits_plate_on_arrival args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@enemy_hand, ['alpha', 'double', 'cobra'])
   game.instance_variable_set(:@enemy_energy, 2)
   game.instance_variable_set(:@animation_queue, [{ type: :enemy_plan, duration: 1 }])
@@ -654,7 +654,7 @@ def test_empty_decks_never_recycle_discard args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@draw, [])
   game.instance_variable_set(:@hand, [])
   game.instance_variable_set(:@discard, [{ id: 'alpha', foil: true }])
@@ -681,7 +681,7 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, [{ id: 'snake', foil: true }])
   game.instance_variable_set(:@energy, 2)
   game.instance_variable_set(:@player, [nil, game.make_unit('snake'), nil, nil])
@@ -763,7 +763,7 @@ def test_offline_overkill_awards_one_fang_per_extra_direct_wound args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [game.make_unit('alpha'), game.make_unit('snake'), nil, nil])
   game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
   game.instance_variable_set(:@enemy_hp, 1)
@@ -793,7 +793,7 @@ def test_run_card_merge_and_sacrifice_preserve_modifiers args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   deck = game.instance_variable_get(:@run_deck)
   assert.equal! false, game.merge_run_cards(0, 2), 'different cards do not merge'
   assert.equal! true, game.merge_run_cards(0, 1)
@@ -997,7 +997,7 @@ def test_battle_layout_follows_resource_dimensions args, assert
   game.tick args
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   assert.equal! [468, 554, 640, 726], (0...4).map { |i| game.board_lane_x(i) }
   assert.equal! 43, (Main::CARD_W / Main::PIXEL_X).round
   assert.equal! 67, (Main::CARD_H / Main::PIXEL_Y).round
@@ -2256,7 +2256,7 @@ def test_two_dice_values_stay_with_card_and_round_trip args, assert
   game.instance_variable_set(:@screen, :battle)
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, [{ id: 'snake', dice: 2 }])
   game.instance_variable_set(:@selected, 0)
   game.instance_variable_set(:@energy, 2)
@@ -2341,7 +2341,7 @@ def test_all_scene_sprites_share_menu_grid args, assert
   snake = items.find { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/map/snake_') }
   assert.equal! [58, 152], [snake[:w], snake[:h]]
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [{ id: 'snake', hp: 3, max_hp: 3, dice_rolls: [3] }, nil, nil, nil])
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_scene].primitives.clear
@@ -2419,7 +2419,7 @@ def test_failed_drag_returns_smoothly_without_moving_the_card args, assert
   game.instance_variable_set(:@screen, :battle)
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, [{ id: 'snake' }])
   game.instance_variable_set(:@transition, nil)
   mouse = args.inputs.mouse
@@ -2848,7 +2848,7 @@ def test_initial_deal_and_end_of_turn_draws_are_sequential args, assert
   game.instance_variable_set(:@encounter, 1)
   game.start_battle
   assert.equal! 0, game.instance_variable_get(:@hand).length
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   assert.equal! 4, game.instance_variable_get(:@hand).length
   assert.equal! 4, game.instance_variable_get(:@enemy_hand).length
   game.instance_variable_set(:@enemy_draw, ['alpha', 'snake'])
@@ -2875,7 +2875,7 @@ def test_dealing_short_decks_and_drawing_past_seven args, assert
   game.instance_variable_set(:@run_deck, [{ id: 'snake' }, { id: 'alpha' }])
   game.instance_variable_set(:@encounter, 1)
   game.start_battle
-  210.times { game.update_battle_animation }
+  234.times { game.update_battle_animation }
   assert.equal! 2, game.instance_variable_get(:@hand).length
   assert.equal! 4, game.instance_variable_get(:@enemy_hand).length
   game.instance_variable_set(:@hand, Array.new(7) { { id: 'snake' } })
@@ -2936,7 +2936,7 @@ def test_overlapping_hand_selects_topmost_card args, assert
   game.instance_variable_set(:@run_deck, Array.new(12) { { id: 'snake' } })
   game.instance_variable_set(:@encounter, 1)
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, Array.new(12) { { id: 'snake' } })
   game.instance_variable_set(:@drag, nil)
   game.instance_variable_set(:@return_drag, nil)
@@ -3378,7 +3378,7 @@ def test_side_deck_drag_draws_mouse_and_ends_turn args, assert
   game.instance_variable_set(:@run_deck, Array.new(5) { { id: 'snake' } })
   game.instance_variable_set(:@encounter, 1)
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@draw, [{ id: 'alpha' }])
   game.instance_variable_set(:@hand, [])
   mouse = args.inputs.mouse
@@ -3525,7 +3525,7 @@ def test_global_background_is_beneath_every_screen_and_transition args, assert
   game.tick args
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   [:menu, :map, :battle, :online_battle, :auth_choice, :account_settings, :account_devices, :settings].each do |screen|
     game.instance_variable_set(:@screen, screen)
     game.instance_variable_set(:@transition, nil)
@@ -3566,7 +3566,7 @@ def test_ninth_direct_wound_defeats_player_on_every_difficulty args, assert
     game.start_run
     game.instance_variable_set(:@run_difficulty, difficulty)
     game.start_battle
-    270.times { game.update_battle_animation }
+    294.times { game.update_battle_animation }
     8.times do
       wound = { target: :player, lane: 0 }
       game.instance_variable_set(:@wounds, [wound])
@@ -3610,7 +3610,7 @@ def test_migrated_nine_wounds_really_end_restored_battle args, assert
   game.start_run
   game.instance_variable_set(:@run_difficulty, :easy)
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@battle_health_version, nil)
   game.instance_variable_set(:@player_hp, 3)
   game.instance_variable_set(:@battle_outcome, nil)
@@ -3626,7 +3626,7 @@ def test_battle_slot_canvas_stroke_and_card_have_identical_origins args, assert
   game.instance_variable_set(:@in_tick, false)
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [nil, nil, nil, nil])
   game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
   game.instance_variable_set(:@hand, [{ id: 'snake' }])
@@ -3727,7 +3727,7 @@ def test_hacker_hover_tooltip_closes_outside_card_and_panel args, assert
   game.instance_variable_set(:@in_tick, false)
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@account_id, 'test-account')
   game.instance_variable_set(:@account_confirmed_email, '')
   game.instance_variable_set(:@enemy, [game.make_unit('hacker'), nil, nil, nil])
@@ -3808,7 +3808,7 @@ def test_hacker_hover_form_accepts_email_click_and_enter args, assert
   game.instance_variable_set(:@in_tick, false)
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@account_id, 'test-account')
   game.instance_variable_set(:@account_confirmed_email, '')
   game.instance_variable_set(:@enemy, [game.make_unit('hacker'), nil, nil, nil])
@@ -3929,7 +3929,7 @@ def test_deck_drag_highlights_entire_valid_hand_offline args, assert
   game.instance_variable_set(:@in_tick, false)
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@draw, [{ id: 'snake' }])
   [:offline_main_deck, :offline_side_deck].each do |kind|
     game.instance_variable_set(:@drag, { kind: kind, id: kind == :offline_side_deck ? 'mouse' : 'snake' })
@@ -4001,7 +4001,7 @@ def test_glitch_offline_two_extra_slots_and_direct_attacks args, assert
   game.instance_variable_set(:@in_tick, false)
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [nil, nil, nil, nil])
   game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
   game.instance_variable_set(:@hand, [{ id: 'glitch_hacker', foil: true }, { id: 'glitch_hacker', foil: true }])
@@ -4088,7 +4088,7 @@ def test_glitch_drop_by_pointer_and_non_glitch_rejection args, assert
   game.instance_variable_set(:@in_tick, false)
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, [{ id: 'snake' }, { id: 'glitch_hacker' }])
   args.inputs.mouse.buttons.left.up = TestClick.new(844, Main::PLAYER_ROW_Y + 10)
   game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake', start_x: 480, start_y: 60, dx: 10, dy: 10 })
@@ -4204,7 +4204,7 @@ def test_battle_phase_finish_prompts_both_decks_and_blocks_play args, assert
   game.tick args
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@phase_draw_choice, true)
   assert.equal! 2, game.battle_phase_index
   game.instance_variable_set(:@selected, 0)
@@ -4233,7 +4233,7 @@ def test_battle_phase_labels_and_burn_sequences args, assert
   game.tick args
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   game.instance_variable_set(:@animation, { type: :attack, side: :enemy })
   assert.equal! 8, game.battle_phase_index
   game.instance_variable_set(:@animation, { type: :phase_burn, owner: :player, elapsed: 1 })
@@ -4385,10 +4385,66 @@ def test_enemy_card_backs_and_finish_use_resource_frames args, assert
   assert.equal! [200, 300, 0], [back[:x], back[:y], back[:angle]]
   game.start_run
   game.start_battle
-  270.times { game.update_battle_animation }
+  294.times { game.update_battle_animation }
   args.outputs[:nest_scene].primitives.clear
   game.render_battle_phases
   finish = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/finish_frame.png') }
   assert.true! !!finish
   assert.equal! [78, 20], [finish[:w], finish[:h]]
+end
+
+def test_two_plate_phase_flights_are_sequential_over_900ms args, assert
+  game = new_game
+  game.tick args
+  assert.equal! 54, SnakeNestBattlePhases::PLATE_PHASE_TICKS
+  assert.equal! 27, SnakeNestBattlePhases::PLATE_FLIGHT_TICKS
+  [:player, :enemy].each do |owner|
+    event = { type: owner == :enemy ? :enemy_begin : :phase_begin, elapsed: 0, duration: 54 }
+    game.instance_variable_set(:@animation, event)
+    enemy = owner == :enemy
+    dest = game.battle_scale_destination(enemy, 0)
+    [0, 13, 26, 27, 40, 53].each do |elapsed|
+      event[:elapsed] = elapsed
+      expected = elapsed < 27 ? 0 : 1
+      assert.equal! expected, game.phase_visible_energy(2, enemy, false)
+      assert.equal! 2, game.phase_visible_energy(2, !enemy, false)
+      args.outputs[:nest_scene].primitives.clear
+      game.render_phase_plate_flight(false)
+      sprites = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('scale_token.png') }
+      assert.equal! 1, sprites.length
+      assert.equal!(-30, sprites[0][:x]) if elapsed == 0 || elapsed == 27
+      assert.true! sprites[0][:y] > dest[1] if elapsed == 13 || elapsed == 40
+    end
+  end
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [{ type: :new_turn, duration: 54 }])
+  assert.equal! 0, game.phase_visible_energy(2, false, false)
+  game.instance_variable_set(:@net_animation, { type: :phase_begin, owner: :enemy, elapsed: 27, duration: 54 })
+  assert.equal! 1, game.phase_visible_energy(2, true, true)
+  assert.equal! 2, game.phase_visible_energy(2, false, true)
+end
+
+def test_plate_phase_duration_and_online_initial_sequence args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.start_battle
+  assert.equal! 54, game.instance_variable_get(:@animation_queue)[0][:duration]
+  26.times { game.update_battle_animation }
+  assert.equal! 0, game.phase_visible_energy(2, false, false)
+  game.update_battle_animation
+  assert.equal! 1, game.phase_visible_energy(2, false, false)
+  26.times { game.update_battle_animation }
+  assert.equal! 1, game.phase_visible_energy(2, false, false)
+  game.update_battle_animation
+  assert.equal! 2, game.phase_visible_energy(2, false, false)
+  view = { 'status' => 'playing', 'player' => 0, 'turn' => 0,
+    'me' => { 'hand' => ['snake'], 'deck' => [], 'energy' => 2 },
+    'enemy' => { 'hand_count' => 1, 'deck_count' => 0, 'energy' => 2 } }
+  game.instance_variable_set(:@net_steps, [])
+  game.prepare_online_event({ 'before' => nil, 'after' => view })
+  steps = game.instance_variable_get(:@net_steps)
+  assert.equal! :phase_begin, steps[0][:type]
+  assert.equal! 54, steps[0][:duration]
+  assert.equal! :deal, steps[1][:type]
 end

@@ -1,5 +1,42 @@
 # Resource phase indicators; the v5 journal synchronizes the pre-draw phase.
 module SnakeNestBattlePhases
+  # DragonRuby runs at 60 ticks/second: two consecutive 450 ms flights.
+  PLATE_FLIGHT_TICKS = 27
+  PLATE_PHASE_TICKS = 54
+
+  def phase_begin_event(online)
+    event = online ? @net_animation : @animation
+    queue = online ? @net_steps : @animation_queue
+    event ||= queue && queue[0]
+    return nil unless event
+    types = online ? [:phase_begin] : [:phase_begin, :enemy_begin, :new_turn]
+    types.include?(event[:type]) ? event : nil
+  end
+
+  def phase_begin_enemy?(event, online)
+    online ? event[:owner] == :enemy : event[:type] == :enemy_begin
+  end
+
+  def phase_visible_energy(energy, enemy, online)
+    event = phase_begin_event(online)
+    return energy unless event && phase_begin_enemy?(event, online) == enemy
+    [[((event[:elapsed] || 0).to_i / PLATE_FLIGHT_TICKS).to_i, 0].max, 2].min
+  end
+
+  def render_phase_plate_flight(online)
+    event = phase_begin_event(online)
+    return unless event
+    elapsed = [[(event[:elapsed] || 0).to_i, 0].max, PLATE_PHASE_TICKS - 1].min
+    index = (elapsed / PLATE_FLIGHT_TICKS).to_i
+    t = (elapsed - index * PLATE_FLIGHT_TICKS).to_f / PLATE_FLIGHT_TICKS
+    destination = battle_scale_destination(phase_begin_enemy?(event, online), index)
+    start_x = -30
+    peak = [70, 720 - 24 - destination[1]].min
+    x = start_x + (destination[0] - start_x) * t
+    y = destination[1] + Math.sin(Math::PI * t) * peak
+    battle_draw_token(x.round, y.round, 'scale_token.png')
+  end
+
   def phase_draw_choice?
     if @screen == :online_battle
       view = @net_visual || @net_view
@@ -11,7 +48,7 @@ module SnakeNestBattlePhases
 
   def battle_phase_index(online = false, view = nil)
     if online
-      step = @net_animation
+      step = @net_animation || phase_begin_event(true)
       turn_enemy = view && view['turn'] != view['player']
       owner = step && step[:owner]
       enemy = owner ? owner == :enemy : turn_enemy
@@ -23,7 +60,7 @@ module SnakeNestBattlePhases
       return base + 2 if view && view['draw_phase']
       base + 1
     else
-      event = @animation
+      event = @animation || phase_begin_event(false)
       return 2 if phase_draw_choice? && !event
       return 1 unless event
       case event[:type]
@@ -66,16 +103,7 @@ module SnakeNestBattlePhases
       rect(104, top - 22 - 8, 2, 4, [0, 220, 220])
       rect(106, top - 22 - 7, 2, 2, [0, 220, 220])
     end
-    beginning = online ? @net_animation : @animation
-    beginning_kind = online ? :phase_begin : (idx == 5 ? :enemy_begin : (beginning && beginning[:type] == :new_turn ? :new_turn : :phase_begin))
-    if beginning && beginning[:type] == beginning_kind && (idx == 0 || idx == 5)
-      t = [beginning[:elapsed].to_f / beginning[:duration], 1].min
-      enemy = idx == 5
-      2.times do |i|
-        dest = battle_scale_destination(enemy, i)
-        battle_draw_token((dest[0] - 80 * (1 - t)).round, (dest[1] + (enemy ? -50 : 50) * (1 - t)).round, 'scale_token.png')
-      end
-    end
+    render_phase_plate_flight(online)
     if idx == 4 || idx == 9
       burn = online ? @net_animation : @animation
       if burn && burn[:type] == :phase_burn

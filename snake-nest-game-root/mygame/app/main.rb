@@ -1379,6 +1379,7 @@ module Main
       enemy_count = @net_visual['enemy']['hand_count']
       @net_visual['enemy']['hand_count'] = 0
       @net_visual['enemy']['deck_count'] += enemy_count
+      @net_steps << { type: :phase_begin, owner: after['turn'] == after['player'] ? :me : :enemy, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS } if after['status'] == 'playing'
       initial.each { |id| @net_steps << { type: :deal, owner: :me, id: id, duration: 30 } }
       enemy_count.times { @net_steps << { type: :deal, owner: :enemy, duration: 30 } }
     else
@@ -1433,8 +1434,8 @@ module Main
       end
     end
     @net_steps << { type: :sync, view: after, duration: 1 }
-    if (!before || before['turn'] != after['turn']) && after['status'] == 'playing'
-      @net_steps << { type: :phase_begin, owner: after['turn'] == after['player'] ? :me : :enemy, duration: 30 }
+    if before && before['turn'] != after['turn'] && after['status'] == 'playing'
+      @net_steps << { type: :phase_begin, owner: after['turn'] == after['player'] ? :me : :enemy, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
     end
   end
 
@@ -1710,7 +1711,7 @@ module Main
     return unless me && enemy
     @phase_draw_choice = false if view['turn'] != view['player']
     my_turn = view['turn'] == view['player'] && !online_animating? && !@net_history_due
-    battle_table(enemy['hp'], me['hp'], (@net_animation && @net_animation[:type] == :phase_begin && @net_animation[:owner] == :enemy ? 0 : enemy['energy']), (@net_animation && @net_animation[:type] == :phase_begin && @net_animation[:owner] == :me ? 0 : me['energy']), enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1], true, enemy['username'], enemy['rubies'] || 0, me['rubies'] || 0)
+    battle_table(enemy['hp'], me['hp'], phase_visible_energy(enemy['energy'], true, true), phase_visible_energy(me['energy'], false, true), enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1], true, enemy['username'], enemy['rubies'] || 0, me['rubies'] || 0)
     LANES.times do |i|
       x = board_lane_x(i)
       lane = online_lane(view, i)
@@ -2005,7 +2006,7 @@ module Main
     @dying = []
     @record_wounds = false
     @hp_pulse = 0
-    @animation_queue << { type: :phase_begin, owner: :player, duration: 30 }
+    @animation_queue << { type: :phase_begin, owner: :player, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
     4.times { queue_draw }
     4.times { @animation_queue << { type: :enemy_draw, duration: 30 } }
     @message = 'Dealing cards...' if battle_busy?
@@ -2157,7 +2158,7 @@ module Main
     queue_attacks(:player)
     @animation_queue << { type: :collect_wounds, side: :player, duration: 1 }
     @animation_queue << { type: :phase_burn, owner: :player, duration: 30 }
-    @animation_queue << { type: :enemy_begin, duration: 30 }
+    @animation_queue << { type: :enemy_begin, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
     @animation_queue << { type: :enemy_plan, duration: 1 }
     @animation_queue << { type: :enemy_play, duration: 36 }
     @animation_queue << { type: :enemy_phase, duration: 1 }
@@ -2288,7 +2289,7 @@ module Main
       queue_attacks(:enemy)
       @animation_queue << { type: :collect_wounds, side: :enemy, duration: 1 }
       @animation_queue << { type: :phase_burn, owner: :enemy, duration: 30 }
-      @animation_queue << { type: :new_turn, duration: 30 }
+      @animation_queue << { type: :new_turn, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
     when :collect_wounds
       @animation_queue.unshift({ type: :resolve_wounds, duration: 1 })
       @wounds.reverse.each { |w| @animation_queue.unshift({ type: :wound, wound: w, duration: 18 }) }
@@ -2704,7 +2705,7 @@ module Main
   end
 
   def battle_screen
-    battle_table(@enemy_hp, @player_hp, @enemy_energy, (@animation && @animation[:type] == :phase_begin ? 0 : @energy), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), translate('COMPUTER'), @enemy_fangs || 0, @fangs || 0, (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:enemy_hp], (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:player_hp])
+    battle_table(@enemy_hp, @player_hp, phase_visible_energy(@enemy_energy, true, false), phase_visible_energy(@energy, false, false), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), translate('COMPUTER'), @enemy_fangs || 0, @fangs || 0, (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:enemy_hp], (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:player_hp])
     LANES.times do |i|
       x = board_lane_x(i)
       if @enemy[i]
