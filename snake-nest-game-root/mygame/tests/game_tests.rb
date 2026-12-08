@@ -3792,7 +3792,7 @@ def test_side_decks_show_mouse_face_on_the_blueprint_canvas args, assert
   player = parts.find { |p| p.is_a?(Hash) && p[:path] == :nest_card_side_player }
   enemy = parts.find { |p| p.is_a?(Hash) && p[:path] == :nest_card_side_enemy }
   assert.equal! [252, 58, 86, 134], [player[:x], player[:y], player[:w], player[:h]]
-  assert.equal! [942, 520, 86, 134], [enemy[:x], enemy[:y], enemy[:w], enemy[:h]]
+  assert.equal! [944, 526, 86, 134], [enemy[:x], enemy[:y], enemy[:w], enemy[:h]]
   [:nest_card_side_player, :nest_card_side_enemy].each do |target|
     parts = args.outputs[target].primitives
     assert.true! parts.any? { |p| p.is_a?(Hash) && p[:path] == game.card_art_path('mouse') }
@@ -4131,6 +4131,7 @@ def test_enemy_cards_rotate_and_player_cards_stay_upright args, assert
   enemy = scene.find { |p| p.is_a?(Hash) && p[:path] == :nest_card_enemy_test }
   player = scene.find { |p| p.is_a?(Hash) && p[:path] == :nest_card_player_test }
   assert.equal! 180, enemy[:angle]
+  assert.equal! [470, Main::ENEMY_ROW_Y + 6], [enemy[:x], enemy[:y]]
   assert.equal! 0, player[:angle]
   assert.true! args.outputs[:nest_card_enemy_test].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('/d6/result/3.png') }
   assert.equal! nil, game.instance_variable_get(:@render_enemy_card)
@@ -4138,7 +4139,8 @@ def test_enemy_cards_rotate_and_player_cards_stay_upright args, assert
   game.render_rolling_dice(468, Main::ENEMY_ROW_Y, [3], Main::D6_REVEAL_TICKS, true)
   dice = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.include?('/d6/result/3.png') }
   assert.equal! 180, dice[:angle]
-  assert.equal! Main::ENEMY_ROW_Y + Main::CARD_H - 64, dice[:y]
+  assert.equal! 470, dice[:x]
+  assert.equal! Main::ENEMY_ROW_Y + Main::CARD_H - 64 + 6, dice[:y]
 end
 
 def test_enemy_tilt_rotates_texture_coordinates args, assert
@@ -4369,4 +4371,24 @@ def test_hacker_voucher_email_button_requires_address_shape args, assert
   game.instance_variable_set(:@account_request, {})
   game.password_reminder
   assert.equal! false, game.instance_variable_get(:@voucher_enabled)
+end
+
+def test_enemy_card_backs_and_finish_use_resource_frames args, assert
+  game = new_game
+  game.tick args
+  args.outputs[:nest_scene].primitives.clear
+  game.card_back(200, 300, Main::CARD_W, Main::CARD_H, true)
+  back = args.outputs[:nest_scene].primitives[-1]
+  assert.equal! [202, 306, 180], [back[:x], back[:y], back[:angle]]
+  game.card_back(200, 300, Main::CARD_W, Main::CARD_H, false)
+  back = args.outputs[:nest_scene].primitives[-1]
+  assert.equal! [200, 300, 0], [back[:x], back[:y], back[:angle]]
+  game.start_run
+  game.start_battle
+  270.times { game.update_battle_animation }
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_phases
+  finish = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/finish_frame.png') }
+  assert.true! !!finish
+  assert.equal! [78, 20], [finish[:w], finish[:h]]
 end

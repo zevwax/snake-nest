@@ -1071,7 +1071,7 @@ module Main
   end
 
   def card_back(x, y, w, h, enemy = false)
-    scene_primitives << { x: x, y: y, w: CARD_W, h: CARD_H, angle: enemy ? 180 : 0, path: 'sprites/nest/resources_56ee/card/back.png', scale_quality_enum: 0 }
+    scene_primitives << { x: x + (enemy ? 2 : 0), y: y + (enemy ? 6 : 0), w: CARD_W, h: CARD_H, angle: enemy ? 180 : 0, path: 'sprites/nest/resources_56ee/card/back.png', scale_quality_enum: 0 }
   end
 
   def pile(x, y, title, count, top_id = nil, top_foil = false, enemy = false)
@@ -2386,9 +2386,9 @@ module Main
     step = rolls.length > 1 ? [width, (CARD_W - width) / (rolls.length - 1)].min : 0
     t = [[elapsed.to_f / D6_FLIGHT_TICKS, 0].max, 1].min
     rolls.each_with_index do |value, index|
-      destination = enemy ? lane_x + (CARD_W - width - step * (rolls.length - 1)) / 2 + (rolls.length - 1 - index) * step : lane_x + CARD_W - width - step * (rolls.length - 1) + index * step
+      destination = enemy ? lane_x + 2 + (rolls.length - 1 - index) * step : lane_x + CARD_W - width - step * (rolls.length - 1) + index * step
       x = index * step + (destination - index * step) * t
-      y = bottom_y + (enemy ? (CARD_H - 32 * PIXEL_Y) * t : 0) + Math.sin(Math::PI * t) * 70
+      y = bottom_y + (enemy ? (CARD_H - 32 * PIXEL_Y + 6) * t : 0) + Math.sin(Math::PI * t) * 70
       draw_d6(x, y, value, elapsed, width, enemy)
     end
   end
@@ -2661,9 +2661,9 @@ module Main
     # Vouchers generate ordinary cards; the legacy foil flag is retained only for save compatibility.
     tint = [255, 255, 255]
     if tilt[2] < 0.001
-      scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, angle: @render_enemy_card ? 180 : 0, r: tint[0], g: tint[1], b: tint[2] }
+      scene_primitives << { x: x + (@render_enemy_card ? 2 : 0), y: y + (@render_enemy_card ? 6 : 0), w: w, h: h, path: target_name, angle: @render_enemy_card ? 180 : 0, r: tint[0], g: tint[1], b: tint[2] }
     else
-      draw_card_perspective(target_name, x, y + 6 * tilt[2], w, h, tilt[0], tilt[1], tint)
+      draw_card_perspective(target_name, x + (@render_enemy_card ? 2 : 0), y + (@render_enemy_card ? 6 : 0) + 6 * tilt[2], w, h, tilt[0], tilt[1], tint)
     end
 
   end

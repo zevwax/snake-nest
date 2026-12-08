@@ -96,10 +96,11 @@ module SnakeNestBattlePhases
     if idx == 1 && enabled && !@drag
       text = @language == 'ru' ? 'ГОТОВО' : 'Finish'
       xbutton = @language == 'ru' ? 280 : 248
-      width = editor_chars(text).length * 12 + 8
-      border(xbutton, top - 22 - 17, width, 18, [0, 185, 185])
-      label(xbutton + 4, top - 22 + 3, text, 16, [0, 185, 185])
-      if hit?(xbutton, top - 22 - 17, width, 18)
+      width = 78
+      ybutton = top - 22 - 18
+      scene_primitives << { x: xbutton, y: ybutton, w: width, h: 20, path: 'sprites/nest/resources_0e32418/finish_frame.png', scale_quality_enum: 0 }
+      label(xbutton + width / 2, ybutton + 19, text, 16, [0, 185, 185], 1)
+      if hit?(xbutton, ybutton, width, 20)
         online ? online_send('finish_play') : @phase_draw_choice = true
       end
     end
