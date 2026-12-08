@@ -1447,6 +1447,8 @@ module Main
     if !@net_animation && @net_steps.empty? && !@net_events.empty?
       prepare_online_event(@net_events.shift)
     end
+    @net_animation = nil if empty_burn?(@net_animation, true)
+    @net_steps.shift while !@net_animation && !@net_steps.empty? && empty_burn?(@net_steps[0], true)
     if !@net_animation && !@net_steps.empty?
       @net_animation = @net_steps.shift
       @net_animation[:elapsed] = 0
@@ -1486,6 +1488,7 @@ module Main
     when :place
       @net_visual[step[:owner].to_s]['board'][step[:lane]] = step[:unit]
       @net_visual[step[:owner].to_s]['energy'] = step[:energy]
+      queue_alpha_after_placement(step[:owner], step[:lane], true)
       play_card_sound
     when :discard
       if step[:owner] == :me
@@ -1721,14 +1724,14 @@ module Main
       u = enemy['board'][lane]
       if u
         offset = online_attack_offset(:enemy, lane)
-        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u)
+        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u, nil, u)
       end
       u = me['board'][lane]
       if u
         begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving && !phase_draw_choice?
         unless reserve_drag_render_slot?(:online_board, lane)
           offset = online_attack_offset(:me, lane)
-          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u)
+          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u, nil, u)
         end
       end
     end
@@ -1738,18 +1741,19 @@ module Main
       u = enemy['board'][lane]
       if u
         offset = online_attack_offset(:enemy, lane)
-        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u)
+        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u, nil, u)
       end
       u = me['board'][lane]
       if u
         begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving && !phase_draw_choice?
         unless reserve_drag_render_slot?(:online_board, lane)
           offset = online_attack_offset(:me, lane)
-          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u)
+          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u, nil, u)
         end
       end
     end
     render_online_animation(view)
+    render_alpha_buff(true, view)
     slot_hover_sound
     if my_turn && !@net_request && !@net_leaving
       begin_card_drag(:online_main_deck, 0, me['deck'][0], LEFT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H) if me['deck'] && !me['deck'].empty?
@@ -2184,6 +2188,8 @@ module Main
       end
     end
     return unless @animation_queue
+    @animation = nil if empty_burn?(@animation, false)
+    @animation_queue.shift while !@animation && !@animation_queue.empty? && empty_burn?(@animation_queue[0], false)
     if !@animation && !@animation_queue.empty?
       @animation = @animation_queue.shift
       @animation[:elapsed] = 0
@@ -2246,6 +2252,7 @@ module Main
         @player[event[:lane]][:dice_rolls] = rolls.dup
         @animation_queue.unshift({ type: :dice, owner: :player, lane: event[:lane], value: total, rolls: rolls, duration: D6_TOTAL_TICKS })
       end
+      queue_alpha_after_placement(:player, event[:lane], false)
       @message = 'Play a card or drag a deck card into your hand.'
       @battle_message_error = false
     when :enemy_draw
@@ -2288,6 +2295,7 @@ module Main
           @enemy[event[:lane]][:dice_rolls] = [hp]
           @animation_queue.unshift({ type: :dice, owner: :enemy, lane: event[:lane], value: hp, duration: D6_TOTAL_TICKS })
         end
+        queue_alpha_after_placement(:enemy, event[:lane], false)
       end
     when :plate
       @energy += 1
@@ -2602,7 +2610,7 @@ module Main
   # Composite each card to a texture so art, frame and live stats tilt together.
   # The small perspective deformation is driven by mouse position, then eased
   # back to flat when the pointer leaves. Hit testing stays on the original slot.
-  def card(x, y, id, foil = false, selected = false, w = 120, h = 160, hp = nil, hoverable = true, entry = nil, die_unit = nil, render_index = nil)
+  def card(x, y, id, foil = false, selected = false, w = 120, h = 160, hp = nil, hoverable = true, entry = nil, die_unit = nil, render_index = nil, board_unit = nil)
     w, h = CARD_W, CARD_H
     data = CARDS[id]
     return unless data
@@ -2634,6 +2642,8 @@ module Main
     end
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
+    board_attack = card_board_attack(board_unit || die_unit)
+    attack_text = board_attack.to_s unless board_attack.nil?
     health_text = id == 'mouse' ? '1' : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6')
     [[data[:cost].to_s, 7, 57], [translate(attack_text.to_s), 7, 3], [health_text, 35, 3]].each do |value, vx, vy|
       safe = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }[0, 3].join
@@ -2718,13 +2728,13 @@ module Main
       x = board_lane_x(i)
       if @enemy[i]
         offset = attack_offset(:enemy, i)
-        enemy_card(x, ENEMY_ROW_Y + offset, @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], offset == 0, nil, dice_pending?(:enemy, i) ? nil : @enemy[i])
+        enemy_card(x, ENEMY_ROW_Y + offset, @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], offset == 0, nil, dice_pending?(:enemy, i) ? nil : @enemy[i], nil, @enemy[i])
       end
       if @player[i]
         begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy? || phase_draw_choice?
         unless reserve_drag_render_slot?(:offline_board, i)
           offset = attack_offset(:player, i)
-          card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry], dice_pending?(:player, i) ? nil : @player[i])
+          card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry], dice_pending?(:player, i) ? nil : @player[i], nil, @player[i])
         end
       end
     end
@@ -2735,7 +2745,7 @@ module Main
       begin_card_drag(:offline_board, i, u[:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, u[:foil]) unless battle_busy? || phase_draw_choice?
       unless reserve_drag_render_slot?(:offline_board, i)
         offset = attack_offset(:player, i)
-        card(x, PLAYER_ROW_Y + offset, u[:id], u[:foil], false, CARD_W, CARD_H, u[:hp], offset == 0, u[:entry], dice_pending?(:player, i) ? nil : u)
+        card(x, PLAYER_ROW_Y + offset, u[:id], u[:foil], false, CARD_W, CARD_H, u[:hp], offset == 0, u[:entry], dice_pending?(:player, i) ? nil : u, nil, u)
       end
     end
     slot_hover_sound
@@ -2756,6 +2766,7 @@ module Main
     render_battle_drop_targets
     finish_card_drag
     render_battle_animation
+    render_alpha_buff(false)
     render_dying_cards
     render_wounds
     render_battle_phases

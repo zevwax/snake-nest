@@ -4581,6 +4581,8 @@ end
 def test_restored_burn_uses_gif_duration args, assert
   game = new_game
   game.tick args
+  game.instance_variable_set(:@energy, 2)
+  game.instance_variable_set(:@net_visual, { 'me' => { 'energy' => 2 } })
   game.instance_variable_set(:@animation_queue, [])
   game.instance_variable_set(:@animation, { type: :phase_burn, owner: :player, elapsed: 29, duration: 30 })
   game.update_battle_animation
@@ -4721,4 +4723,127 @@ def test_main_deck_flip_has_stable_prewarmed_target args, assert
   game.instance_variable_set(:@animation, { type: :draw, source: :main, id: 'alpha', entry: { id: 'alpha' }, elapsed: 1, duration: 30 })
   game.render_battle_animation
   assert.true! args.outputs[:nest_scene].primitives.any? { |v| v.is_a?(Hash) && v[:path] == :nest_card_draw_preview }
+end
+
+def test_empty_burn_skips_immediately_for_both_sides_online_and_offline args, assert
+  game = new_game
+  game.tick args
+  def game.play_sound(name); (@burn_test_sounds ||= []) << name; end
+  [:player, :enemy].each do |owner|
+    game.instance_variable_set(:@energy, owner == :player ? 0 : 2)
+    game.instance_variable_set(:@enemy_energy, owner == :enemy ? 0 : 2)
+    game.instance_variable_set(:@animation, nil)
+    game.instance_variable_set(:@animation_queue, [{ type: :phase_burn, owner: owner, duration: 84 }, { type: :phase_begin, duration: 108 }])
+    game.update_battle_animation
+    assert.equal! :phase_begin, game.instance_variable_get(:@animation)[:type]
+    assert.equal! 1, game.instance_variable_get(:@animation)[:elapsed]
+  end
+  [:me, :enemy].each do |owner|
+    game.instance_variable_set(:@net_visual, { 'me' => { 'energy' => owner == :me ? 0 : 2 }, 'enemy' => { 'energy' => owner == :enemy ? 0 : 2 } })
+    game.instance_variable_set(:@net_events, [])
+    game.instance_variable_set(:@net_animation, nil)
+    game.instance_variable_set(:@net_steps, [{ type: :phase_burn, owner: owner, duration: 84 }, { type: :phase_begin, owner: owner, duration: 108 }])
+    game.update_online_animation
+    assert.equal! :phase_begin, game.instance_variable_get(:@net_animation)[:type]
+    assert.equal! 1, game.instance_variable_get(:@net_animation)[:elapsed]
+  end
+  assert.equal! nil, game.instance_variable_get(:@burn_test_sounds)
+end
+
+def test_alpha_effect_tracks_source_target_and_delays_attack_increase args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  snake = game.make_unit('snake', false, 5)
+  alpha = game.make_unit('alpha', false, 5)
+  board = [snake, alpha, nil, nil]
+  game.instance_variable_set(:@player, board)
+  game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@animation, nil)
+  game.queue_alpha_after_placement(:player, 1, false)
+  queue = game.instance_variable_get(:@animation_queue)
+  assert.equal! 1, queue.length
+  assert.equal! [1, 0, 120], [queue[0][:source_lane], queue[0][:lane], queue[0][:duration]]
+  assert.equal! 1, game.card_board_attack(snake)
+  game.instance_variable_set(:@animation, queue.shift)
+  event = game.instance_variable_get(:@animation)
+  [1, 34, 35, 60, 79, 80, 119].each do |t|
+    event[:elapsed] = t
+    args.outputs[:nest_scene].primitives.clear
+    game.render_alpha_buff(false)
+    assert.true! args.outputs[:nest_scene].primitives.length > 0
+    assert.equal! t < 80 ? 1 : 2, game.card_board_attack(snake)
+  end
+  game.instance_variable_set(:@animation, nil)
+  assert.equal! 2, game.card_board_attack(snake)
+  board[1] = nil
+  assert.equal! 1, game.card_board_attack(snake)
+end
+
+def test_alpha_buff_online_mirrors_lanes_and_multiple_sources args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :online_battle)
+  alpha1 = { 'id' => 'alpha', 'hp' => 4, 'max_hp' => 4 }
+  alpha2 = { 'id' => 'alpha', 'hp' => 3, 'max_hp' => 3 }
+  snake = { 'id' => 'snake', 'hp' => 5, 'max_hp' => 5 }
+  view = { 'player' => 1, 'me' => { 'board' => [alpha1, snake, alpha2, nil] }, 'enemy' => { 'board' => [nil, nil, nil, nil] } }
+  game.instance_variable_set(:@net_visual, view)
+  game.instance_variable_set(:@net_steps, [])
+  game.instance_variable_set(:@net_animation, nil)
+  game.queue_alpha_after_placement(:me, 1, true)
+  queue = game.instance_variable_get(:@net_steps)
+  assert.equal! 2, queue.length
+  assert.equal! 1, game.card_board_attack(snake)
+  game.instance_variable_set(:@net_animation, queue.shift)
+  event = game.instance_variable_get(:@net_animation)
+  event[:elapsed] = 40
+  args.outputs[:nest_scene].primitives.clear
+  game.render_alpha_buff(true, view)
+  assert.true! args.outputs[:nest_scene].primitives.length > 0
+  event[:elapsed] = 80
+  assert.equal! 2, game.card_board_attack(snake)
+  game.instance_variable_set(:@net_animation, queue.shift)
+  game.instance_variable_get(:@net_animation)[:elapsed] = 80
+  assert.equal! 3, game.card_board_attack(snake)
+end
+
+def test_alpha_effect_enqueued_by_actual_placement args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@player, [game.make_unit('snake', false, 4), nil, nil, nil])
+  game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@battle_outcome, nil)
+  game.instance_variable_set(:@animation, { type: :play, id: 'alpha', lane: 1, entry: { id: 'alpha' }, duration: 1, elapsed: 0 })
+  game.update_battle_animation
+  assert.equal! :alpha_buff, game.instance_variable_get(:@animation_queue)[0][:type]
+  assert.equal! :dice, game.instance_variable_get(:@animation_queue)[1][:type]
+  assert.equal! 1, game.card_board_attack(game.instance_variable_get(:@player)[0])
+  game.instance_variable_set(:@screen, :online_battle)
+  view = { 'me' => { 'board' => [{ 'id' => 'snake', 'hp' => 4, 'max_hp' => 4 }, nil, nil, nil], 'energy' => 4 }, 'enemy' => { 'board' => [nil, nil, nil, nil] } }
+  game.instance_variable_set(:@net_visual, view)
+  game.instance_variable_set(:@net_events, [])
+  game.instance_variable_set(:@net_steps, [])
+  game.instance_variable_set(:@net_animation, { type: :place, owner: :me, lane: 1, unit: { 'id' => 'alpha', 'hp' => 4, 'max_hp' => 4 }, energy: 0, duration: 1, elapsed: 0 })
+  game.update_online_animation
+  assert.equal! :alpha_buff, game.instance_variable_get(:@net_steps)[0][:type]
+  assert.equal! 1, game.card_board_attack(view['me']['board'][0])
+end
+
+def test_burn_with_plates_still_runs_full_effect args, assert
+  game = new_game
+  game.tick args
+  def game.play_sound(name); (@burn_positive_sounds ||= []) << name; end
+  game.instance_variable_set(:@energy, 2)
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@animation, { type: :phase_burn, owner: :player, duration: 84, elapsed: 0 })
+  12.times { game.update_battle_animation }
+  assert.equal! 12, game.instance_variable_get(:@animation)[:elapsed]
+  assert.equal! ['sfx_scale_token_is_burning'], game.instance_variable_get(:@burn_positive_sounds)
+  72.times { game.update_battle_animation }
+  assert.equal! nil, game.instance_variable_get(:@animation)
+  assert.equal! 0, game.instance_variable_get(:@energy)
 end

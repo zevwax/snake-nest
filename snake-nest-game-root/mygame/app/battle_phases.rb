@@ -129,6 +129,7 @@ module SnakeNestBattlePhases
       when :attack then event[:side] == :enemy ? 8 : 3
       when :collect_wounds, :wound, :resolve_wounds then @phase_attack_enemy ? 8 : 3
       when :phase_burn then event[:owner] == :enemy ? 9 : 4
+      when :alpha_buff then event[:owner] == :enemy ? 6 : 1
       when :phase_begin then 0
       when :enemy_begin then 5
       when :enemy_draw then event[:fallback_side] ? 7 : 1
