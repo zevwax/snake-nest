@@ -13,6 +13,19 @@ module SnakeNestAccount
     true
   end
 
+  # Match the server's basic address shape without a regex (mruby has none).
+  def hacker_voucher_email_valid?(value)
+    return false unless value.is_a?(String)
+    email = value.strip
+    return false if email.empty? || email.bytesize > 254 || email.downcase.end_with?('@snake-nest.invalid')
+    return false if email.chars.any? { |c| c == ' ' || c == "\t" || c == "\n" || c == "\r" || c == "\v" || c == "\f" }
+    parts = email.split('@')
+    return false unless parts.length == 2 && !parts[0].empty? && !parts[1].empty? && email.chars.count { |c| c == '@' } == 1
+    domain = parts[1]
+    dot = domain.index('.')
+    !dot.nil? && dot > 0 && dot < domain.bytesize - 1
+  end
+
   # Email reminder artwork is interactive, but is not a card tooltip target.
   def password_reminder
     return unless @account_id && (@account_confirmed_email || '').empty? && (playtime_total || 0) >= 420
@@ -27,7 +40,8 @@ module SnakeNestAccount
     label(214, 579, 'Email:', 13, [0, 220, 220])
     editor_draw(:email, 290, 548, 300, 42, 33)
     DR.start_text_input if @account_focus == :email
-    account_send(:link_email, @account_fields[:email].strip) if account_field_submit?(:email, auth_submit_button(610, 548, 455, 42, 'GET HACKER VOUCHER', !@account_request), !@account_request)
+    enabled = !@account_request && hacker_voucher_email_valid?(@account_fields[:email])
+    account_send(:link_email, @account_fields[:email].strip) if account_field_submit?(:email, auth_submit_button(610, 548, 455, 42, 'GET HACKER VOUCHER', enabled), enabled)
     auth_present_text
     paragraph(230, 533, @account_message, 9, 830) unless @account_message.to_s.empty? || @account_message_error
   end
