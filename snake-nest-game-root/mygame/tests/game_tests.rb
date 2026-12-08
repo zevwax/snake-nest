@@ -1685,10 +1685,10 @@ def test_release_gate_and_banner args, assert
   game.instance_variable_set(:@in_tick, false)
   game.instance_variable_set(:@release_latest, nil)
   assert.equal! false, game.online_start
-  game.release_apply({ 'latest_version' => 20, 'download_url' => nil }, false)
+  game.release_apply({ 'latest_version' => 21, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 21, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
+  game.release_apply({ 'latest_version' => 22, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
@@ -1698,8 +1698,8 @@ def test_release_gate_and_banner args, assert
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
-  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 21 })
-  assert.equal! 21, game.instance_variable_get(:@release_latest)
+  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 22 })
+  assert.equal! 22, game.instance_variable_get(:@release_latest)
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
 end
 
@@ -1764,8 +1764,8 @@ end
 def test_build_stamp_is_last_even_over_transition args, assert
   game = new_game
   game.tick args
-  assert.equal! 'V 0020  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
-  assert.equal! 'V 0020  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
+  assert.equal! 'V 0021  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
+  assert.equal! 'V 0021  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
   args.outputs.primitives.clear
   args.outputs[:nest_build_stamp].primitives.clear
   game.instance_variable_set(:@transition, { to: :play, elapsed: 15 })
@@ -1778,7 +1778,7 @@ def test_build_stamp_is_last_even_over_transition args, assert
   assert.equal! game.background_frame(Kernel.tick_count), output[0][:path]
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! 20, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
+  assert.equal! 21, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
 end
 
 def test_voucher_reward_gives_normal_card_and_is_staged args, assert
