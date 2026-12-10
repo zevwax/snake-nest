@@ -155,8 +155,10 @@ module Main
     @in_tick = false
   end
 
+  # The breadcrumb overlay redirects these calls into its own list so it can be
+  # composited after the transition fade instead of fading with the scene.
   def scene_primitives
-    @args.outputs[:nest_scene].primitives
+    @scene_primitive_target || @args.outputs[:nest_scene].primitives
   end
 
   def render_scene(interactive)
@@ -202,7 +204,7 @@ module Main
     @click = panel_click if hacker_notice_mouse_in_panel? && panel_click
     render_hacker_notice if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
     online_search_panel if @net_searching && interactive
-    breadcrumbs(interactive) unless [:battle, :online_battle].include?(@screen)
+    @breadcrumb_primitives = breadcrumb_overlay(interactive)
     snap_scene_primitives(target.primitives)
   end
 
@@ -378,6 +380,10 @@ module Main
     card_pixel_text(stamp_target.primitives, stamp, 4 + stamp_width / 2, 4, stamp_width, 1, [85, 85, 85])
     @args.outputs.primitives << { x: 0, y: 0, w: stamp_width + 8, h: 16, path: :solid, r: 0, g: 0, b: 0, a: 255 }
     @args.outputs.primitives << { x: 0, y: 0, w: 640, h: 360, path: :nest_build_stamp, scale_quality_enum: 0 }
+    # Breadcrumbs are a HUD: they stay readable while the rest of the screen fades.
+    if @breadcrumb_primitives
+      @breadcrumb_primitives.each { |primitive| @args.outputs.primitives << primitive }
+    end
     error_present
   end
 

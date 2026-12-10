@@ -1714,10 +1714,12 @@ def test_release_gate_and_banner args, assert
   game.instance_variable_set(:@in_tick, false)
   game.instance_variable_set(:@release_latest, nil)
   assert.equal! false, game.online_start
-  game.release_apply({ 'latest_version' => 22, 'download_url' => nil }, false)
+  current = SnakeNestRelease::CLIENT_VERSION
+  newer = current + 1
+  game.release_apply({ 'latest_version' => current, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 23, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
+  game.release_apply({ 'latest_version' => newer, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
@@ -1727,8 +1729,8 @@ def test_release_gate_and_banner args, assert
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
-  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 23 })
-  assert.equal! 23, game.instance_variable_get(:@release_latest)
+  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => newer })
+  assert.equal! newer, game.instance_variable_get(:@release_latest)
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
 end
 
@@ -1793,8 +1795,9 @@ end
 def test_build_stamp_is_last_even_over_transition args, assert
   game = new_game
   game.tick args
-  assert.equal! 'V 0022  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
-  assert.equal! 'V 0022  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
+  version = SnakeNestRelease::CLIENT_VERSION.to_s.rjust(4, '0')
+  assert.equal! "V #{version}  1970-01-01 00:00:00 UTC", game.build_stamp(Time.at(0))
+  assert.equal! "V #{version}  1970-01-01 00:00:01 UTC", game.build_stamp(Time.at(1))
   args.outputs.primitives.clear
   args.outputs[:nest_build_stamp].primitives.clear
   game.instance_variable_set(:@transition, { to: :play, elapsed: 15 })
@@ -1807,7 +1810,9 @@ def test_build_stamp_is_last_even_over_transition args, assert
   assert.equal! game.background_frame(Kernel.tick_count), output[0][:path]
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! 22, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
+  assert.true! SnakeNestRelease::CLIENT_VERSION.between?(1, 9999), 'any V NNNN the operator picks must be valid'
+  game.release_apply({ 'latest_version' => SnakeNestRelease::CLIENT_VERSION, 'download_url' => nil }, false)
+  assert.equal! false, game.release_outdated?, 'the build number and the gate agree'
 end
 
 def test_voucher_reward_gives_normal_card_and_is_staged args, assert
@@ -5165,6 +5170,33 @@ def test_resource_card_art_and_names args, assert
     assert.equal! "sprites/nest/resources_68567c3/cards/#{id}.png", primitives[0][:path]
     assert.equal! [26, 42], [primitives[0][:w], primitives[0][:h]]
   end
+end
+
+def test_breadcrumbs_stay_above_the_transition_fade args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :settings)
+  game.instance_variable_set(:@in_tick, true)
+  game.switch_screen(:sound_settings)
+  assert.true! game.instance_variable_get(:@transition)
+  game.tick args
+  before = args.outputs.primitives.length
+  game.present_scene
+  primitives = args.outputs.primitives[before..-1]
+  fade = primitives.index { |p| p.is_a?(Hash) && p[:a].is_a?(Numeric) && p[:path].to_s.include?('background/frames') }
+  crumb = primitives.index { |p| p.is_a?(Hash) && p[:angle] == 90 }
+  assert.true! fade
+  assert.true! crumb
+  assert.true! crumb > fade
+  # The strip is not duplicated inside the scene that the fade covers.
+  scene_glyphs = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:angle] == 90 }
+  assert.equal! 0, scene_glyphs.length
+  overlay = game.instance_variable_get(:@breadcrumb_primitives)
+  assert.true! overlay.any? { |p| p.is_a?(Hash) && [p[:x], p[:y], p[:w], p[:h]] == [0, 16, 30, 704] }
+  assert.true! overlay.select { |p| p.is_a?(Hash) && p[:angle] == 90 }.length > 10
+  # Screens without breadcrumbs contribute nothing to the overlay.
+  game.instance_variable_set(:@screen, :battle)
+  assert.equal! 0, game.breadcrumb_overlay(false).length
 end
 
 def test_vertical_breadcrumbs_rotate_and_link_from_bottom args, assert

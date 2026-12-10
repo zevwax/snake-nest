@@ -1,6 +1,10 @@
 module SnakeNestRelease
-  # Change this and the database latest_version together when the user requests V NNNN.
-  CLIENT_VERSION = 23
+  # The operator alone picks this number by saying "V NNNN"; never change it on
+  # your own. It only feeds the stamp at the bottom of the screen and the online
+  # gate, so it may go up, down or skip (V 0005, V 0100, ...). Keep it equal to
+  # public.snake_nest_release.latest_version: a build may start an online match
+  # only when its number is not below that row.
+  CLIENT_VERSION = 21
 
   def release_setup
     @release_latest = nil

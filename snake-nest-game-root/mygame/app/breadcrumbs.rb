@@ -13,6 +13,18 @@ module SnakeNestBreadcrumbs
     end
   end
 
+  # Breadcrumbs never take part in the screen transition fade: they are drawn
+  # into their own list and composited above the fade, so opening a screen from
+  # the strip does not make the strip itself vanish.
+  def breadcrumb_overlay(interactive)
+    @scene_primitive_target = []
+    breadcrumbs(interactive) unless [:battle, :online_battle].include?(@screen)
+    primitives = @scene_primitive_target
+    @scene_primitive_target = nil
+    snap_scene_primitives(primitives)
+    primitives
+  end
+
   def breadcrumbs(interactive)
     return if @screen == :quit
     path = breadcrumb_path
