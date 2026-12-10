@@ -20,6 +20,13 @@ module SnakeNestBattleUI
   end
 
   def enemy_hand_card_x(index, count)
+    # Same rule as the player's hand: a card that is still being dealt already
+    # knows the slot it will occupy, so it never jumps after landing.
+    if @screen == :battle && @enemy_hand && count == @enemy_hand.length
+      pending = @animation && @animation[:type] == :enemy_draw ? 1 : 0
+      (@animation_queue || []).each { |step| pending += 1 if step[:type] == :enemy_draw }
+      count += pending
+    end
     available = Main::ENEMY_HAND_RIGHT - Main::ENEMY_HAND_LEFT - Main::CARD_W
     spacing = count > 1 ? [available.to_f / (count - 1), Main::CARD_W].min : 0
     (Main::ENEMY_HAND_LEFT + index * spacing).round
@@ -132,6 +139,7 @@ module SnakeNestBattleUI
   def battle_blueprint_tokens(enemy_hp, player_hp, enemy_energy, player_energy, enemy_max_hp, player_max_hp)
     [[true, enemy_energy], [false, player_energy]].each do |enemy, energy|
       [energy.to_i, 9].min.times do |i|
+        next if burning_plates?(enemy)
         x, y = battle_scale_destination(enemy, i)
         battle_draw_token(x, y, 'scale_token.png')
       end

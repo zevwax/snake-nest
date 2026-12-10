@@ -108,12 +108,23 @@ module SnakeNestGlossary
     end
   end
 
+  # The badge reads bottom-to-top right under the vertical name plate, closer
+  # to the card centre than the old corner tag, and its letters hop in a slow
+  # wave so newcomers are noticed without pulling attention off the board.
   def glossary_new_badge(primitives)
-    text = translate('NEW')
-    width = editor_chars(text).length * 6
-    x = 42 - width - 2
-    primitives << { x: x, y: 57, w: width + 2, h: 10, path: :solid, r: 0, g: 0, b: 0 }
-    card_pixel_text(primitives, text, x + 1 + width / 2, 58, width, 1, [0, 255, 255])
+    chars = editor_chars(translate('NEW'))
+    return if chars.empty?
+    tick = Kernel.tick_count
+    primitives << { x: 9, y: 14, w: 10, h: chars.length * 6 + 2, path: :solid,
+      r: 0, g: 10, b: 10, a: 200 }
+    chars.each_with_index do |char, index|
+      glyph = vertical_glyph_source(char) || vertical_glyph_source('?')
+      hop = Math.sin((tick / 14.0) - index * 0.85)
+      lift = hop > 0.3 ? ((hop - 0.3) / 0.7 * 1.6).round : 0
+      primitives << { x: 10, y: 15 + index * 6 + lift, w: 8, h: 6,
+        path: SnakeNestResourceCards::VERTICAL_FONT, source_x: glyph[0], source_y: glyph[1],
+        source_w: 8, source_h: 6, r: 0, g: 255, b: 255, scale_quality_enum: 0 }
+    end
   end
 
   def glossary_screen

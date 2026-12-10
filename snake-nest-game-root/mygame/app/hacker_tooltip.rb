@@ -16,6 +16,16 @@ module SnakeNestHackerTooltip
     rect && point_in?(@args.inputs.mouse, *rect)
   end
 
+  # Linking the email kills the hacker with a visible glitch instead of
+  # removing it between two frames.
+  def hacker_email_linked
+    close_hacker_notice
+    @account_focus = nil
+    @editor_field = nil
+    DR.stop_text_input
+    glitch_death_start
+  end
+
   def close_hacker_notice
     @hacker_notice_open = false
     @hacker_notice_card = nil

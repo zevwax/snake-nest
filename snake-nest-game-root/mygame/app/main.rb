@@ -15,6 +15,7 @@ require 'app/glossary.rb'
 require 'app/resource_cards.rb'
 require 'app/breadcrumbs.rb'
 require 'app/display.rb'
+require 'app/battle_fx.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
@@ -36,6 +37,7 @@ module Main
   include SnakeNestResourceCards
   include SnakeNestBreadcrumbs
   include SnakeNestDisplay
+  include SnakeNestBattleFx
   CARDS = {
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
@@ -78,7 +80,6 @@ module Main
   ENEMY_HAND_LEFT = 360
   ENEMY_HAND_RIGHT = 806
   SAVE = 'snake_nest_save.txt'
-  AUDIO_SAVE = 'snake_nest_audio.txt'
   ONLINE_URL = 'https://ieypkiicvvnmvnvkxlea.supabase.co/rest/v1/rpc/snake_nest_duel_v2'
   # Supabase anon key is intentionally public; it cannot access match rows.
   ONLINE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleXBraWljdnZubXZudmt4bGVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTYxOTAsImV4cCI6MjExMDkzMjE5MH0.iyECQR4H2Al_oPG0xgdiGGzulRgcT5L0c9Xh8ZIQaAs'
@@ -429,14 +430,6 @@ module Main
     end
     equipped = [0] if equipped.empty? && !indices.empty?
     { foils: active, equipped: equipped, suspended: suspended }
-  end
-
-  def load_collection
-    decoded = decode_collection(DR.read_file(SAVE))
-    return unless decoded
-    @foils = decoded[:foils]
-    @equipped = decoded[:equipped]
-    @suspended_foils = decoded[:suspended]
   end
 
   def save_collection
@@ -1085,6 +1078,13 @@ module Main
   end
 
   def hand_card_x(index, count)
+    # Cards that are still flying in already own their final slot: the hand is
+    # laid out once for the whole deal instead of re-flowing after each landing.
+    if @screen == :battle && @hand && count == @hand.length
+      pending = @animation && @animation[:type] == :draw ? 1 : 0
+      (@animation_queue || []).each { |step| pending += 1 if step[:type] == :draw }
+      count += pending
+    end
     available = HAND_RIGHT - HAND_LEFT - CARD_W
     spacing = count > 1 ? [available.to_f / (count - 1), CARD_W].min : 0
     (HAND_LEFT + index * spacing).round
@@ -1114,23 +1114,6 @@ module Main
     play_sound('cardslot_hover') if hovered && hovered != @hovered_lane
     @hovered_lane = hovered
   end
-
-  CARD_DESCRIPTIONS = {
-    'mouse' => 'NUTRITIOUS - Discard from hand for 2 plates.',
-    'hacker' => 'HACKER - Link your email to kill this card and protect your Snake Nest account. BALLAST - This card cannot be sacrificed.',
-    'glitch_hacker' => 'GLITCH - Can be played outside the field and attacks directly.',
-    'snake' => 'A simple snake. No sigil.',
-    'double' => 'Attacks adjacent opposing lanes.',
-    'alpha' => 'Adjacent allies gain +1 attack.',
-    'poison' => 'Damage to a card is lethal.',
-    'siren' => 'Forces a play opposite this card.',
-    'armor' => 'Reduces incoming damage by 1.',
-    'cobra' => 'Opposing card has -1 attack.',
-    'flyer' => 'Attacks the opponent directly.',
-    'masochist' => 'Attack equals its wounds.',
-    'anteater' => 'Attack equals allies, including itself.',
-    'moon' => 'Attack equals own empty lanes.'
-  }
 
   def point_in?(point, x, y, w, h)
     point && point.x >= x && point.x < x + w && point.y >= y && point.y < y + h
@@ -2004,17 +1987,6 @@ module Main
     play_card_sound
   end
 
-  def hacker_email_linked
-    close_hacker_notice
-    @account_focus = nil
-    @editor_field = nil
-    DR.stop_text_input
-    if @enemy
-      @enemy.map! { |unit| unit && unit[:id] == 'hacker' ? nil : unit }
-      @progress_dirty = true
-    end
-  end
-
   def draw_card
     @hand << @draw.shift unless @draw.empty?
   end
@@ -2048,7 +2020,8 @@ module Main
       from_y = @play_from ? @play_from[1] : PLAYER_HAND_Y
       @hand.delete_at(@selected)
       @selected = nil
-      @animation_queue << { type: :play, id: id, foil: foil, entry: copy_run_card(entry), lane: lane, from_x: from_x, from_y: from_y, duration: 30 }
+      @animation_queue << { type: :play, id: id, foil: foil, entry: copy_run_card(entry), lane: lane, from_x: from_x, from_y: from_y,
+        cost: CARDS[id][:cost], energy: @energy + CARDS[id][:cost], duration: 30 }
       @message = 'Playing a card...'
       @battle_message_error = false
     end
@@ -2182,6 +2155,8 @@ module Main
           if affordable
             @animation[:id] = @enemy_hand.delete_at(affordable)
             @animation[:glossary_new] = glossary_discover(@animation[:id])
+            @animation[:cost] = CARDS[@animation[:id]][:cost]
+            @animation[:energy] = @enemy_energy
             @enemy_energy -= CARDS[@animation[:id]][:cost]
           end
         end
@@ -2356,14 +2331,6 @@ module Main
     max_hp.is_a?(Integer) && max_hp.between?(1, 6) ? [max_hp] : []
   end
 
-  def dice_on_card(x, y, unit)
-    rolls = dice_values(unit)
-    return if rolls.empty?
-    width = 16 * PIXEL_X
-    step = rolls.length > 1 ? [width, (CARD_W - width) / (rolls.length - 1)].min : 0
-    rolls.each_with_index { |value, index| draw_d6(x + CARD_W - width - step * (rolls.length - 1) + index * step, y, value, D6_REVEAL_TICKS, width) }
-  end
-
   def dice_pending?(owner, lane, online = false)
     current = online ? @net_animation : @animation
     queue = online ? @net_steps : @animation_queue
@@ -2386,6 +2353,7 @@ module Main
   end
 
   def render_battle_animation
+    render_glitch_death
     event = @animation
     if event && event[:type] == :enemy_discard_hand && event[:id]
       t = event[:elapsed].to_f / event[:duration]
@@ -2415,22 +2383,25 @@ module Main
     progress = [event[:elapsed].to_f / event[:duration], 1.0].min
     eased = 1.0 - (1.0 - progress) ** 3
     if event[:type] == :draw
-      target_x = hand_card_x(@hand.length, @hand.length + 1)
+      target_x = hand_card_x(@hand.length, @hand.length)
       source_x = event[:source] == :side ? SIDE_PILE_X : LEFT_PILE_X
       card(source_x + (target_x - source_x) * eased, PLAYER_HAND_Y, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry], nil, event[:source] == :side ? :side_player : :draw_preview)
     elsif event[:type] == :play
       target_x = board_lane_x(event[:lane])
       card(event[:from_x] + (target_x - event[:from_x]) * eased, event[:from_y] + (PLAYER_ROW_Y - event[:from_y]) * eased, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
-    elsif event[:type] == :enemy_draw
-      source_x = event[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
-      if event[:source] == :side
-        enemy_card(source_x + (640 - source_x) * eased, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false)
-      else
-        card_back(source_x + (640 - source_x) * eased, ENEMY_HAND_Y, CARD_W, CARD_H, true)
-      end
-    else
+      render_plate_spend(event)
+    elsif event[:type] == :enemy_play
       target_x = board_lane_x(event[:lane])
       enemy_card(640 + (target_x - 640) * eased, ENEMY_HAND_Y + (ENEMY_ROW_Y - ENEMY_HAND_Y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, event[:glossary_new])
+      render_plate_spend(event, true)
+    elsif event[:type] == :enemy_draw
+      source_x = event[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
+      target_x = enemy_hand_card_x((@enemy_hand || []).length, (@enemy_hand || []).length)
+      if event[:source] == :side
+        enemy_card(source_x + (target_x - source_x) * eased, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false)
+      else
+        card_back(source_x + (target_x - source_x) * eased, ENEMY_HAND_Y, CARD_W, CARD_H, true)
+      end
     end
   end
 
@@ -2615,8 +2586,9 @@ module Main
     tilt = hoverable ? (@card_tilts[key] ||= [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0]
     mouse = @args.inputs.mouse
     hovered = hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h
-    if hovered && !@drag && !hacker_notice_mouse_in_panel?
-      @tooltip = { id: id, x: mouse.x, y: mouse.y, entry: entry || board_unit }
+    flip, held, tip_x, tip_y = card_fx(id, x, hovered)
+    if (hovered || held) && !@drag && !hacker_notice_mouse_in_panel?
+      @tooltip = { id: id, x: held ? tip_x : mouse.x, y: held ? tip_y : mouse.y, entry: entry || board_unit }
       if id == 'hacker' && y >= ENEMY_ROW_Y && [:battle, :online_battle].include?(@screen) && @account_id && (@account_confirmed_email || '').empty?
         @hacker_notice_open = true
         @hacker_notice_card = { x: x, y: y, w: w, h: h, screen: @screen }
@@ -2631,11 +2603,8 @@ module Main
     # perspective interpolation smooth instead of folding along one diagonal.
     # Vouchers generate ordinary cards; the legacy foil flag is retained only for save compatibility.
     tint = [255, 255, 255]
-    if tilt[2] < 0.001
-      scene_primitives << { x: x + (@render_enemy_card ? 2 : 0), y: y + (@render_enemy_card ? 6 : 0), w: w, h: h, path: target_name, angle: @render_enemy_card ? 180 : 0, r: tint[0], g: tint[1], b: tint[2] }
-    else
-      draw_card_perspective(target_name, x + (@render_enemy_card ? 2 : 0), y + (@render_enemy_card ? 6 : 0) + 6 * tilt[2], w, h, tilt[0], tilt[1], tint)
-    end
+    card_draw(target_name, x + (@render_enemy_card ? 2 : 0),
+              y + (@render_enemy_card ? 6 : 0) + 6 * tilt[2], w, h, tilt, tint, flip)
 
   end
 

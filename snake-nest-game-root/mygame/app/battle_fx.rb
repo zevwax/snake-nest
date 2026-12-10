@@ -1,0 +1,130 @@
+# Battle presentation effects that keep their own symbol budget: plates spent
+# on a played card, the hover flip of an opposing card and the glitch death of
+# the hacker once the account email is linked.
+module SnakeNestBattleFx
+  # Roughly 1.6 seconds at DragonRuby's fixed 60 Hz.
+  GLITCH_TICKS = 96
+  GLITCH_CRUMBLE_TICKS = 48
+
+  # Plates leave their slots, arc into the lane and fade out exactly where the
+  # card is placed, so the cost is visible instead of silently disappearing.
+  def render_plate_spend(event, enemy = false)
+    spent = (event[:cost] || 0).to_i
+    return if spent <= 0
+    progress = [event[:elapsed].to_f / event[:duration], 1.0].min
+    target_x = board_lane_x(event[:lane] || 0) + Main::CARD_W / 2
+    target_y = (enemy ? Main::ENEMY_ROW_Y : Main::PLAYER_ROW_Y) + Main::CARD_H / 2
+    spent.times do |i|
+      step = [[(progress - i * 0.12) / 0.70, 0.0].max, 1.0].min
+      eased = 1.0 - (1.0 - step) ** 2
+      x, y = battle_scale_destination(enemy, (event[:energy] || spent).to_i - 1 - i)
+      x += (target_x - x) * eased
+      y += (target_y - y) * eased + Math.sin(Math::PI * eased) * 26
+      fade = [[(eased - 0.55) / 0.45, 0.0].max, 1.0].min
+      scene_primitives << { x: x.round, y: y.round, w: 30 - (10 * eased).round,
+        h: 24 - (8 * eased).round, a: (255 * (1.0 - fade)).round,
+        path: 'sprites/nest/resources_6b3a0f5/screens/battle/scale_token.png',
+        angle: enemy ? 180 : 0, scale_quality_enum: 0 }
+    end
+  end
+
+  # The cursor may travel from the card into its tooltip; both keep the flip.
+  def card_fx(id, x, hovered)
+    return [0.0, false, 0, 0] unless @render_enemy_card
+    mouse = @args.inputs.mouse
+    hold = @tip_rect && @tip_id == id &&
+      point_in?(mouse, @tip_rect[0], @tip_rect[1], @tip_rect[2], @tip_rect[3])
+    @card_flips ||= {}
+    key = "#{@screen}:#{id}:#{x}"
+    target = (hovered || hold) ? 1.0 : 0.0
+    value = @card_flips[key] || 0.0
+    value += (target - value) * 0.22
+    value = 0.0 if target < 0.01 && value < 0.01
+    @card_flips[key] = value
+    tip = @tip_mouse || [0, 0]
+    [value, !!hold, tip[0], tip[1]]
+  end
+
+  # An opposing card turns clockwise so it faces the player while hovered.
+  def card_draw(name, x, y, w, h, tilt, tint, flip)
+    base = @render_enemy_card ? 180 : 0
+    if flip.to_f > 0.001
+      scene_primitives << { x: x, y: y, w: w, h: h, path: name,
+        angle: base + 180 * flip.to_f, r: tint[0], g: tint[1], b: tint[2] }
+    elsif tilt[2] < 0.001
+      scene_primitives << { x: x, y: y, w: w, h: h, path: name, angle: base,
+        r: tint[0], g: tint[1], b: tint[2] }
+    else
+      draw_card_perspective(name, x, y, w, h, tilt[0], tilt[1], tint)
+    end
+  end
+
+  def glitch_death_start
+    return unless @enemy
+    lane = @enemy.index { |unit| unit && unit[:id] == 'hacker' }
+    return unless lane
+    @glitch_death = { unit: @enemy[lane], lane: lane, started: Kernel.tick_count }
+    @enemy[lane] = nil
+    @progress_dirty = true
+    play_sound('card_death')
+  end
+
+  def glitch_noise(seed)
+    ((seed + 1) * 1103515245 + 12345) & 0x3fffffff
+  end
+
+  # The card tears into offset RGB copies, then crumbles into falling shards.
+  def render_glitch_death
+    death = @glitch_death
+    return unless death
+    elapsed = Kernel.tick_count - death[:started]
+    if elapsed >= GLITCH_TICKS
+      @glitch_death = nil
+      return
+    end
+    x = board_lane_x(death[:lane])
+    y = Main::ENEMY_ROW_Y
+    glitch_card_target(death[:unit])
+    progress = elapsed.to_f / GLITCH_TICKS
+    copies = elapsed < 12 ? 1 : 3
+    copies.times do |i|
+      seed = glitch_noise(elapsed * 7 + i * 31)
+      first = i == 0
+      dx = first ? (seed % 3) - 1 : (seed % 9) - 4
+      dy = first ? 0 : ((seed / 9) % 7) - 3
+      tint = first ? [255, 255, 255] : (i == 1 ? [255, 30, 80] : [0, 200, 255])
+      alpha = first ? 255 : [80, (200 - progress * 140).to_i].max
+      scene_primitives << { x: x + dx, y: y + dy, w: Main::CARD_W, h: Main::CARD_H,
+        path: :nest_glitch_card, angle: 180, r: tint[0], g: tint[1], b: tint[2],
+        a: alpha, scale_quality_enum: 0 }
+    end
+    3.times do |i|
+      seed = glitch_noise(elapsed * 11 + i * 53)
+      rect(x + (seed % 36), y + ((seed / 36) % 58), 6 + (seed % 26), 2,
+           [i.odd? ? 255 : 0, 255, 255], 200)
+    end
+    return if elapsed < GLITCH_CRUMBLE_TICKS
+    fall = (elapsed - GLITCH_CRUMBLE_TICKS).to_f / (GLITCH_TICKS - GLITCH_CRUMBLE_TICKS)
+    7.times do |i|
+      seed = glitch_noise(i * 17 + 5)
+      sx = seed % 30
+      sy = (seed / 30) % 52
+      scene_primitives << { x: (x + sx + ((sx - 15) * fall)).round,
+        y: (y + sy + fall * (24 + seed % 44)).round, w: 8, h: 8,
+        path: :nest_glitch_card, source_x: sx, source_y: sy, source_w: 8, source_h: 8,
+        a: (255 * (1.0 - fall)).round, scale_quality_enum: 0 }
+    end
+  end
+
+  def glitch_card_target(unit)
+    target = @args.outputs[:nest_glitch_card]
+    target.w = 43
+    target.h = 67
+    target.background_color = [0, 0, 0, 0]
+    primitives = target.primitives
+    primitives << { x: 0, y: 0, w: 43, h: 67,
+      path: 'sprites/nest/resources_01ed866/card/card_frame.png', scale_quality_enum: 0 }
+    resource_card_art(primitives, unit[:id])
+    card_vertical_name(primitives, translate(Main::CARDS[unit[:id]][:name]))
+  end
+end

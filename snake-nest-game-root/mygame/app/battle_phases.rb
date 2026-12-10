@@ -31,6 +31,14 @@ module SnakeNestBattlePhases
     end
   end
 
+  # While a side burns, its plates are replaced by the fire animation: the
+  # plate art must not sit underneath the flames waiting for them to finish.
+  def burning_plates?(enemy)
+    event = @net_animation || @animation
+    return false unless event && event[:type] == :phase_burn
+    (event[:owner] == :enemy) == enemy
+  end
+
   def burn_darkness(elapsed)
     fade = BURN_FADE_TICKS.to_f
     end_fade = BURN_PHASE_TICKS - BURN_FADE_TICKS
@@ -151,11 +159,15 @@ module SnakeNestBattlePhases
     # The current blueprint places the opponent's five phases above ours.
     x = 188
     top = 464
-    display_idx = (idx + 5) % 10
+    highlight, dark = phase_highlight((idx + 5) % 10)
+    # The board dims during a transition so the moving highlight reads clearly.
+    rect(0, 0, Main::LOGICAL_W, Main::LOGICAL_H, [0, 0, 0], (150 * dark).round) if dark > 0.01
     10.times do |i|
       y = top - i * 22
-      rect(x - 4, y - 16, editor_chars(lines[i % 5]).length * 12 + 6, 20, [0, 170, 170]) if i == display_idx
-      label(x, y + 7, lines[i % 5], 16, i == display_idx ? [0, 0, 0] : [0, 170, 170])
+      glow = [[1.0 - (i - highlight).abs, 0.0].max, 1.0].min
+      rect(x - 4, y - 14, editor_chars(lines[i % 5]).length * 12 + 6, 20, [0, 170, 170], (255 * glow).round) if glow > 0.01
+      tone = (170 * (1.0 - glow)).round
+      label(x, y + 7, lines[i % 5], 16, [0, tone, tone])
     end
     label(32, top - 2 * 22 + 3, headers[1], 16, [0, 165, 165])
     label(44, top - 7 * 22 + 3, headers[0], 16, [0, 165, 165])
@@ -185,6 +197,48 @@ module SnakeNestBattlePhases
     end
     render_phase_deck_prompt if phase_draw_choice? && enabled
     render_burn_effect(online, view)
+  end
+
+  # 300 ms dim, 200 ms hold, 500 ms slide, 200 ms hold, 300 ms back to normal.
+  PHASE_DIM_IN_TICKS = 18
+  PHASE_DIM_HOLD_TICKS = 12
+  PHASE_SLIDE_TICKS = 30
+  PHASE_ANIM_TICKS = 90
+
+  def phase_highlight(index)
+    @phase_anim ||= { index: index, position: index.to_f, target: index.to_f, elapsed: PHASE_ANIM_TICKS }
+    anim = @phase_anim
+    if anim[:index] != index
+      anim[:index] = index
+      anim[:target] = index.to_f
+      anim[:elapsed] = 0
+    elsif anim[:elapsed] < PHASE_ANIM_TICKS
+      anim[:elapsed] += 1
+    end
+    elapsed = anim[:elapsed]
+    slide_start = PHASE_DIM_IN_TICKS + PHASE_DIM_HOLD_TICKS
+    slide_end = slide_start + PHASE_SLIDE_TICKS
+    release_start = slide_end + PHASE_DIM_HOLD_TICKS
+    if elapsed < slide_start
+      position = anim[:position]
+    elsif elapsed < slide_end
+      ratio = (elapsed - slide_start).to_f / PHASE_SLIDE_TICKS
+      eased = ratio * ratio * (3 - 2 * ratio)
+      position = anim[:position] + (anim[:target] - anim[:position]) * eased
+    else
+      position = anim[:target]
+    end
+    anim[:position] = position
+    dark = if elapsed < PHASE_DIM_IN_TICKS
+             elapsed.to_f / PHASE_DIM_IN_TICKS
+           elsif elapsed < release_start
+             1.0
+           elsif elapsed < PHASE_ANIM_TICKS
+             1.0 - (elapsed - release_start).to_f / (PHASE_ANIM_TICKS - release_start)
+           else
+             0.0
+           end
+    [position, dark]
   end
 
   def render_phase_deck_prompt

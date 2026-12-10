@@ -82,6 +82,10 @@ module SnakeNestResourceCards
 
   def resource_render_tooltip(tip)
     x = [[tip[:x] + 16, 0].max, 840].min
+    # Remember the plate so the pointer can travel into it without dropping the
+    # tooltip (and the opposing card flip) on the way.
+    @tip_id = tip[:id]
+    @tip_mouse = [tip[:x], tip[:y]]
     sigils = resource_tooltip_sigils(tip)
     paragraphs = sigils.map do |sigil|
       text = SIGIL_RULES[sigil] || sigil
@@ -92,6 +96,7 @@ module SnakeNestResourceCards
     height += 28 if tip[:immortal]
     height = [[height, 110].max, 690].min
     y = [[tip[:y] + height, height + 10].max, 710].min
+    @tip_rect = [x, y - height, 430, height]
     rect(x, y - height, 430, height, [0, 12, 12], 245)
     border(x, y - height, 430, height, [0, 200, 200])
     label(x + 10, y - 5, Main::CARDS[tip[:id]][:name], 17, [0, 255, 255])
