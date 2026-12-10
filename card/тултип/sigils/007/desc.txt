@@ -1,0 +1,10 @@
+#: DNC-007
+
+Name:
+Добыча
+
+Rules text:
+При сбросе приносит не *scale_icon*1 а *scale_icon*2
+
+Tech desc:
+N/A
