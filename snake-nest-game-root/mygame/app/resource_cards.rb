@@ -30,6 +30,51 @@ module SnakeNestResourceCards
     end
   end
 
+  # Card and voucher names read bottom-to-top in the 6-pixel name plate.
+  # Rotating a sub-rectangle of the WIP sheet at runtime made GPU renderers
+  # sample the neighbouring atlas row, which showed up as a loose bar after the
+  # last letter. dinowyde_vertical.png stores the same cells already rotated
+  # (8x6 with 1px padding); drawing them axis-aligned reproduces the reference
+  # card_example_en.png name column texel for texel.
+  VERTICAL_FONT = 'sprites/nest/fonts/dinowyde_vertical.png'
+  VERTICAL_FONT_H = 104
+  VERTICAL_FONT_CYRILLIC_ROW = 7
+
+  def vertical_glyph_source(char)
+    b = char.to_s.bytes
+    code = if b.length == 1
+             b[0]
+           elsif b.length == 2
+             ((b[0] & 31) << 6) | (b[1] & 63)
+           else
+             -1
+           end
+    row = if code >= 32 && code <= 126
+            (code / 16).to_i
+          elsif code >= 0x400 && code <= 0x45f
+            VERTICAL_FONT_CYRILLIC_ROW + ((code - 0x400) / 16).to_i
+          end
+    return nil unless row
+    [(code % 16) * 10 + 1, VERTICAL_FONT_H - (row * 8 + 1) - 6]
+  end
+
+  def card_vertical_name(primitives, text, color = [0, 255, 255])
+    chars = editor_chars(text.to_s)[0, 6].to_a
+    return primitives if chars.empty?
+    # The reference cards anchor the top of the column to the plate (ink rows
+    # 14..48): a five letter name starts at y 18 and a six letter name at y 12,
+    # which is exactly what card_example_en/ru.png show.
+    base = 18 - (chars.length - 5) * 6
+    base = 0 if base < 0
+    chars.each_with_index do |char, index|
+      source = vertical_glyph_source(char) || vertical_glyph_source('?')
+      primitives << { x: 0, y: base + index * 6, w: 8, h: 6, path: VERTICAL_FONT,
+        source_x: source[0], source_y: source[1], source_w: 8, source_h: 6,
+        r: color[0], g: color[1], b: color[2], scale_quality_enum: 0 }
+    end
+    primitives
+  end
+
   def resource_tooltip_sigils(tip)
     entry = tip[:entry] || tip[:id]
     card_sigils(entry).reject { |sigil| sigil == 'BALLAST' }

@@ -128,7 +128,8 @@ module SnakeNestVoucherTop
   end
 
   def voucher_top_screen
-    frame('ONLINE TOP', 'LAST 14 DAYS')
+    frame('LEADERBOARD', 'LAST 14 DAYS')
+    label(640, 655, 'LEADERBOARD', 18, [0, 220, 220], 1)
     if @voucher_top_error
       voucher_top_open if button(520, 300, 240, 45, 'RETRY')
     elsif !@voucher_top_rows

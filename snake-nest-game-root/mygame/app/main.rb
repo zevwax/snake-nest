@@ -14,6 +14,7 @@ require 'app/hacker_tooltip.rb'
 require 'app/glossary.rb'
 require 'app/resource_cards.rb'
 require 'app/breadcrumbs.rb'
+require 'app/display.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
@@ -34,6 +35,7 @@ module Main
   include SnakeNestGlossary
   include SnakeNestResourceCards
   include SnakeNestBreadcrumbs
+  include SnakeNestDisplay
   CARDS = {
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
@@ -102,6 +104,7 @@ module Main
     @args = args
     setup unless @ready
     args.outputs.background_color = [0, 0, 0]
+    display_update(args)
     update_audio_background
     @in_tick = true
     @card_index = 0
@@ -237,7 +240,7 @@ module Main
       when :glossary then root + [['GLOSSARY', :glossary]]
       when :play then root + [['PLAY', :play]]
       when :difficulty then root + [['PLAY', :play], ['DIFFICULTY', :difficulty]]
-      when :voucher_top then root + [['ONLINE TOP', :voucher_top]]
+      when :voucher_top then root + [['LEADERBOARD', :voucher_top]]
       when :online, :online_battle, :online_result then root + [['PLAY', :play], ['ONLINE', :online]]
       when :map, :battle, :shop, :bonus, :encounter_result, :run_victory, :result
         root + [['PLAY', :play], ['RUN', @screen]]
@@ -394,6 +397,7 @@ module Main
     @equipped = [0, 1, 2, 3]
     @suspended_foils = []
     @music_volume, @sfx_volume, @ambient_volume = [25, 100, 25]
+    display_setup
     @sfx_seq = 0
     # Legacy shared files are deliberately not imported into an arbitrary account.
     DR.set_window_size 1280, 720
@@ -634,14 +638,14 @@ module Main
   end
 
   def menu
-    items = ['PLAY', 'DECK', 'SETTINGS', 'ONLINE TOP', 'EXIT', 'GLOSSARY']
+    items = ['PLAY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT', 'GLOSSARY']
     items << 'CONTINUE' if @resume_screen
     with_button_group(items) do
       switch_screen(:glossary) if menu_nav_button(520, 305, 240, 46, 'GLOSSARY')
       switch_screen(:play) if menu_nav_button(520, 250, 240, 46, 'PLAY')
       switch_screen(:deck) if menu_nav_button(520, 195, 240, 46, 'DECK')
       switch_screen(:settings) if menu_nav_button(520, 140, 240, 46, 'SETTINGS')
-      voucher_top_open if menu_nav_button(520, 85, 240, 46, 'ONLINE TOP', !!@account_token)
+      voucher_top_open if menu_nav_button(520, 85, 240, 46, 'LEADERBOARD', !!@account_token)
       switch_screen(:quit) if menu_nav_button(520, 30, 240, 46, 'EXIT')
       if @resume_screen && menu_nav_button(520, 360, 240, 46, 'CONTINUE')
         destination = @resume_screen
@@ -683,6 +687,7 @@ module Main
         account_open(:account_settings)
       end
     end
+    display_settings_row(@args, 230)
     set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 600, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
   end
 
@@ -2557,10 +2562,7 @@ module Main
     p = target.primitives
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/voucher_frame.png', scale_quality_enum: 0 }
     resource_card_art(p, id)
-    editor_chars(translate(CARDS[id][:name]))[0, 6].each_with_index do |char, index|
-      source = card_glyph_position(char) || card_glyph_position('?')
-      p << { x: 1, y: 17 + index * 6, w: 6, h: 8, angle: 90, path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0], source_y: 384 - source[1] - 8, source_w: 6, source_h: 8, r: 0, g: 255, b: 255, scale_quality_enum: 0 }
-    end
+    card_vertical_name(p, translate(CARDS[id][:name]))
     [[CARDS[id][:cost].to_s, 7, 57], [CARDS[id][:atk].to_s, 7, 3], ['D6', 35, 3]].each do |value, vx, vy|
       card_pixel_text(p, value, vx, vy, 18, 1, [0, 255, 255])
     end
@@ -2587,12 +2589,7 @@ module Main
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/card_frame.png', scale_quality_enum: 0 }
     resource_card_art(p, id)
 
-    editor_chars(translate(data[:name]))[0, 6].to_a.each_with_index do |char, index|
-      source = card_glyph_position(char) || card_glyph_position('?')
-      p << { x: 1, y: 17 + index * 6, w: 6, h: 8, angle: 90,
-        path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0], source_y: 384 - source[1] - 8,
-        source_w: 6, source_h: 8, r: 0, g: 255, b: 255, scale_quality_enum: 0 }
-    end
+    card_vertical_name(p, translate(data[:name]))
 
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1

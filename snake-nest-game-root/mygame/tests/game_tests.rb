@@ -402,18 +402,21 @@ def test_six_card_name_glyphs_follow_template_slots args, assert
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_card_0].primitives.clear
   game.card(100, 100, 'snake', false, false, 101, 141)
-  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:angle] == 90 }
+  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:path] == SnakeNestResourceCards::VERTICAL_FONT }
   assert.equal! 5, glyphs.length
-  expected = game.editor_chars('CREEP').map { |c| game.card_glyph_position(c)[0] }
+  expected = game.editor_chars('CREEP').map { |c| game.vertical_glyph_source(c)[0] }
   assert.equal! expected, glyphs.map { |glyph| glyph[:source_x] }
   assert.true! glyphs.each_cons(2).all? { |a, b| b[:y] > a[:y] }
   game.instance_variable_set(:@language, 'ru')
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_card_0].primitives.clear
   game.card(100, 100, 'double', false, false, 101, 141)
-  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:angle] == 90 }
+  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:path] == SnakeNestResourceCards::VERTICAL_FONT }
   assert.equal! 6, glyphs.length
-  assert.equal! game.editor_chars('ДУПЛЕТ').map { |c| game.card_glyph_position(c)[0] }, glyphs.map { |p| p[:source_x] }
+  assert.equal! game.editor_chars('ДУПЛЕТ').map { |c| game.vertical_glyph_source(c)[0] }, glyphs.map { |p| p[:source_x] }
+  assert.true! glyphs.each_cons(2).all? { |a, b| b[:y] > a[:y] }
+  assert.equal! 12, glyphs[0][:y]
+  assert.true! glyphs.all? { |p| p[:y] >= 12 && p[:y] + p[:h] <= 49 }
 end
 
 def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
@@ -1040,9 +1043,9 @@ def test_localization_and_custom_font args, assert
   assert.true! glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
   game.instance_variable_set(:@card_index, 0)
   game.card(100, 100, 'alpha', false, false, 100, 140)
-  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:angle] == 90 && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:path] == SnakeNestResourceCards::VERTICAL_FONT }
   assert.equal! 5, glyphs.length
-  assert.true! glyphs.any? { |p| p[:source_x] == 96 && p[:source_y] == 248 }
+  assert.equal! game.vertical_glyph_source(game.editor_chars('АЛЬФА')[0]), [glyphs[0][:source_x], glyphs[0][:source_y]]
   assert.equal! false, game.set_language('invalid')
   assert.equal! 'en', game.language_from_save(nil)
   assert.equal! 'en', game.language_from_save('unexpected')
@@ -1067,11 +1070,13 @@ def test_threefold_text_and_temporary_card_removal args, assert
   assert.equal! [first_glyph[:w], first_glyph[:h]], [second_glyph[:w], second_glyph[:h]]
   game.instance_variable_set(:@card_index, 0)
   game.card(100, 100, 'alpha', false, false, 101, 141)
-  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.true! glyphs.any? { |p| p[:source_x] == 24 && p[:source_y] == 344 }
-  assert.true! glyphs.any? { |p| p[:source_x] == 36 && p[:source_y] == 352 }
+  glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:path] == SnakeNestResourceCards::VERTICAL_FONT }
+  assert.equal! 5, glyphs.length
+  assert.equal! game.vertical_glyph_source('A'), [glyphs[0][:source_x], glyphs[0][:source_y]]
+  assert.equal! game.vertical_glyph_source('P'), [glyphs[2][:source_x], glyphs[2][:source_y]]
   assert.true! args.outputs[:nest_card_0].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_01ed866/card/card_frame.png' }
-  assert.equal! 5, args.outputs[:nest_card_0].primitives.count { |p| p.is_a?(Hash) && p[:angle] == 90 }
+  # Names are drawn from the pre-rotated atlas, so nothing is rotated at runtime.
+  assert.equal! 0, args.outputs[:nest_card_0].primitives.count { |p| p.is_a?(Hash) && p[:angle] == 90 }
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_card_0].primitives.clear
   game.card(100, 100, 'alpha', true, true, 101, 141, 5)
@@ -1685,10 +1690,10 @@ def test_release_gate_and_banner args, assert
   game.instance_variable_set(:@in_tick, false)
   game.instance_variable_set(:@release_latest, nil)
   assert.equal! false, game.online_start
-  game.release_apply({ 'latest_version' => 21, 'download_url' => nil }, false)
+  game.release_apply({ 'latest_version' => 22, 'download_url' => nil }, false)
   assert.equal! false, game.release_outdated?
   assert.true! !!game.release_available?
-  game.release_apply({ 'latest_version' => 22, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
+  game.release_apply({ 'latest_version' => 23, 'download_url' => 'https://www.snake-nest.zevwax.com/' }, false)
   assert.equal! true, game.release_outdated?
   assert.equal! false, game.online_start
   game.instance_variable_set(:@screen, :menu)
@@ -1698,8 +1703,8 @@ def test_release_gate_and_banner args, assert
   assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
-  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 22 })
-  assert.equal! 22, game.instance_variable_get(:@release_latest)
+  game.online_response('poll', { 'error' => 'Update required', 'latest_version' => 23 })
+  assert.equal! 23, game.instance_variable_get(:@release_latest)
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
 end
 
@@ -1764,8 +1769,8 @@ end
 def test_build_stamp_is_last_even_over_transition args, assert
   game = new_game
   game.tick args
-  assert.equal! 'V 0021  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
-  assert.equal! 'V 0021  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
+  assert.equal! 'V 0022  1970-01-01 00:00:00 UTC', game.build_stamp(Time.at(0))
+  assert.equal! 'V 0022  1970-01-01 00:00:01 UTC', game.build_stamp(Time.at(1))
   args.outputs.primitives.clear
   args.outputs[:nest_build_stamp].primitives.clear
   game.instance_variable_set(:@transition, { to: :play, elapsed: 15 })
@@ -1778,7 +1783,7 @@ def test_build_stamp_is_last_even_over_transition args, assert
   assert.equal! game.background_frame(Kernel.tick_count), output[0][:path]
   glyphs = args.outputs[:nest_build_stamp].primitives
   assert.true! glyphs.length > 0 && glyphs.all? { |p| p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! 21, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
+  assert.equal! 22, SnakeNestRelease::CLIENT_VERSION, 'display and online release must agree'
 end
 
 def test_voucher_reward_gives_normal_card_and_is_staged args, assert
@@ -2612,7 +2617,7 @@ def test_main_menu_buttons_match_longest_label_in_both_languages args, assert
       assert.equal! 1, buttons.map { |p| p[:w] }.uniq.length
       assert.equal! 1, buttons.map { |p| p[:path].split('_chars_')[0] }.uniq.length
       assert.equal! 1, buttons.map { |p| p[:x] }.uniq.length
-      expected = game.ui_button_width('ONLINE TOP')
+      expected = game.ui_button_width('LEADERBOARD')
       assert.equal! expected, buttons[0][:w]
     end
   end
@@ -2743,7 +2748,7 @@ def test_deck_screen_centers_rows_and_paginates_reserve args, assert
 end
 
 
-def test_online_top_is_in_main_menu_and_modes_are_short args, assert
+def test_leaderboard_is_in_main_menu_and_modes_are_short args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@transition, nil)
@@ -2756,7 +2761,7 @@ def test_online_top_is_in_main_menu_and_modes_are_short args, assert
     texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
     assert.true! texts.include?(language == 'ru' ? 'ОФЛАЙН' : 'OFFLINE')
     assert.true! texts.include?(language == 'ru' ? 'ОНЛАЙН' : 'ONLINE')
-    assert.true! !texts.include?(language == 'ru' ? 'ОНЛАЙН ТОП' : 'ONLINE TOP')
+    assert.true! !texts.include?(language == 'ru' ? 'ТАБЛИЦА ЛИДЕРОВ' : 'LEADERBOARD')
   end
   def game.voucher_top_open; @top_opened = true; end
   game.instance_variable_set(:@screen, :menu)
@@ -2769,7 +2774,7 @@ def test_online_top_is_in_main_menu_and_modes_are_short args, assert
   game.menu
   assert.equal! true, game.instance_variable_get(:@top_opened)
   game.instance_variable_set(:@screen, :voucher_top)
-  assert.equal! [['SN', :auth_choice], ['MENU', :menu], ['ONLINE TOP', :voucher_top]], game.breadcrumb_path
+  assert.equal! [['SN', :auth_choice], ['MENU', :menu], ['LEADERBOARD', :voucher_top]], game.breadcrumb_path
 end
 
 
@@ -3074,7 +3079,7 @@ def test_button_resource_states_and_long_outlines args, assert
   game.tick args
   game.instance_variable_set(:@language, 'en')
   [[0, 145, 145, 'enabled'], [0, 255, 255, 'hover'], [0, 65, 65, 'disabled']].each do |r, g, b, state|
-    ['PLAY', 'CHECK', 'SETTINGS', 'ONLINE TOP'].each do |text|
+    ['PLAY', 'CHECK', 'SETTINGS', 'LEADERBOARD'].each do |text|
       args.outputs[:nest_scene].primitives.clear
       width = game.ui_button_background(100, 100, 240, 40, text, [r, g, b])
       p = args.outputs[:nest_scene].primitives[0]
@@ -5164,16 +5169,17 @@ def test_01ed866_card_and_voucher_use_exact_new_layers_and_cyan_text args, asser
   assert.equal! 'sprites/nest/resources_01ed866/card/card_frame.png', layers[0][:path]
   assert.equal! 'sprites/nest/resources_68567c3/cards/snake.png', layers[1][:path]
   assert.true! !layers.any? { |v| v.is_a?(Hash) && v[:path].to_s.include?('card_layout/frame_') }
-  glyphs = layers.select { |v| v.is_a?(Hash) && v[:path].to_s.include?('dinowyde_wip') }
-  assert.true! glyphs.length > 0 && glyphs.all? { |v| [v[:r], v[:g], v[:b]] == [0, 255, 255] }
-  assert.equal! 5, glyphs.count { |v| v[:angle] == 90 }
+  glyphs = layers.select { |v| v.is_a?(Hash) && v[:path] == 'sprites/nest/fonts/dinowyde_vertical.png' }
+  assert.equal! 5, glyphs.length
+  assert.true! glyphs.all? { |v| [v[:r], v[:g], v[:b]] == [0, 255, 255] && v[:angle].nil? }
+  assert.true! glyphs.all? { |v| v[:source_w] == 8 && v[:source_h] == 6 && v[:w] == 8 && v[:h] == 6 }
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_voucher_0].primitives.clear
   game.voucher(100, 100, 'snake', Main::CARD_W, Main::CARD_H, false)
   voucher = args.outputs[:nest_voucher_0].primitives
   assert.equal! 'sprites/nest/resources_01ed866/card/voucher_frame.png', voucher[0][:path]
   assert.true! !voucher.any? { |v| v.is_a?(Hash) && v[:path].to_s.include?('card_layout/frame_') }
-  assert.true! voucher.select { |v| v.is_a?(Hash) && v[:path].to_s.include?('dinowyde_wip') }.all? { |v| [v[:r], v[:g], v[:b]] == [0, 255, 255] }
+  assert.true! voucher.select { |v| v.is_a?(Hash) && v[:path] == 'sprites/nest/fonts/dinowyde_vertical.png' }.all? { |v| [v[:r], v[:g], v[:b]] == [0, 255, 255] }
   args.outputs[:nest_scene].primitives.clear
   game.card_back(100, 100, Main::CARD_W, Main::CARD_H)
   assert.true! args.outputs[:nest_scene].primitives.any? { |v| v.is_a?(Hash) && v[:path] == 'sprites/nest/resources_01ed866/card/back.png' }
@@ -5192,3 +5198,81 @@ def test_deck_screen_has_no_empty_top_header args, assert
   assert.true! scene.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'RUN DECK' }
   assert.true! scene.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_0 }
 end
+
+def test_card_names_match_reference_plate_and_never_overflow args, assert
+  game = new_game
+  game.tick args
+  # Five letter names keep the six pixel pitch of card_example_en.png.
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_card_0].primitives.clear
+  game.card(100, 100, 'mouse', false, false, Main::CARD_W, Main::CARD_H, nil, false)
+  glyphs = args.outputs[:nest_card_0].primitives.select { |v| v.is_a?(Hash) && v[:path] == SnakeNestResourceCards::VERTICAL_FONT }
+  assert.equal! 5, glyphs.length
+  assert.equal! 18, glyphs[0][:y]
+  assert.equal! 6, glyphs[1][:y] - glyphs[0][:y]
+  assert.true! glyphs.all? { |v| v[:x] == 0 && v[:y] >= 14 && v[:y] + v[:h] <= 49 }
+  # Six letter names tighten by one pixel so the column stays on the plate.
+  args.outputs[:nest_card_1].primitives.clear
+  game.card(100, 100, 'double', false, false, Main::CARD_W, Main::CARD_H, nil, false)
+  glyphs = args.outputs[:nest_card_1].primitives.select { |v| v.is_a?(Hash) && v[:path] == SnakeNestResourceCards::VERTICAL_FONT }
+  assert.equal! 6, glyphs.length
+  assert.equal! 12, glyphs[0][:y]
+  assert.equal! 6, glyphs[1][:y] - glyphs[0][:y]
+  assert.true! glyphs.all? { |v| v[:y] >= 12 && v[:y] + v[:h] <= 49 }
+  # Unknown characters still fall back to a glyph instead of a gap.
+  assert.true! game.vertical_glyph_source('?').is_a?(Array)
+  assert.equal! nil, game.vertical_glyph_source(nil)
+end
+
+def test_pixel_perfect_toggle_is_local_and_caps_to_whole_steps args, assert
+  game = new_game
+  game.tick args
+  assert.equal! [[4.0, 400], [3.0, 300], [2.0, 200], [1.5, 150], [1.0, 100]], SnakeNestDisplay::PIXEL_PERFECT_STEPS
+  assert.equal! true, game.pixel_perfect_enabled?, 'pixel perfect is the default'
+  assert.equal! 100, game.pixel_perfect_enum_for(1.4977)
+  assert.equal! 150, game.pixel_perfect_enum_for(1.5)
+  assert.equal! 200, game.pixel_perfect_enum_for(2.0)
+  assert.equal! 400, game.pixel_perfect_enum_for(9.0)
+  assert.equal! 100, game.pixel_perfect_enum_for(1.0)
+  assert.equal! 0, game.pixel_perfect_enum_for(0.75), 'small windows fall back to stretch'
+  assert.equal! false, game.toggle_pixel_perfect(args)
+  assert.equal! false, game.pixel_perfect_enabled?
+  assert.equal! true, game.toggle_pixel_perfect(args)
+  assert.equal! true, game.pixel_perfect_enabled?
+  game.instance_variable_set(:@pixel_perfect, true)
+  payload = game.display_payload
+  assert.equal! true, DR.parse_json(payload)['pixel_perfect']
+  assert.true! !payload.include?(92.chr), 'no escaped quotes in the saved json'
+  game.instance_variable_set(:@pixel_perfect, false)
+  assert.equal! false, DR.parse_json(game.display_payload)['pixel_perfect']
+end
+
+def test_leaderboard_screen_shows_the_renamed_title args, assert
+  game = new_game
+  game.tick args
+  ['en', 'ru'].each do |language|
+    game.instance_variable_set(:@language, language)
+    game.instance_variable_set(:@voucher_top_rows, [])
+    game.instance_variable_set(:@voucher_top_error, nil)
+    args.outputs[:nest_scene].primitives.clear
+    game.voucher_top_screen
+    texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+    assert.true! texts.include?(language == 'ru' ? 'ТАБЛИЦА ЛИДЕРОВ' : 'LEADERBOARD'), language
+    assert.true! !texts.include?('ONLINE TOP') && !texts.include?('ОНЛАЙН ТОП'), language
+  end
+end
+
+def test_settings_screen_has_a_pixel_perfect_toggle args, assert
+  game = new_game
+  game.tick args
+  ['en', 'ru'].each do |language|
+    game.instance_variable_set(:@language, language)
+    args.outputs[:nest_scene].primitives.clear
+    game.settings_menu
+    texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+    assert.true! texts.include?(language == 'ru' ? 'ПИКСЕЛЬ-ПЕРФЕКТ' : 'PIXEL PERFECT'), language
+    assert.true! texts.include?(language == 'ru' ? 'ВЫКЛЮЧИТЬ' : 'TURN OFF'), language
+    assert.true! texts.include?(language == 'ru' ? 'ВКЛ' : 'ON'), language
+  end
+end
+
