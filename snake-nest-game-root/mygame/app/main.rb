@@ -1063,7 +1063,7 @@ module Main
   end
 
   def card_back(x, y, w, h, enemy = false)
-    scene_primitives << { x: x + (enemy ? 2 : 0), y: y + (enemy ? 6 : 0), w: CARD_W, h: CARD_H, angle: enemy ? 180 : 0, path: 'sprites/nest/resources_56ee/card/back.png', scale_quality_enum: 0 }
+    scene_primitives << { x: x + (enemy ? 2 : 0), y: y + (enemy ? 6 : 0), w: CARD_W, h: CARD_H, angle: enemy ? 180 : 0, path: 'sprites/nest/resources_01ed866/card/back.png', scale_quality_enum: 0 }
   end
 
   def pile(x, y, title, count, top_id = nil, top_foil = false, enemy = false)
@@ -2544,14 +2544,6 @@ module Main
     older.include?(id) ? "sprites/nest/pixel_grid/cards/#{id}.png" : "sprites/nest/cards/#{id}.png"
   end
 
-  # Foreground badges complement the new card backgrounds.
-  def card_badges(primitives)
-    [[0, 54, 15, 13], [0, 0, 15, 14], [28, 0, 15, 14], [0, 17, 9, 36]].each do |x, y, w, h|
-      primitives << { x: x, y: y, w: w, h: h, path: 'sprites/nest/card_layout/frame_1.png',
-        source_x: x, source_y: y, source_w: w, source_h: h, scale_quality_enum: 0 }
-    end
-  end
-
   # A voucher identifies the card it grants; it is not itself a foil card.
   def voucher(x, y, id, w = 100, h = 180, hoverable = true, immortal = false, render_index = nil)
     return unless CARDS[id]
@@ -2564,15 +2556,14 @@ module Main
     target.h = 67
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
-    p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_56ee/card/voucher_frame.png', scale_quality_enum: 0 }
+    p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/voucher_frame.png', scale_quality_enum: 0 }
     resource_card_art(p, id)
-    card_badges(p)
     editor_chars(translate(CARDS[id][:name]))[0, 6].each_with_index do |char, index|
       source = card_glyph_position(char) || card_glyph_position('?')
-      p << { x: 1, y: 17 + index * 6, w: 6, h: 8, angle: 90, path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0], source_y: 384 - source[1] - 8, source_w: 6, source_h: 8, r: 0, g: 0, b: 0, scale_quality_enum: 0 }
+      p << { x: 1, y: 17 + index * 6, w: 6, h: 8, angle: 90, path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0], source_y: 384 - source[1] - 8, source_w: 6, source_h: 8, r: 0, g: 255, b: 255, scale_quality_enum: 0 }
     end
     [[CARDS[id][:cost].to_s, 7, 57], [CARDS[id][:atk].to_s, 7, 3], ['D6', 35, 3]].each do |value, vx, vy|
-      card_pixel_text(p, value, vx, vy, 18, 1, [0, 0, 0])
+      card_pixel_text(p, value, vx, vy, 18, 1, [0, 255, 255])
     end
     mouse = @args.inputs.mouse
     @tooltip = { id: id, x: mouse.x, y: mouse.y, immortal: immortal } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
@@ -2594,24 +2585,16 @@ module Main
     target.h = 67
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
-    p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_56ee/card/card_frame.png', scale_quality_enum: 0 }
+    p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/card_frame.png', scale_quality_enum: 0 }
     resource_card_art(p, id)
-    card_badges(p)
 
     editor_chars(translate(data[:name]))[0, 6].to_a.each_with_index do |char, index|
       source = card_glyph_position(char) || card_glyph_position('?')
       p << { x: 1, y: 17 + index * 6, w: 6, h: 8, angle: 90,
         path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0], source_y: 384 - source[1] - 8,
-        source_w: 6, source_h: 8, r: 0, g: 0, b: 0, scale_quality_enum: 0 }
+        source_w: 6, source_h: 8, r: 0, g: 255, b: 255, scale_quality_enum: 0 }
     end
 
-    sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : (id == 'hacker' ? 'GLITCH+HACKER' : data[:sigil])
-    unless sigils.empty? || sigils == 'NONE'
-      sigil_text = sigils.split('+').map { |sigil| translate(resource_sigil_name(sigil)) }.join('+')
-      limit = sigils == 'GLITCH' ? 6 : 5
-      safe = editor_chars(sigil_text).map { |c| card_glyph_position(c) ? c : '?' }[0, limit].join
-      card_pixel_text(p, safe, 24, 14, limit * 6, 1, [255, 255, 255])
-    end
     attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
     attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
     board_attack = card_board_attack(board_unit || die_unit)
@@ -2619,7 +2602,7 @@ module Main
     health_text = id == 'mouse' ? '1' : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6')
     [[data[:cost].to_s, 7, 57], [translate(attack_text.to_s), 7, 3], [health_text, 35, 3]].each do |value, vx, vy|
       safe = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }[0, 3].join
-      card_pixel_text(p, safe, vx, vy, 18, 1, [0, 0, 0])
+      card_pixel_text(p, safe, vx, vy, 18, 1, [0, 255, 255])
     end
     rolls = dice_values(die_unit)
     rolls.each_with_index do |value, index|
