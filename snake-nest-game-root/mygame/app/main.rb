@@ -1763,7 +1763,6 @@ module Main
   end
 
   def deck_screen
-    frame('YOUR DECK', '')
     label(640, 632, 'RESERVE', 17, [0, 220, 220], 1)
     label(640, 310, 'RUN DECK', 17, [0, 220, 220], 1)
     rect(185, 335, 910, 1, [0, 85, 85])

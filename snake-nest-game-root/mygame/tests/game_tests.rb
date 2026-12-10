@@ -5178,3 +5178,17 @@ def test_01ed866_card_and_voucher_use_exact_new_layers_and_cyan_text args, asser
   game.card_back(100, 100, Main::CARD_W, Main::CARD_H)
   assert.true! args.outputs[:nest_scene].primitives.any? { |v| v.is_a?(Hash) && v[:path] == 'sprites/nest/resources_01ed866/card/back.png' }
 end
+
+def test_deck_screen_has_no_empty_top_header args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :deck)
+  args.outputs[:nest_scene].primitives.clear
+  game.deck_screen
+  scene = args.outputs[:nest_scene].primitives
+  assert.false! scene.any? { |p| p.is_a?(Hash) && p[:path] == :solid && p[:x] == 0 && p[:y] == 660 && p[:w] == 1280 && p[:h] == 60 }
+  assert.false! scene.any? { |p| p.is_a?(Hash) && p[:path] == :solid && p[:x] == 0 && p[:y] == 658 && p[:w] == 1280 && p[:h] == 2 }
+  assert.true! scene.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'RESERVE' }
+  assert.true! scene.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'RUN DECK' }
+  assert.true! scene.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_0 }
+end
