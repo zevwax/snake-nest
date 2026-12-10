@@ -10,6 +10,51 @@ module SnakeNestMusic
     music_update
   end
 
+  def volume_for(channel)
+    if channel == :music
+      @music_volume || 0
+    elsif channel == :ambient
+      @ambient_volume || 25
+    else
+      @sfx_volume || 100
+    end
+  end
+
+  def volume_set(channel, value)
+    change_volume(channel, value.to_i - volume_for(channel))
+  end
+
+  # Vertical mixer: the top of the track is 100%, the bottom is silence.
+  # Clicking or dragging anywhere along the track sets the level, rounded to 5%.
+  def volume_slider(x, y, w, h, channel, title)
+    value = volume_for(channel)
+    mouse = @args.inputs.mouse
+    inside = mouse.x >= x - 20 && mouse.x <= x + w + 20 && mouse.y >= y - 12 && mouse.y <= y + h + 12
+    if inside && (mouse.down || mouse.click)
+      level = (100 - (mouse.y - y).to_f / h * 100).round
+      level = [[level, 0].max, 100].min
+      level = (level / 5) * 5
+      if level != value
+        volume_set(channel, level)
+        play_card_sound if channel == :effects && mouse.click
+        value = volume_for(channel)
+      end
+    end
+    label(x + w / 2, y + h + 48, title, 17, [0, 220, 220], 1)
+    label(x + w / 2, y + h + 22, "#{value}%", 20, [0, 220, 220], 1)
+    rect(x, y, w, h, [0, 26, 26])
+    border(x, y, w, h, [0, 120, 120])
+    fill = (h * value / 100.0).round
+    rect(x + 3, y + 3, w - 6, [fill - 6, 0].max, [0, 190, 190], 210) if fill > 6
+    4.times do |i|
+      line_y = y + (h * (i + 1) / 5.0).round
+      rect(x + 4, line_y, w - 8, 1, [0, 80, 80])
+    end
+    thumb = [[y + fill, y + 6].max, y + h - 6].min
+    rect(x - 10, thumb - 4, w + 20, 9, [0, 255, 255])
+    rect(x - 10, thumb - 4, w + 20, 9, [255, 255, 255], 60)
+  end
+
   def music_boss_active?
     return false unless @boss_battle
     destination = @transition && @transition[:to]

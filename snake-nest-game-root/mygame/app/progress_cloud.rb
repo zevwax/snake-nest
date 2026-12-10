@@ -211,16 +211,29 @@ module SnakeNestProgressCloud
     end
   end
 
-  # Translate old in-progress difficulty health by the number of wounds
-  # already received. Mark it so subsequent saves are never converted twice.
+  # Every player fights with nine hearts on every difficulty (157). Saves from
+  # before version 20 kept the smaller difficulty pools, so translate the
+  # damage already taken instead of the raw number: version 19 saves still
+  # need the enemy side converted, older saves need both sides. The stamp
+  # keeps a save from being converted twice.
+  OLD_PLAYER_HEALTH = { easy: 12, normal: 9, hard: 8, master: 7 }
+  OLD_ENEMY_HEALTH = { easy: 7, normal: 9, hard: 11, master: 13 }
+
   def migrate_battle_player_health
-    return false unless @battle_health_version.nil?
+    version = @battle_health_version
+    return false unless version.nil? || version == 19
     return false unless @screen == :battle || @resume_screen == :battle
     return false unless @player_hp.is_a?(Numeric)
-    old_maximum = { easy: 12, normal: 9, hard: 8, master: 7 }[@run_difficulty || :normal] || 9
-    wounds = [old_maximum - @player_hp.to_i, 0].max
-    @player_hp = [9 - wounds, 0].max
-    @battle_health_version = 19
+    difficulty = @run_difficulty || :normal
+    if version.nil?
+      wounds = [(OLD_PLAYER_HEALTH[difficulty] || 9) - @player_hp.to_i, 0].max
+      @player_hp = [9 - wounds, 0].max
+    end
+    if @enemy_hp.is_a?(Numeric)
+      enemy_wounds = [(OLD_ENEMY_HEALTH[difficulty] || 9) - @enemy_hp.to_i, 0].max
+      @enemy_hp = [9 - enemy_wounds, 0].max
+    end
+    @battle_health_version = 20
     if @player_hp == 0
       @battle_outcome = nil
       @animation = nil

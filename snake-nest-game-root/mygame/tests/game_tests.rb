@@ -1125,6 +1125,30 @@ def test_sound_settings_round_trip_and_independent_gain args, assert
   game.change_volume(:music, 1000)
   assert.equal! 100, game.instance_variable_get(:@music_volume)
   assert.equal! false, game.change_volume(:invalid, 10)
+  game.instance_variable_set(:@music_volume, 40)
+  game.instance_variable_set(:@sfx_volume, 100)
+  assert.equal! 40, game.volume_for(:music)
+  assert.equal! 100, game.volume_for(:effects)
+  assert.equal! true, game.volume_set(:music, 70)
+  assert.equal! 70, game.instance_variable_get(:@music_volume)
+  game.instance_variable_set(:@music_volume, 40)
+  args.outputs[:nest_scene].primitives.clear
+  args.inputs.mouse.x = 348
+  args.inputs.mouse.y = 330
+  args.inputs.mouse.buttons.left.down = TestClick.new(348, 330)
+  game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
+  assert.equal! 50, game.instance_variable_get(:@music_volume)
+  args.inputs.mouse.buttons.left.down = nil
+  args.inputs.mouse.y = 480
+  game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
+  assert.equal! 50, game.instance_variable_get(:@music_volume)
+  game.instance_variable_set(:@music_volume, 40)
+  args.inputs.mouse.y = 200
+  args.inputs.mouse.buttons.left.down = TestClick.new(348, 200)
+  game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
+  assert.equal! 100, game.instance_variable_get(:@music_volume)
+  args.inputs.mouse.buttons.left.down = nil
+  game.instance_variable_set(:@music_volume, 40)
   game.instance_variable_set(:@screen, :settings)
   game.tick args
   game.instance_variable_set(:@screen, :sound_settings)
@@ -1262,7 +1286,7 @@ def test_four_locations_win_and_endless args, assert
   assert.equal! :map, game.instance_variable_get(:@screen)
 end
 
-def test_difficulty_changes_battle_health_and_master_is_locked args, assert
+def test_difficulty_keeps_nine_hearts_and_master_stays_locked args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@difficulty, :master)
@@ -1272,7 +1296,7 @@ def test_difficulty_changes_battle_health_and_master_is_locked args, assert
     game.instance_variable_set(:@run_difficulty, difficulty)
     game.start_battle
     assert.equal! 9, game.instance_variable_get(:@player_hp)
-    assert.equal! Main::DIFFICULTIES[difficulty][:enemy_hp], game.instance_variable_get(:@enemy_hp)
+    assert.equal! 9, game.instance_variable_get(:@enemy_hp), difficulty.to_s
   end
 end
 
@@ -3602,13 +3626,31 @@ def test_legacy_battle_health_migration_preserves_wounds_and_is_idempotent args,
     game.instance_variable_set(:@player_hp, old_hp)
     assert.true! game.migrate_battle_player_health
     assert.equal! expected, game.instance_variable_get(:@player_hp)
-    assert.equal! 19, game.instance_variable_get(:@battle_health_version)
+    assert.equal! 20, game.instance_variable_get(:@battle_health_version)
     assert.false! game.migrate_battle_player_health
     assert.equal! expected, game.instance_variable_get(:@player_hp)
     if expected == 0
       assert.equal! :resolve_wounds, game.instance_variable_get(:@animation_queue)[0][:type]
     end
   end
+  # A version 19 save already has the nine-heart player pool but the old enemy pool.
+  game = new_game
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@run_difficulty, :easy)
+  game.instance_variable_set(:@player_hp, 9)
+  game.instance_variable_set(:@enemy_hp, 7)
+  game.instance_variable_set(:@battle_health_version, 19)
+  assert.true! game.migrate_battle_player_health
+  assert.equal! 9, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 20, game.instance_variable_get(:@battle_health_version)
+  assert.false! game.migrate_battle_player_health
+  game.instance_variable_set(:@battle_health_version, 19)
+  game.instance_variable_set(:@run_difficulty, :master)
+  game.instance_variable_set(:@enemy_hp, 10)
+  game.instance_variable_set(:@player_hp, 6)
+  assert.true! game.migrate_battle_player_health
+  assert.equal! 6, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 6, game.instance_variable_get(:@player_hp)
 end
 
 def test_migrated_nine_wounds_really_end_restored_battle args, assert

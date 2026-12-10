@@ -686,24 +686,9 @@ module Main
 
   def sound_settings_screen
     frame('SOUND', 'MUSIC AND SOUND EFFECTS')
-    label(290, 530, 'MUSIC', 20, [0, 220, 220])
-    label(640, 530, "#{@music_volume}%", 20, [0, 220, 220], 1)
-    change_volume(:music, -10) if button(800, 480, 100, 50, '-')
-    change_volume(:music, 10) if button(920, 480, 100, 50, '+')
-    label(290, 390, 'SOUND EFFECTS', 20, [0, 220, 220])
-    label(640, 390, "#{@sfx_volume}%", 20, [0, 220, 220], 1)
-    if button(800, 340, 100, 50, '-')
-      change_volume(:effects, -10)
-      play_card_sound
-    end
-    if button(920, 340, 100, 50, '+')
-      change_volume(:effects, 10)
-      play_card_sound
-    end
-    label(290, 250, 'AMBIENT', 20, [0, 220, 220])
-    label(640, 250, "#{@ambient_volume}%", 20, [0, 220, 220], 1)
-    change_volume(:ambient, -10) if button(800, 200, 100, 50, '-')
-    change_volume(:ambient, 10) if button(920, 200, 100, 50, '+')
+    volume_slider(320, 200, 56, 260, :music, 'MUSIC')
+    volume_slider(620, 200, 56, 260, :effects, 'SOUND EFFECTS')
+    volume_slider(920, 200, 56, 260, :ambient, 'AMBIENT')
   end
 
   def play_menu
@@ -724,9 +709,11 @@ module Main
     end
   end
 
+  # Every player, human or computer, fights with the same nine hearts on every
+  # difficulty; difficulty only changes how much pressure the opponent applies.
   DIFFICULTIES = {
-    easy: { player_hp: 9, enemy_hp: 7 }, normal: { player_hp: 9, enemy_hp: 9 },
-    hard: { player_hp: 9, enemy_hp: 11 }, master: { player_hp: 9, enemy_hp: 13 }
+    easy: { player_hp: 9, enemy_hp: 9 }, normal: { player_hp: 9, enemy_hp: 9 },
+    hard: { player_hp: 9, enemy_hp: 9 }, master: { player_hp: 9, enemy_hp: 9 }
   }
 
   def difficulty_screen
@@ -1949,7 +1936,7 @@ module Main
     @discard = []
     rules = DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal]
     @player_hp = rules[:player_hp]
-    @battle_health_version = 19
+    @battle_health_version = 20
     @enemy_hp = rules[:enemy_hp]
     @enemy_energy = 2
     @enemy_fangs = 0
