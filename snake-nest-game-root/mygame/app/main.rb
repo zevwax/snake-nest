@@ -12,6 +12,7 @@ require 'app/error_notice.rb'
 require 'app/battle_ui.rb'
 require 'app/hacker_tooltip.rb'
 require 'app/glossary.rb'
+require 'app/resource_cards.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
@@ -30,17 +31,18 @@ module Main
   include SnakeNestBattleUI
   include SnakeNestHackerTooltip
   include SnakeNestGlossary
+  include SnakeNestResourceCards
   CARDS = {
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
-    'snake' => { name: 'DEAD MEAT', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
-    'double' => { name: 'FORKED', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
+    'snake' => { name: 'CREEP', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
+    'double' => { name: 'DOUBLET', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
     'alpha' => { name: 'ALPHA', atk: 1, hp: 3, cost: 4, sigil: 'ALPHA' },
     'poison' => { name: 'VENOM', atk: 1, hp: 1, cost: 5, sigil: 'POISON' },
     'siren' => { name: 'SIREN', atk: 1, hp: 2, cost: 2, sigil: 'SIREN' },
     'armor' => { name: 'THICK SKIN', atk: 1, hp: 2, cost: 6, sigil: 'ARMOR' },
     'cobra' => { name: 'COBRA', atk: 1, hp: 2, cost: 6, sigil: 'WEAKEN' },
-    'flyer' => { name: 'FLYER', atk: 1, hp: 2, cost: 2, sigil: 'FLYING' },
+    'flyer' => { name: 'DRAGON', atk: 1, hp: 2, cost: 2, sigil: 'FLYING' },
     'masochist' => { name: 'MASOCHIST', atk: 0, hp: 2, cost: 2, sigil: 'WOUNDS', atk_label: 'WOUNDS' },
     'anteater' => { name: 'ANTEATER', atk: 0, hp: 2, cost: 4, sigil: 'ALLIES', atk_label: 'ALLIES' },
     'moon' => { name: 'MOON SNAKE', atk: 0, hp: 2, cost: 4, sigil: 'EMPTY', atk_label: 'EMPTY' }
@@ -591,7 +593,7 @@ module Main
     if n > 16
       # Extend the middle column of the supplied 27-pixel frame; its corner
       # and border pixels remain exactly 2x2 logical pixels.
-      path = "sprites/nest/resources_24e016a/ui/buttons/border_color/#{state}.png"
+      path = "sprites/nest/resources_68567c3/ui/buttons/border_color/#{state}.png"
       scene_primitives << { x: bx, y: by, w: 2, h: sh, path: path,
         source_x: 0, source_y: 0, source_w: 1, source_h: 10, scale_quality_enum: 0 }
       scene_primitives << { x: bx + 2, y: by, w: sw - 4, h: sh, path: path,
@@ -602,7 +604,7 @@ module Main
       group = [[((n - 1) / 4).to_i, 0].max, 3].min
       names = ['1_to_4', '5_to_8', '9_to_12', '13_to_16']
       scene_primitives << { x: bx, y: by, w: sw, h: sh,
-        path: "sprites/nest/resources_24e016a/ui/buttons/derived/button_from_#{names[group]}_chars_#{state}.png", scale_quality_enum: 0 }
+        path: "sprites/nest/resources_68567c3/ui/buttons/derived/button_from_#{names[group]}_chars_#{state}.png", scale_quality_enum: 0 }
     end
     sw
   end
@@ -1329,30 +1331,7 @@ module Main
   end
 
   def render_card_tooltip
-    tip = @tooltip
-    x = [[tip[:x] + 16, 0].max, 840].min
-    entry = tip[:entry]
-    if entry && entry[:sigils]
-      # A merged or sacrificed card may no longer have its original sigils.
-      # Never describe the unmodified card as if it still had its old effect.
-      sigils = entry[:sigils]
-      description = sigils.empty? ? translate('NO SIGILS') :
-        "#{translate('SIGILS')}: #{sigils.map { |sigil| translate(sigil) }.join(' + ')}"
-      if CARDS[tip[:id]][:atk_label]
-        description = "#{translate(CARD_DESCRIPTIONS[tip[:id]])} #{description}"
-      end
-    else
-      description = translate(CARD_DESCRIPTIONS[tip[:id]])
-    end
-    description = translate('IMMORTAL - Cannot be lost on defeat.') + ' ' + description if tip[:immortal]
-    lines = wrap_text(description, 13 * TEXT_SCALE, 410)
-    lines = lines[0, 20] + ['...'] if lines.length > 21
-    height = [[78 + lines.length * 28, 170].max, 690].min
-    y = [[tip[:y] + height, height + 10].max, 710].min
-    rect(x, y - height, 430, height, [0, 12, 12], 245)
-    border(x, y - height, 430, height, [0, 200, 200])
-    label(x + 10, y - 5, CARDS[tip[:id]][:name], 17, [0, 255, 255])
-    lines.each_with_index { |line, index| label(x + 10, y - 53 - index * 28, line, 13, [0, 190, 190]) }
+    resource_render_tooltip(@tooltip)
   end
 
   # The server journals every committed state transition. These copies are
@@ -1553,7 +1532,7 @@ module Main
       return entry[:sigils].dup
     end
     id = entry.is_a?(Hash) ? (entry[:id] || entry['id']) : entry
-    return ['HACKER', 'BALLAST'] if id == 'hacker'
+    return ['GLITCH', 'HACKER', 'BALLAST'] if id == 'hacker'
     sigil = CARDS[id][:sigil]
     ['NONE', 'WOUNDS', 'ALLIES', 'EMPTY'].include?(sigil) ? [] : [sigil]
   end
@@ -1805,7 +1784,7 @@ module Main
     label(640, 632, 'RESERVE', 17, [0, 220, 220], 1)
     label(640, 310, 'RUN DECK', 17, [0, 220, 220], 1)
     rect(185, 335, 910, 1, [0, 85, 85])
-    reserve = (0...@foils.length).to_a.reject { |i| @equipped.include?(i) }
+    reserve = (0...@foils.length).to_a.select { |i| active_card?(@foils[i]) && !@equipped.include?(i) }
     # Page the reserve, so rare rewards remain reachable even in long-term play.
     @deck_page ||= 0
     max_page = [((reserve.length - 1) / 8).to_i, 0].max
@@ -2603,7 +2582,7 @@ module Main
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_56ee/card/voucher_frame.png', scale_quality_enum: 0 }
-    p << { x: 9, y: 17, w: 26, h: 36, path: card_art_path(id), source_x: id == 'glitch_hacker' ? 9 : 7, source_y: id == 'glitch_hacker' ? 17 : 10, source_w: 26, source_h: 36, scale_quality_enum: 0 }
+    resource_card_art(p, id)
     card_badges(p)
     editor_chars(translate(CARDS[id][:name]))[0, 6].each_with_index do |char, index|
       source = card_glyph_position(char) || card_glyph_position('?')
@@ -2633,7 +2612,7 @@ module Main
     target.background_color = [0, 0, 0, 0]
     p = target.primitives
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_56ee/card/card_frame.png', scale_quality_enum: 0 }
-    p << { x: 9, y: 17, w: 26, h: 36, path: card_art_path(id), source_x: (id == 'hacker' || id == 'glitch_hacker') ? 9 : 7, source_y: (id == 'hacker' || id == 'glitch_hacker') ? 17 : 10, source_w: 26, source_h: 36, scale_quality_enum: 0 }
+    resource_card_art(p, id)
     card_badges(p)
 
     editor_chars(translate(data[:name]))[0, 6].to_a.each_with_index do |char, index|
@@ -2643,9 +2622,9 @@ module Main
         source_w: 6, source_h: 8, r: 0, g: 0, b: 0, scale_quality_enum: 0 }
     end
 
-    sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : (id == 'hacker' ? 'HACKER+BALLAST' : data[:sigil])
+    sigils = entry && entry[:sigils] ? entry[:sigils].join('+') : (id == 'hacker' ? 'GLITCH+HACKER' : data[:sigil])
     unless sigils.empty? || sigils == 'NONE'
-      sigil_text = sigils.split('+').map { |sigil| translate(sigil) }.join('+')
+      sigil_text = sigils.split('+').map { |sigil| translate(resource_sigil_name(sigil)) }.join('+')
       limit = sigils == 'GLITCH' ? 6 : 5
       safe = editor_chars(sigil_text).map { |c| card_glyph_position(c) ? c : '?' }[0, limit].join
       card_pixel_text(p, safe, 24, 14, limit * 6, 1, [255, 255, 255])
@@ -2675,7 +2654,7 @@ module Main
     mouse = @args.inputs.mouse
     hovered = hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h
     if hovered && !@drag && !hacker_notice_mouse_in_panel?
-      @tooltip = { id: id, x: mouse.x, y: mouse.y, entry: entry }
+      @tooltip = { id: id, x: mouse.x, y: mouse.y, entry: entry || board_unit }
       if id == 'hacker' && y >= ENEMY_ROW_Y && [:battle, :online_battle].include?(@screen) && @account_id && (@account_confirmed_email || '').empty?
         @hacker_notice_open = true
         @hacker_notice_card = { x: x, y: y, w: w, h: h, screen: @screen }

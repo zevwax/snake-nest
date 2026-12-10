@@ -149,11 +149,11 @@ def test_tooltip_shows_transferred_sigils_instead_of_old_effect args, assert
   game.tick args
   game.instance_variable_set(:@screen, :deck)
   game.instance_variable_set(:@language, 'en')
-  game.instance_variable_set(:@tooltip, { id: 'snake', x: 10, y: 400, entry: { sigils: ['ALPHA', 'POISON', 'POISON'] } })
+  game.instance_variable_set(:@tooltip, { id: 'snake', x: 10, y: 400, entry: { sigils: ['ALPHA', 'FLYING', 'FLYING'] } })
   args.outputs[:nest_scene].primitives.clear
   game.render_card_tooltip
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }.join(' ')
-  assert.true! labels.include?('ALPHA') && labels.include?('POISON')
+  assert.true! labels.include?('Adjacent allies') && labels.split('Attacks the opponent').length == 3
   assert.true! !labels.include?('No sigil')
   game.instance_variable_set(:@tooltip, { id: 'alpha', x: 10, y: 400, entry: { sigils: [] } })
   args.outputs[:nest_scene].primitives.clear
@@ -403,8 +403,8 @@ def test_six_card_name_glyphs_follow_template_slots args, assert
   args.outputs[:nest_card_0].primitives.clear
   game.card(100, 100, 'snake', false, false, 101, 141)
   glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:angle] == 90 }
-  assert.equal! 6, glyphs.length
-  expected = game.editor_chars('DEAD M').map { |c| game.card_glyph_position(c)[0] }
+  assert.equal! 5, glyphs.length
+  expected = game.editor_chars('CREEP').map { |c| game.card_glyph_position(c)[0] }
   assert.equal! expected, glyphs.map { |glyph| glyph[:source_x] }
   assert.true! glyphs.each_cons(2).all? { |a, b| b[:y] > a[:y] }
   game.instance_variable_set(:@language, 'ru')
@@ -413,7 +413,7 @@ def test_six_card_name_glyphs_follow_template_slots args, assert
   game.card(100, 100, 'double', false, false, 101, 141)
   glyphs = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:angle] == 90 }
   assert.equal! 6, glyphs.length
-  assert.equal! game.editor_chars('РАЗДВО').map { |c| game.card_glyph_position(c)[0] }, glyphs.map { |p| p[:source_x] }
+  assert.equal! game.editor_chars('ДУПЛЕТ').map { |c| game.card_glyph_position(c)[0] }, glyphs.map { |p| p[:source_x] }
 end
 
 def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
@@ -1990,7 +1990,7 @@ def test_voucher_art_is_used_in_deck_and_treasure_but_not_regular_cards args, as
   game.deck_screen
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_0 }
   art = args.outputs[:nest_voucher_0].primitives
-  assert.true! art.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/pixel_grid/cards/snake.png' }
+  assert.true! art.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_68567c3/cards/snake.png' }
   assert.true! art.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_56ee/card/voucher_frame.png' }
   game.instance_variable_set(:@screen, :bonus)
   game.instance_variable_set(:@bonus_type, :treasure)
@@ -2147,7 +2147,7 @@ def test_legacy_vouchers_migrate_restore_missing_and_save args, assert
   assert.true! game.progress_apply_loaded
   assert.equal! ['moon', 'snake', 'alpha', 'snake', 'double'], game.instance_variable_get(:@foils)
   assert.equal! [1, 3, 4, 2], game.instance_variable_get(:@immortal_voucher_indices)
-  assert.equal! [0, 1], game.instance_variable_get(:@equipped)
+  assert.equal! [1], game.instance_variable_get(:@equipped)
   assert.equal! true, game.instance_variable_get(:@progress_dirty)
   assert.equal! true, game.instance_variable_get(:@written_cache)[1]
   assert.equal! false, game.migrate_starter_vouchers
@@ -2408,10 +2408,10 @@ def test_new_resource_frames_and_button_variants args, assert
   game.card(100, 100, 'snake')
   card = args.outputs[:nest_card_0].primitives
   assert.equal! 'sprites/nest/resources_56ee/card/card_frame.png', card[0][:path]
-  assert.equal! 'sprites/nest/pixel_grid/cards/snake.png', card[1][:path]
+  assert.equal! 'sprites/nest/resources_68567c3/cards/snake.png', card[1][:path]
   args.outputs[:nest_scene].primitives.clear
   game.ui_button_background(100, 100, 240, 40, 'CHECK', [0, 145, 145])
-  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_24e016a/ui/buttons/derived/button_from_5_to_8_chars_enabled.png' }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_68567c3/ui/buttons/derived/button_from_5_to_8_chars_enabled.png' }
 end
 
 def test_failed_drag_returns_smoothly_without_moving_the_card args, assert
@@ -2509,7 +2509,7 @@ def test_odd_logical_origins_and_independent_asset_pixels args, assert
   game.pixel_grid_text(:nest_auth_text, 'A', 107, 101, 100, [255, 255, 255])
   glyph = args.outputs[:nest_auth_text].primitives[-1]
   assert.equal! [101, 101, 12, 16], [glyph[:x], glyph[:y], glyph[:w], glyph[:h]]
-  scene = [{ x: 101.2, y: 101.2, w: 102, h: 20, path: 'sprites/nest/resources_24e016a/ui/buttons/derived/button_from_5_to_8_chars_enabled.png' }]
+  scene = [{ x: 101.2, y: 101.2, w: 102, h: 20, path: 'sprites/nest/resources_68567c3/ui/buttons/derived/button_from_5_to_8_chars_enabled.png' }]
   game.snap_scene_primitives(scene)
   assert.equal! [101, 101, 102, 20], [scene[0][:x], scene[0][:y], scene[0][:w], scene[0][:h]]
   assert.equal! true, scene[0][:x].odd?
@@ -3186,7 +3186,7 @@ def test_hacker_offline_attempts_at_enemy_turn_and_waits_for_space args, assert
   game.hacker_offline_begin_turn
   unit = game.instance_variable_get(:@enemy)[2]
   assert.equal! ['hacker', 999, 999], [unit[:id], unit[:hp], unit[:max_hp]]
-  assert.equal! ['HACKER', 'BALLAST'], game.card_sigils(unit)
+  assert.equal! ['GLITCH', 'HACKER', 'BALLAST'], game.card_sigils(unit)
   game.instance_variable_get(:@enemy)[2] = nil
   game.hacker_offline_begin_turn
   assert.equal! nil, game.instance_variable_get(:@enemy)[2]
@@ -3993,7 +3993,7 @@ def test_email_banner_preview_uses_glitch_without_tooltip args, assert
   args.outputs[:nest_scene].primitives.clear
   game.password_reminder
   assert.equal! nil, game.instance_variable_get(:@tooltip)
-  assert.true! args.outputs[:nest_card_email_hacker_preview].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_example_source') }
+  assert.true! args.outputs[:nest_card_email_hacker_preview].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('resources_68567c3/cards/glitch_hacker') }
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_card_email_hacker_preview }
   assert.equal! 'ПОЛУЧИТЬ ВАУЧЕР ХАКЕР', game.translate('GET HACKER VOUCHER') if game.instance_variable_get(:@language) == 'ru'
 end
@@ -4023,7 +4023,7 @@ def test_glitch_offline_two_extra_slots_and_direct_attacks args, assert
   game.attack(game.instance_variable_get(:@player), game.instance_variable_get(:@enemy), false)
   assert.equal! hp - 2, game.instance_variable_get(:@enemy_hp)
   assert.equal! ['GLITCH'], game.card_sigils('glitch_hacker')
-  assert.equal! ['HACKER', 'BALLAST'], game.card_sigils('hacker')
+  assert.equal! ['GLITCH', 'HACKER', 'BALLAST'], game.card_sigils('hacker')
 end
 
 def test_hacker_email_reward_once_and_persisted args, assert
@@ -4943,7 +4943,7 @@ def test_glossary_unknown_card_is_black_only_and_known_card_has_tooltip args, as
   args.outputs[:nest_scene].primitives.clear
   game.glossary_screen
   hidden = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/glossary/unknown.png') }
-  assert.equal! Main::CARDS.length - 4, hidden.length
+  assert.equal! SnakeNestResourceCards::ACTIVE_CARDS.length - 4, hidden.length
   assert.equal! 'mouse', game.instance_variable_get(:@tooltip)[:id]
   # Hacker is the second card; its opaque silhouette must not reveal a tooltip.
   args.inputs.mouse.x = 352
@@ -5075,4 +5075,47 @@ def test_glossary_online_badge_snapshot_roundtrip args, assert
   snapshot = game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))
   assert.equal!({ 1 => 'poison' }, snapshot[:glossary_online_new])
   game.progress_validate_snapshot(DR.parse_json(game.progress_snapshot_json))
+end
+
+def test_resource_eight_cards_and_selection_pool args, assert
+  game = new_game
+  game.tick args
+  active = SnakeNestResourceCards::ACTIVE_CARDS
+  assert.equal! ['mouse', 'hacker', 'snake', 'double', 'alpha', 'flyer', 'siren', 'glitch_hacker'], active
+  assert.equal! ['snake', 'double', 'alpha', 'flyer', 'siren'], game.glossary_regular_cards
+  100.times do
+    assert.true! game.glossary_choice_cards.all? { |id| active.include?(id) }
+    assert.true! game.glossary_offline_enemy_deck.all? { |id| active.include?(id) }
+  end
+  game.instance_variable_set(:@glossary_seen, active.dup)
+  game.instance_variable_set(:@screen, :glossary)
+  game.instance_variable_set(:@tooltip, nil)
+  args.outputs[:nest_scene].primitives.clear
+  game.glossary_screen
+  assert.equal! 8, game.instance_variable_get(:@card_index)
+end
+
+def test_resource_tooltip_paragraphs_follow_effective_sigils args, assert
+  game = new_game
+  game.tick args
+  args.outputs[:nest_scene].primitives.clear
+  tip = { id: 'double', x: 30, y: 250, entry: { sigils: ['ALPHA', 'ALPHA', 'GLITCH', 'BALLAST'] } }
+  game.resource_render_tooltip(tip)
+  paths = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/sigils/') }.map { |p| p[:path] }
+  assert.equal! ['001.png', '001.png', '004.png'], paths.map { |path| path.split('/').last }
+  assert.equal! ['GLITCH', 'HACKER'], game.resource_tooltip_sigils({ id: 'hacker' })
+  assert.equal! ['NUTRITIOUS'], game.resource_tooltip_sigils({ id: 'mouse' })
+  assert.equal! [], game.resource_tooltip_sigils({ id: 'snake' })
+end
+
+def test_resource_card_art_and_names args, assert
+  game = new_game
+  game.tick args
+  assert.equal! ['CREEP', 'DOUBLET', 'DRAGON'], ['snake', 'double', 'flyer'].map { |id| Main::CARDS[id][:name] }
+  SnakeNestResourceCards::RESOURCE_ART.each do |id|
+    primitives = []
+    game.resource_card_art(primitives, id)
+    assert.equal! "sprites/nest/resources_68567c3/cards/#{id}.png", primitives[0][:path]
+    assert.equal! [26, 42], [primitives[0][:w], primitives[0][:h]]
+  end
 end

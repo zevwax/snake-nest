@@ -66,8 +66,10 @@ module SnakeNestHackerTooltip
     rect(x, y, w, h, [0, 12, 12], 250)
     border(x, y, w, h, [0, 200, 200])
     label(x + 20, y + 295, 'HACKER', 17, [0, 255, 255])
-    paragraph(x + 20, y + 263, 'Link your email to kill this card and protect your Snake Nest account. We will send your login details by email.', 13, 500)
-    paragraph(x + 20, y + 160, 'BALLAST - This card cannot be sacrificed.', 13, 500)
+    scene_primitives << { x: x + 20, y: y + 220, w: 38, h: 38, path: 'sprites/nest/resources_68567c3/sigils/004.png', scale_quality_enum: 0 }
+    paragraph(x + 70, y + 260, 'May be played left or right of the board.', 13, 440)
+    scene_primitives << { x: x + 20, y: y + 150, w: 38, h: 38, path: 'sprites/nest/resources_68567c3/sigils/006.png', scale_quality_enum: 0 }
+    paragraph(x + 70, y + 190, 'Enter your email to repel the cyberattack.', 13, 440)
     label(x + 20, y + 81, 'Email:', 13, [0, 220, 220])
     account_text_input if @account_focus == :email
     editor_draw(:email, x + 100, y + 55, 320, 42, 33)

@@ -35,7 +35,7 @@ module SnakeNestAccount
     menu_pixel_text('LINK YOUR EMAIL TO YOUR ACCOUNT', 645, 650, 840, [0, 220, 220])
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
     old_tooltip = @tooltip
-    card(110, 528, 'hacker', true, false, Main::CARD_W, Main::CARD_H, nil, true, { sigils: ['GLITCH'] }, nil, :email_hacker_preview)
+    card(110, 528, 'glitch_hacker', true, false, Main::CARD_W, Main::CARD_H, nil, true, { sigils: ['GLITCH'] }, nil, :email_hacker_preview)
     @tooltip = old_tooltip
     account_text_input if @account_focus == :email
     label(214, 579, 'Email:', 13, [0, 220, 220])

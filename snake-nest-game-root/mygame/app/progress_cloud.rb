@@ -256,6 +256,11 @@ module SnakeNestProgressCloud
     migrated_health = migrate_battle_player_health
     migrated = migrated || migrated_health
     restore_dice_animations
+    if @equipped && @foils
+      before = @equipped.length
+      @equipped = @equipped.select { |i| active_card?(@foils[i]) }
+      migrated = true if before != @equipped.length
+    end
     if decoded && !decoded.key?(:glossary_seen)
       glossary_migrate_legacy
       migrated = true

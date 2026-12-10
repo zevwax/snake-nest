@@ -17,7 +17,7 @@ module SnakeNestGlossary
   end
 
   def glossary_regular_cards
-    Main::CARDS.keys.reject { |id| GLOSSARY_SPECIAL.include?(id) }
+    SnakeNestResourceCards::ACTIVE_CARDS.reject { |id| GLOSSARY_SPECIAL.include?(id) }
   end
 
   def glossary_choice_cards
@@ -50,7 +50,9 @@ module SnakeNestGlossary
     used = false
     [@enemy_hand, @enemy_draw].each do |deck|
       deck.map! do |id|
-        if pool.include?(id) && !glossary_seen.include?(id)
+        if !active_card?(id)
+          known.sample
+        elsif pool.include?(id) && !glossary_seen.include?(id)
           if id == allow && !used
             used = true
             id
@@ -120,7 +122,7 @@ module SnakeNestGlossary
     # A shared dark backing makes a genuinely black silhouette visible without
     # revealing its name, artwork, stats, or tooltip.
     rect(160, 175, 960, 440, [0, 35, 35], 235)
-    ids = Main::CARDS.keys
+    ids = SnakeNestResourceCards::ACTIVE_CARDS
     @glossary_page ||= 0
     last = [((ids.length - 1) / GLOSSARY_PAGE_SIZE).to_i, 0].max
     @glossary_page = [[@glossary_page, 0].max, last].min

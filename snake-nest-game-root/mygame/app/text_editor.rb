@@ -205,7 +205,7 @@ module SnakeNestTextEditor
 
     # Extend the flat middle of the supplied 99-pixel textbox without scaling
     # its one-pixel border away from the common game grid.
-    path = 'sprites/nest/resources_56ee/ui/textboxes/textbox_from_0_to_16_chars.png'
+    path = 'sprites/nest/resources_68567c3/ui/textboxes/textbox_from_0_to_16_chars.png'
     unit = 2.0
     columns = [(width / unit).round, 2].max
     columns.times do |i|

@@ -125,7 +125,7 @@ module SnakeNestDropTargets
     energy: ['Need', 'more', 'plates'],
     occupied: ['Slot', 'taken'],
     siren: ['Siren', 'lane', 'only'],
-    discard: ['Cannot', 'discard']
+    discard: ['This card', 'cannot be', 'discarded']
   }
 
   def render_battle_drop_targets
