@@ -5119,3 +5119,37 @@ def test_resource_card_art_and_names args, assert
     assert.equal! [26, 42], [primitives[0][:w], primitives[0][:h]]
   end
 end
+
+def test_vertical_breadcrumbs_rotate_and_link_from_bottom args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :sound_settings)
+  game.instance_variable_set(:@language, 'en')
+  def game.breadcrumb_navigate(destination); @breadcrumb_selected = destination; end
+  args.inputs.mouse.x = 12
+  args.inputs.mouse.y = 19
+  game.instance_variable_set(:@click, args.inputs.mouse)
+  args.outputs[:nest_scene].primitives.clear
+  game.breadcrumbs(true)
+  assert.equal! :auth_choice, game.instance_variable_get(:@breadcrumb_selected)
+  glyphs = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:angle] == 90 && p[:path].to_s.include?('dinowyde_wip') }
+  assert.true! glyphs.length > 10
+  assert.equal! [9, 16], [glyphs[0][:x], glyphs[0][:y]]
+  assert.equal! 12, glyphs[1][:y] - glyphs[0][:y]
+  assert.equal! 'SN', glyphs[0][:semantic_text]
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && [p[:x], p[:y], p[:w], p[:h]] == [0, 16, 30, 704] }
+  # Second crumb starts after SN and separator; the current crumb is not a link.
+  game.instance_variable_set(:@breadcrumb_selected, nil)
+  args.inputs.mouse.y = 18 + 24 + 36 + 1
+  game.breadcrumbs(true)
+  assert.equal! :menu, game.instance_variable_get(:@breadcrumb_selected)
+  game.instance_variable_set(:@breadcrumb_selected, nil)
+  args.inputs.mouse.y = 18 + 24 + 36 + 48 + 36 + 96 + 36 + 1
+  game.breadcrumbs(true)
+  assert.equal! nil, game.instance_variable_get(:@breadcrumb_selected)
+  game.instance_variable_set(:@language, 'ru')
+  assert.equal! 'ЗВУК', game.translate('SOUND')
+  args.outputs[:nest_scene].primitives.clear
+  game.breadcrumbs(false)
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'ЗВУК' && p[:angle] == 90 }
+end

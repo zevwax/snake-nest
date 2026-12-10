@@ -13,6 +13,7 @@ require 'app/battle_ui.rb'
 require 'app/hacker_tooltip.rb'
 require 'app/glossary.rb'
 require 'app/resource_cards.rb'
+require 'app/breadcrumbs.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
@@ -32,6 +33,7 @@ module Main
   include SnakeNestHackerTooltip
   include SnakeNestGlossary
   include SnakeNestResourceCards
+  include SnakeNestBreadcrumbs
   CARDS = {
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
@@ -270,25 +272,6 @@ module Main
     else
       DR.stop_text_input if @screen == :account_settings
       switch_screen(destination)
-    end
-  end
-
-  def breadcrumbs(interactive)
-    return if @screen == :quit
-    path = breadcrumb_path
-    rect(0, 690, 1090, 30, [0, 12, 12], 235)
-    x = 12
-    path.each_with_index do |entry, index|
-      title, destination = entry
-      text = translate(title)
-      width = editor_chars(text).length * 6 * 2.0
-      label(x, 714, text, 9, index == path.length - 1 ? [0, 220, 220] : [0, 150, 150])
-      breadcrumb_navigate(destination) if interactive && index < path.length - 1 && hit?(x, 690, width, 30)
-      x += width
-      if index < path.length - 1
-        label(x, 714, ' > ', 9, [0, 130, 130])
-        x += 3 * 6 * 2.0
-      end
     end
   end
 
