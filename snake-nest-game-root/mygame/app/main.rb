@@ -1952,6 +1952,7 @@ module Main
     @animation_queue = []
     @animation = nil
     @battle_outcome = nil
+    @battle_rubies_paid = false
     @wounds = []
     @dying = []
     @record_wounds = false
@@ -2429,7 +2430,13 @@ module Main
     end
   end
 
+  # Every win pays one ruby, a location boss pays two, and the extra wounds
+  # already credited past the enemy's last heart stay additional rubies.
   def won_battle
+    unless @battle_rubies_paid
+      @battle_rubies_paid = true
+      @fangs = (@fangs || 0) + (@boss_battle ? 2 : 1)
+    end
     play_sound('found_cards')
     switch_screen(:encounter_result)
   end

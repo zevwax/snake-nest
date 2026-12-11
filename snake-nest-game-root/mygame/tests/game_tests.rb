@@ -783,8 +783,18 @@ def test_offline_overkill_awards_one_fang_per_extra_direct_wound args, assert
   assert.equal! 2, game.instance_variable_get(:@fangs)
   game.update_battle_animation
   assert.equal! :encounter_result, game.instance_variable_get(:@screen)
+  assert.equal! 3, game.instance_variable_get(:@fangs), 'a victory pays one ruby on top of two overkill wounds'
   game.start_battle
-  assert.equal! 2, game.instance_variable_get(:@fangs), 'fangs persist between battles'
+  assert.equal! 3, game.instance_variable_get(:@fangs), 'fangs persist between battles'
+  game.instance_variable_set(:@boss_battle, false)
+  game.won_battle
+  assert.equal! 4, game.instance_variable_get(:@fangs), 'a normal win pays exactly one ruby'
+  game.start_battle
+  game.instance_variable_set(:@boss_battle, true)
+  game.won_battle
+  assert.equal! 6, game.instance_variable_get(:@fangs), 'a boss win pays two rubies'
+  game.won_battle
+  assert.equal! 6, game.instance_variable_get(:@fangs), 'the same victory never pays twice'
   game.start_run
   game.start_battle
   assert.equal! 0, game.instance_variable_get(:@fangs), 'a new run starts without fangs'
