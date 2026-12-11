@@ -38,6 +38,7 @@ module Main
   include SnakeNestBreadcrumbs
   include SnakeNestDisplay
   include SnakeNestBattleFx
+  include SnakeNestMapPawn
   CARDS = {
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
@@ -1873,15 +1874,7 @@ module Main
       scene_primitives << { x: x - 24.5 * PIXEL_X, y: y - 24.5 * PIXEL_Y, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{asset}/art.png", scale_quality_enum: 0 }
       map_choose(key) if hover && @click && available.include?(key)
     end
-    position = map_position
-    motion = @map[:motion]
-    direction = if motion
-      [MAP_NODES[motion[:to]][:x] - MAP_NODES[motion[:from]][:x], MAP_NODES[motion[:to]][:y] - MAP_NODES[motion[:from]][:y]]
-    else
-      [@args.inputs.mouse.x - position[0], @args.inputs.mouse.y - position[1]]
-    end
-    angle = Math.atan2(direction[1], direction[0]) * 180 / Math::PI - 90
-    scene_primitives << { x: position[0] - 14.5 * PIXEL_X, y: position[1] - 38 * PIXEL_Y, w: 29 * PIXEL_X, h: 76 * PIXEL_Y, path: "sprites/nest/map/snake_#{(tick / 12).to_i % 2 == 0 ? '00' : '01'}.png", angle: angle }
+    render_map_pawn(map_position, @map[:motion])
     if hovered
       text = MAP_NODES[hovered][:description]
       if hovered == :bonus1 || hovered == :bonus2

@@ -854,8 +854,13 @@ def test_location_routes_and_motion args, assert
   assert.equal! false, game.map_choose(:boss)
   assert.equal! true, game.map_choose(:bonus1)
   assert.equal! [], game.map_available
-  42.times { game.update_map_motion }
+  assert.equal! 'sprites/nest/map/pawn/moving_00.png', game.map_pawn_path(game.instance_variable_get(:@map)[:motion])
+  21.times { game.update_map_motion }
+  assert.equal! 'sprites/nest/map/pawn/moving_04.png', game.map_pawn_path(game.instance_variable_get(:@map)[:motion])
+  21.times { game.update_map_motion }
   assert.equal! [640.0, 160.0], game.map_position
+  assert.equal! 'sprites/nest/map/pawn/moving_07.png', game.map_pawn_path(game.instance_variable_get(:@map)[:motion])
+  assert.equal! 'sprites/nest/map/pawn/idle.png', game.map_pawn_path(nil)
   assert.equal! nil, game.take_map_arrival
   17.times { game.update_map_motion }
   assert.equal! nil, game.take_map_arrival
@@ -2373,8 +2378,9 @@ def test_all_scene_sprites_share_menu_grid args, assert
   icons = items.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/nodes/') }
   assert.equal! 6, icons.length
   assert.true! icons.all? { |p| p[:w] == 98 && p[:h] == 98 }
-  snake = items.find { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/map/snake_') }
-  assert.equal! [58, 152], [snake[:w], snake[:h]]
+  pawn = items.find { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/map/pawn/') }
+  assert.equal! [68, 32], [pawn[:w], pawn[:h]]
+  assert.equal! nil, pawn[:angle], 'the pawn never rotates'
   game.start_battle
   348.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [{ id: 'snake', hp: 3, max_hp: 3, dice_rolls: [3] }, nil, nil, nil])
