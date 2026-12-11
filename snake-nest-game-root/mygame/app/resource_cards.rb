@@ -2,7 +2,9 @@
 # existing saves safely and can be enabled when new art/rules are supplied.
 module SnakeNestResourceCards
   ACTIVE_CARDS = ['mouse', 'hacker', 'snake', 'double', 'alpha', 'flyer', 'siren', 'glitch_hacker']
-  RESOURCE_ART = ['hacker', 'snake', 'double', 'alpha', 'flyer', 'siren', 'glitch_hacker']
+  RESOURCE_ART = ['mouse', 'hacker', 'snake', 'double', 'alpha', 'flyer', 'siren', 'glitch_hacker']
+  # The MOUSE card ("rat" in the drop) is the eighth card of the 0085723 pack.
+  CARD_ART_PACK = { 'mouse' => 'sprites/nest/resources_0085723/cards/mouse.png' }
   SIGIL_ICONS = { 'ALPHA' => '001', 'DIAGONAL' => '002', 'FLYING' => '003', 'GLITCH' => '004', 'SIREN' => '005', 'HACKER' => '006', 'NUTRITIOUS' => '007' }
   SIGIL_RULES = {
     'ALPHA' => 'Adjacent allies gain +1 attack.',
@@ -24,7 +26,8 @@ module SnakeNestResourceCards
 
   def resource_card_art(primitives, id)
     if RESOURCE_ART.include?(id)
-      primitives << { x: 9, y: 14, w: 26, h: 42, path: "sprites/nest/resources_68567c3/cards/#{id}.png", scale_quality_enum: 0 }
+      path = CARD_ART_PACK[id] || "sprites/nest/resources_68567c3/cards/#{id}.png"
+      primitives << { x: 9, y: 14, w: 26, h: 42, path: path, scale_quality_enum: 0 }
     else
       primitives << { x: 9, y: 17, w: 26, h: 36, path: card_art_path(id), source_x: 7, source_y: 10, source_w: 26, source_h: 36, scale_quality_enum: 0 }
     end

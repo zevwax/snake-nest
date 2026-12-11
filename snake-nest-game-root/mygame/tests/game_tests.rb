@@ -5173,7 +5173,8 @@ def test_resource_card_art_and_names args, assert
   SnakeNestResourceCards::RESOURCE_ART.each do |id|
     primitives = []
     game.resource_card_art(primitives, id)
-    assert.equal! "sprites/nest/resources_68567c3/cards/#{id}.png", primitives[0][:path]
+    expected = SnakeNestResourceCards::CARD_ART_PACK[id] || "sprites/nest/resources_68567c3/cards/#{id}.png"
+    assert.equal! expected, primitives[0][:path]
     assert.equal! [26, 42], [primitives[0][:w], primitives[0][:h]]
   end
 end
