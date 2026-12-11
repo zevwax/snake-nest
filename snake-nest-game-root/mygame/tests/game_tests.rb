@@ -859,33 +859,33 @@ def test_location_routes_and_motion args, assert
   game = new_game
   game.new_location
   map = game.instance_variable_get(:@map)
-  assert.equal! :camp, map[:node]
-  assert.equal! [:skull1, :bonus1], game.map_available
+  assert.equal! :door_in, map[:node]
+  assert.equal! [:camp], game.map_available
   assert.equal! false, game.map_choose(:boss)
-  assert.equal! true, game.map_choose(:bonus1)
+  assert.equal! true, game.map_choose(:camp)
   assert.equal! [], game.map_available
   assert.equal! 'sprites/nest/map/pawn/moving_00.png', game.map_pawn_path(game.instance_variable_get(:@map)[:motion])
   21.times { game.update_map_motion }
   assert.equal! 'sprites/nest/map/pawn/moving_04.png', game.map_pawn_path(game.instance_variable_get(:@map)[:motion])
   21.times { game.update_map_motion }
-  assert.equal! [640.0, 160.0], game.map_position
+  assert.equal! [180.0, 360.0], game.map_position
   assert.equal! 'sprites/nest/map/pawn/moving_07.png', game.map_pawn_path(game.instance_variable_get(:@map)[:motion])
   assert.equal! 'sprites/nest/map/pawn/idle.png', game.map_pawn_path(nil)
   assert.equal! nil, game.take_map_arrival
   17.times { game.update_map_motion }
   assert.equal! nil, game.take_map_arrival
   game.update_map_motion
-  assert.equal! :bonus1, game.take_map_arrival
+  assert.equal! :camp, game.take_map_arrival
   assert.equal! nil, game.take_map_arrival
-  assert.equal! [:skull2, :bonus2], game.map_available
-  assert.equal! true, game.map_choose(:skull2)
+  assert.equal! [:skull1], game.map_available
+  assert.equal! true, game.map_choose(:skull1)
   60.times { game.update_map_motion }
-  assert.equal! :skull2, game.take_map_arrival
-  assert.equal! [:boss], game.map_available
-  assert.equal! true, game.map_choose(:boss)
+  assert.equal! :skull1, game.take_map_arrival
+  assert.equal! [:shop1], game.map_available, 'every battle is followed by its shop'
+  assert.equal! true, game.map_choose(:shop1)
   60.times { game.update_map_motion }
-  assert.equal! :boss, game.take_map_arrival
-  assert.equal! [], game.map_available
+  assert.equal! :shop1, game.take_map_arrival
+  assert.equal! [:bonus1], game.map_available
 end
 
 def test_location_generation_and_render args, assert
@@ -909,13 +909,22 @@ def test_playable_map_shop_and_boss_loop args, assert
   game.tick args
   game.start_run
   assert.equal! :map, game.instance_variable_get(:@screen)
+  game.map_choose(:camp)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! :map, game.instance_variable_get(:@screen), 'the campfire keeps the map open'
   game.map_choose(:skull1)
   60.times { game.update_map_motion }
   game.enter_map_node(game.take_map_arrival)
   assert.equal! :battle, game.instance_variable_get(:@screen)
   assert.equal! 1, game.instance_variable_get(:@encounter)
   game.won_battle
-  game.open_shop
+  assert.equal! :encounter_result, game.instance_variable_get(:@screen)
+  game.switch_screen(:map)
+  assert.equal! [:shop1], game.map_available, 'the shop node follows the battle'
+  game.map_choose(:shop1)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
   assert.equal! :shop, game.instance_variable_get(:@screen)
   game.instance_variable_set(:@shop_offers, [:cards, :merge, :remove])
   game.instance_variable_set(:@fangs, 1)
@@ -930,22 +939,52 @@ def test_playable_map_shop_and_boss_loop args, assert
   assert.equal! :shop, game.instance_variable_get(:@screen)
   game.leave_shop
   assert.equal! :map, game.instance_variable_get(:@screen)
-  assert.equal! [:skull2, :bonus2], game.map_available
+  assert.equal! 1, game.instance_variable_get(:@location_number), 'leaving the shop stays in the location'
+  game.map_choose(:bonus1)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! :bonus, game.instance_variable_get(:@screen)
+  game.complete_bonus
+  assert.equal! [:skull2], game.map_available
+  game.map_choose(:skull2)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! :battle, game.instance_variable_get(:@screen)
+  assert.equal! 2, game.instance_variable_get(:@encounter)
+  game.won_battle
+  game.switch_screen(:map)
+  game.map_choose(:shop2)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! :shop, game.instance_variable_get(:@screen)
+  game.leave_shop
   game.map_choose(:bonus2)
   60.times { game.update_map_motion }
   game.enter_map_node(game.take_map_arrival)
   assert.equal! :bonus, game.instance_variable_get(:@screen)
   game.complete_bonus
   assert.equal! [:boss], game.map_available
-  old_pair = game.instance_variable_get(:@map)[:bonuses].dup
   game.map_choose(:boss)
   60.times { game.update_map_motion }
   game.enter_map_node(game.take_map_arrival)
   assert.equal! 9, game.instance_variable_get(:@enemy_hp)
+  assert.equal! true, game.instance_variable_get(:@boss_battle)
   game.won_battle
-  game.open_shop
+  game.switch_screen(:map)
+  assert.equal! [:shop3], game.map_available
+  game.map_choose(:shop3)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! :shop, game.instance_variable_get(:@screen)
   game.leave_shop
-  assert.equal! :camp, game.instance_variable_get(:@map)[:node]
+  assert.equal! [:door_out], game.map_available
+  old_pair = game.instance_variable_get(:@map)[:bonuses].dup
+  game.map_choose(:door_out)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  assert.equal! 2, game.instance_variable_get(:@location_number)
+  assert.equal! :door_in, game.instance_variable_get(:@map)[:node]
   assert.equal! [], old_pair & game.instance_variable_get(:@map)[:bonuses]
 end
 
@@ -1280,14 +1319,12 @@ def test_four_locations_win_and_endless args, assert
   game.instance_variable_set(:@run_earned_foils, ['alpha'])
   initial = game.instance_variable_get(:@foils).length
   3.times do |i|
-    game.instance_variable_set(:@shop_after_boss, true)
-    game.leave_shop
+    game.leave_location
     assert.equal! i + 2, game.instance_variable_get(:@location_number)
     assert.equal! :map, game.instance_variable_get(:@screen)
     assert.equal! false, game.instance_variable_get(:@master_unlocked)
   end
-  game.instance_variable_set(:@shop_after_boss, true)
-  game.leave_shop
+  game.leave_location
   assert.equal! :run_victory, game.instance_variable_get(:@screen)
   assert.equal! true, game.instance_variable_get(:@master_unlocked)
   assert.equal! initial, game.instance_variable_get(:@foils).length
@@ -1296,7 +1333,7 @@ def test_four_locations_win_and_endless args, assert
   assert.equal! true, game.instance_variable_get(:@run_endless)
   assert.equal! 5, game.instance_variable_get(:@location_number)
   assert.equal! :map, game.instance_variable_get(:@screen)
-  game.leave_shop
+  game.leave_location
   assert.equal! 6, game.instance_variable_get(:@location_number)
   assert.equal! :map, game.instance_variable_get(:@screen)
 end
@@ -2380,14 +2417,19 @@ def test_all_scene_sprites_share_menu_grid args, assert
   assert.equal! 43, (Main::CARD_W / Main::PIXEL_X).round
   assert.equal! 67, (Main::CARD_H / Main::PIXEL_Y).round
   game.start_run
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
   args.outputs[:nest_scene].primitives.clear
   game.map_screen
   game.snap_scene_primitives(args.outputs[:nest_scene].primitives)
   items = args.outputs[:nest_scene].primitives
   assert.false! items.any? { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/map/bg.png' }
   icons = items.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/nodes/') }
-  assert.equal! 6, icons.length
+  assert.equal! 11, icons.length, 'entry, camp, two battles, three shops, two bonuses, boss, exit'
   assert.true! icons.all? { |p| p[:w] == 98 && p[:h] == 98 }
+  assert.true! icons.all? { |p| p[:y] == 311 }, 'the whole row sits on one height'
+  assert.true! items.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('resources_331c410/nodes/Shop.png') }
+  assert.true! items.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('resources_331c410/nodes/Door.png') }
   pawn = items.find { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/map/pawn/') }
   assert.equal! [68, 32], [pawn[:w], pawn[:h]]
   assert.equal! nil, pawn[:angle], 'the pawn never rotates'
@@ -4931,7 +4973,7 @@ def test_victory_and_duplicate_screen_omit_requested_labels args, assert
     texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
     assert.true! !texts.include?(game.translate('The shop awaits.'))
     assert.true! texts.include?(game.translate('YOU WIN'))
-    assert.true! texts.include?(game.translate('VISIT SHOP'))
+    assert.true! texts.include?(game.translate('CONTINUE'))
   end
   game.instance_variable_set(:@run_deck, [{ id: 'snake' }, { id: 'alpha', attack_multiplier: 2, dice: 2 }])
   game.instance_variable_set(:@bonus_page, 0)

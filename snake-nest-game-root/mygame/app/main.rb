@@ -39,6 +39,7 @@ module Main
   include SnakeNestDisplay
   include SnakeNestBattleFx
   include SnakeNestMapPawn
+  include SnakeNestMapScreen
   CARDS = {
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
@@ -85,16 +86,31 @@ module Main
   # Supabase anon key is intentionally public; it cannot access match rows.
   ONLINE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleXBraWljdnZubXZudmt4bGVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTYxOTAsImV4cCI6MjExMDkzMjE5MH0.iyECQR4H2Al_oPG0xgdiGGzulRgcT5L0c9Xh8ZIQaAs'
 
+  # A location is one plain row of nodes from left to right: the entry door, the
+  # campfire, two battles with a shop behind each of them, two bonus nodes, the
+  # boss with its shop, and the exit door that opens the next location.
   MAP_NODES = {
-    camp:  { x: 408, y: 260, description: 'Campfire: start of the location.' },
-    skull1: { x: 408, y: 460, description: 'Skull: battle, then a shop.' },
-    bonus1: { x: 640, y: 160, description: 'A bonus encounter.' },
-    skull2: { x: 640, y: 560, description: 'Skull: battle, then a shop.' },
-    bonus2: { x: 871, y: 260, description: 'A bonus encounter.' },
-    boss: { x: 871, y: 460, description: 'Boss: battle, then a shop.' }
+    door_in: { x: 70, y: 360, description: 'Door: the way into this location.' },
+    camp: { x: 180, y: 360, description: 'Campfire: start of the location.' },
+    skull1: { x: 290, y: 360, description: 'Skull: battle, then a shop.' },
+    shop1: { x: 400, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
+    bonus1: { x: 510, y: 360, description: 'A bonus encounter.' },
+    skull2: { x: 620, y: 360, description: 'Skull: battle, then a shop.' },
+    shop2: { x: 730, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
+    bonus2: { x: 840, y: 360, description: 'A bonus encounter.' },
+    boss: { x: 950, y: 360, description: 'Boss: battle, then a shop.' },
+    shop3: { x: 1060, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
+    door_out: { x: 1170, y: 360, description: 'Door: leaves the location.' }
   }
-  MAP_EDGES = { camp: [:skull1, :bonus1], skull1: [:skull2, :bonus2],
-                bonus1: [:skull2, :bonus2], skull2: [:boss], bonus2: [:boss], boss: [] }
+  MAP_EDGES = { door_in: [:camp], camp: [:skull1], skull1: [:shop1], shop1: [:bonus1], bonus1: [:skull2],
+                skull2: [:shop2], shop2: [:bonus2], bonus2: [:boss], boss: [:shop3], shop3: [:door_out], door_out: [] }
+  # The 331c410 drop supplies the door and shop nodes; every battle node is
+  # followed by its own shop node.
+  MAP_NODE_ART = { door_in: 'resources_331c410/nodes/Door', door_out: 'resources_331c410/nodes/Door',
+                   shop1: 'resources_331c410/nodes/Shop', shop2: 'resources_331c410/nodes/Shop',
+                   shop3: 'resources_331c410/nodes/Shop', camp: 'resources_13830/nodes/Campfire/art',
+                   skull1: 'resources_13830/nodes/Cardbattle/art', skull2: 'resources_13830/nodes/Cardbattle/art',
+                   boss: 'resources_13830/nodes/Bossbattle/art' }
   MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :duplicate, :treasure]
   BONUS_ART = { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Removecard', sacrifice: 'Cardmerge', river: 'Egress', duplicate: 'Duplicatecard', treasure: 'Backpack' }
   MAP_MOVE_TICKS = 42
@@ -313,6 +329,10 @@ module Main
         DR.request_quit
       else
         @screen = t[:to]
+        if @pending_location
+          new_location(@pending_location)
+          @pending_location = nil
+        end
       end
     elsif t[:elapsed] >= TRANSITION_PHASE_TICKS * 3
       @transition = nil
@@ -1741,7 +1761,7 @@ module Main
     frame("ENCOUNTER #{@encounter} / 3", 'ENCOUNTER COMPLETE')
     outcome_heading(true)
     label(640, 355, "RUBIES  #{@fangs || 0}", 18, [255, 0, 0], 1)
-    open_shop if button(520, 280, 240, 50, 'VISIT SHOP')
+    switch_screen(:map) if button(520, 280, 240, 50, 'CONTINUE')
   end
 
   def deck_screen
@@ -1792,7 +1812,8 @@ module Main
     end
     # The standard pool has enough alternatives for every valid previous pair.
     pair = candidates.sample
-    @map = { node: :camp, bonuses: pair, angles: MAP_NODES.keys.map { rand(360) }, motion: nil, arrived: nil }
+    @encounter = 0
+    @map = { node: :door_in, bonuses: pair, motion: nil, arrived: nil }
   end
 
   def map_available
@@ -1831,59 +1852,6 @@ module Main
     dest = MAP_NODES[motion[:to]]
     t = [motion[:elapsed].to_f / MAP_MOVE_TICKS, 1.0].min
     [node[:x] + (dest[:x] - node[:x]) * t, node[:y] + (dest[:y] - node[:y]) * t]
-  end
-
-  def map_screen
-    return unless @map
-    label(640, 665, "#{translate('LOCATION')} #{@location_number || 1}#{@run_endless ? ' / ENDLESS' : ' / 4'}", 15, [0, 230, 230], 1)
-    MAP_EDGES.each do |from, destinations|
-      destinations.each do |to|
-        a, b = MAP_NODES[from], MAP_NODES[to]
-        scene_primitives << { x: a[:x], y: a[:y], x2: b[:x], y2: b[:y], r: 0, g: 100, b: 100, primitive_marker: :line }
-      end
-    end
-    tick = @args.state.tick_count
-    available = map_available
-    hovered = nil
-    MAP_NODES.keys.each_with_index do |key, index|
-      node = MAP_NODES[key]
-      x, y = node[:x], node[:y]
-      hover = @args.inputs.mouse.x.between?(x - 25 * PIXEL_X, x + 25 * PIXEL_X) && @args.inputs.mouse.y.between?(y - 25 * PIXEL_Y, y + 25 * PIXEL_Y)
-      hovered = key if hover
-      radius = hover ? 68 : 64
-      brightness = available.include?(key) ? 245 : 95
-      brightness = (brightness * (0.85 + 0.15 * Math.sin(tick * 0.06))) if hover
-      angle = (@map[:angles][index] + tick * (index.even? ? 0.25 : -0.25)) * Math::PI / 180
-      10.times do |point|
-        a = angle + point * Math::PI / 5
-        b = angle + (point + 1) * Math::PI / 5
-        r1 = point.even? ? radius : radius * 0.48
-        r2 = point.odd? ? radius : radius * 0.48
-        scene_primitives << { x: x, y: y, x2: x + Math.cos(a) * r1, y2: y + Math.sin(a) * r1, x3: x + Math.cos(b) * r2, y3: y + Math.sin(b) * r2, path: :solid, r: 0, g: brightness.to_i, b: brightness.to_i }
-      end
-      asset = case key
-              when :camp then 'Campfire'
-              when :skull1, :skull2 then 'Cardbattle'
-              when :boss then 'Bossbattle'
-              else
-                type = @map[:bonuses][key == :bonus1 ? 0 : 1]
-                BONUS_ART[type]
-              end
-      icon_color = available.include?(key) ? [0, 190, 190] : [0, 100, 100]
-      rect(x - 24.5 * PIXEL_X, y - 24.5 * PIXEL_Y, 49 * PIXEL_X, 49 * PIXEL_Y, icon_color)
-      scene_primitives << { x: x - 24.5 * PIXEL_X, y: y - 24.5 * PIXEL_Y, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{asset}/art.png", scale_quality_enum: 0 }
-      map_choose(key) if hover && @click && available.include?(key)
-    end
-    render_map_pawn(map_position, @map[:motion])
-    if hovered
-      text = MAP_NODES[hovered][:description]
-      if hovered == :bonus1 || hovered == :bonus2
-        bonus = @map[:bonuses][hovered == :bonus1 ? 0 : 1]
-        text = BONUS_DESCRIPTIONS[bonus]
-      end
-      rect(280, 35, 720, 40, [0, 15, 15])
-      label(640, 63, text, 17, [0, 230, 230], 1)
-    end
   end
 
   def start_run
@@ -2699,6 +2667,10 @@ module Main
       start_battle
     when :bonus1, :bonus2
       begin_bonus(@map[:bonuses][node == :bonus1 ? 0 : 1], :map)
+    when :shop1, :shop2, :shop3
+      open_shop
+    when :door_out
+      leave_location
     end
   end
 
@@ -2711,17 +2683,28 @@ module Main
   end
 
   def leave_shop
-    if @shop_after_boss
-      if (@location_number || 1) == 4 && !@run_endless
-        @master_unlocked = true if @run_difficulty == :hard
-        switch_screen(:run_victory)
-        return
-      end
-      @location_number = (@location_number || 1) + 1
-      previous = @map[:bonuses].dup
-      new_location(previous)
-    end
+    @boss_battle = false
     switch_screen(:map)
+  end
+
+  # The exit door closes the location and opens the next one at its own door.
+  # The row is rebuilt under the opaque middle of the fade, so the pawn never
+  # jumps in plain sight.
+  def leave_location
+    if (@location_number || 1) == 4 && !@run_endless
+      @master_unlocked = true if @run_difficulty == :hard
+      switch_screen(:run_victory)
+      return
+    end
+    @location_number = (@location_number || 1) + 1
+    previous = @map[:bonuses].dup
+    if @in_tick && @screen == :map
+      @pending_location = previous
+      @transition = { to: :map, elapsed: 0 }
+    else
+      new_location(previous)
+      switch_screen(:map)
+    end
   end
 
   def continue_endless

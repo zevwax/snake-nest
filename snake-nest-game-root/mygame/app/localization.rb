@@ -114,6 +114,8 @@ module SnakeNestLocalization
     'PREV' => 'НАЗАД', 'NEXT' => 'ДАЛЕЕ', 'Select at least one voucher for the run deck.' => 'Выбери хотя бы один ваучер для колоды.',
     'Campfire: start of the location.' => 'Костёр: начало локации.', 'Skull: battle, then a shop.' => 'Череп: бой, затем магазин.',
     'A bonus encounter.' => 'Бонусная встреча.', 'Boss: battle, then a shop.' => 'Босс: бой, затем магазин.',
+    'Door: the way into this location.' => 'Дверь: вход в локацию.', 'Door: leaves the location.' => 'Дверь: выход из локации.',
+    'Shop: spend rubies on bonus encounters.' => 'Магазин: потрать рубины на бонусные встречи.', 'CONTINUE' => 'ПРОДОЛЖИТЬ',
     'CAMP' => 'КОСТЁР', 'SKULL' => 'ЧЕРЕП', 'BOSS' => 'БОСС', 'CARDS' => 'КАРТЫ',
     'STITCH' => 'СШИТЬ',
     'DUPLICATE' => 'КОПИРОВАНИЕ', 'Choose a card to duplicate.' => 'Выбери карту, чтобы получить её копию.',
