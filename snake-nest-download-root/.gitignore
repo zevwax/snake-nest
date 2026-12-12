@@ -1,4 +1,5 @@
 /download/*
 !/download/.gitkeep
+!/download/snake_nest_v*.zip
 /content/*
 !/content/.gitkeep
