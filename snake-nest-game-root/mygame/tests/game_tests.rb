@@ -263,6 +263,27 @@ class TestClick
   end
 end
 
+def test_a_raised_frame_is_reported_instead_of_closing_the_game args, assert
+  game = new_game
+  game.tick args
+  def game.map_screen
+    raise 'boom in the map'
+  end
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@transition, nil)
+  args.outputs.primitives.clear
+  game.tick args
+  texts = args.outputs.primitives.map { |primitive| primitive.is_a?(Hash) ? primitive[:text] : nil }.compact
+  assert.true! texts.any? { |text| text.include?('SNAKE NEST STOPPED THIS FRAME') }
+  assert.true! texts.any? { |text| text.include?('boom in the map') }
+  # the next tick draws the same report instead of retrying the broken frame
+  args.outputs.primitives.clear
+  game.tick args
+  texts = args.outputs.primitives.map { |primitive| primitive.is_a?(Hash) ? primitive[:text] : nil }.compact
+  assert.true! texts.any? { |text| text.include?('boom in the map') }
+  assert.nil! game.instance_variable_get(:@transition)
+end
+
 def test_encounter_victory_returns_to_the_map_before_the_shop args, assert
   game = new_game
   game.tick args

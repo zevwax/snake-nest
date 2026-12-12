@@ -18,6 +18,7 @@ require 'app/display.rb'
 require 'app/battle_fx.rb'
 require 'app/map_pawn.rb'
 require 'app/map_screen.rb'
+require 'app/crash_panel.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
@@ -42,6 +43,7 @@ module Main
   include SnakeNestBattleFx
   include SnakeNestMapPawn
   include SnakeNestMapScreen
+  include SnakeNestCrashPanel
   CARDS = {
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
@@ -120,7 +122,20 @@ module Main
 
   TRANSITION_PHASE_TICKS = 15 # 250 ms at DragonRuby's fixed 60 Hz
 
+  # A raised frame is reported on screen instead of ending the process; the
+  # same text also goes to the console. See app/crash_panel.rb.
   def tick args
+    if @crash
+      crash_present
+      return
+    end
+    tick_frame args
+  rescue Exception => error
+    crash_capture(error)
+    crash_present
+  end
+
+  def tick_frame args
     @args = args
     setup unless @ready
     args.outputs.background_color = [0, 0, 0]

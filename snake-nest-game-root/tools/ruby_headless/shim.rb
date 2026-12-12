@@ -60,12 +60,15 @@ class ShimButtons
 end
 
 class ShimMouse
-  attr_accessor :x, :y, :click, :down, :up, :moved, :key_held, :wheel, :inside, :active
+  attr_accessor :x, :y, :click, :down, :up, :moved, :wheel, :inside, :active
+
+  attr_reader :key_held
 
   def initialize
     @x = 0
     @y = 0
     @buttons = ShimButtons.new
+    @key_held = ShimKeys.new
   end
 
   def buttons
