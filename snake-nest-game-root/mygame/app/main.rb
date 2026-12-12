@@ -1,3 +1,7 @@
+# Boot marker: it runs only if this file compiles, so a missing line in the
+# console or logs/puts.log means the game folder is an older build.
+puts 'SNAKE NEST BOOT: split build (app/main.rb + app/main_part1-3.rb)'
+
 require 'app/localization.rb'
 require 'app/text_editor.rb'
 require 'app/release.rb'

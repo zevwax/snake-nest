@@ -18,6 +18,11 @@ const path = require('node:path');
 // engine's: method names defined in the body, constants defined or referenced
 // there, symbol literals and @ivars in the body text; method bodies live in
 // their own ireps and are skipped.
+// Measured with DragonRuby's own compiler (mruby 3.0.0 plus the ten official
+// dragonruby-mruby patches): every irep of every app file tops out at 113
+// symbols today (main_part2.rb), against a hard 256. The pre-split main.rb
+// reproduces the player-visible failure there: "codegen error: ...: too big
+// operand".
 const ENGINE_LIMIT = 256;
 // The counter is a close approximation, not the engine itself (it measured 253
 // on the file the engine reported as 256), so the guard trips well before 256.
