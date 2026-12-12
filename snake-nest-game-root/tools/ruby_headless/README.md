@@ -1,6 +1,9 @@
 # Headless Ruby test runner
 
-`mygame/tests/game_tests.rb` normally runs inside DragonRuby (`dragonruby.exe --test`).
+`mygame/tests/game_suite.rb` is the game's Ruby test suite. It is deliberately
+not named `*tests.rb`: DragonRuby hot-loads every `mygame/tests/*tests.rb` file at
+boot, and this suite is too large for that compiler (it dies with `codegen error`
+in the first second of a dev run).
 This folder runs the same file in a WASM CRuby so the suite can be executed on a
 machine without the engine (Linux CI, a sandbox, a phone).
 

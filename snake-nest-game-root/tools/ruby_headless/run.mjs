@@ -1,4 +1,4 @@
-// Runs mygame/tests/game_tests.rb without DragonRuby: the app files are
+// Runs mygame/tests/game_suite.rb without DragonRuby: the app files are
 // concatenated in require order on top of a small headless stand-in for the
 // engine (tools/ruby_headless/shim.rb), then every test_* method is called with
 // a fresh args and an assert object that mirrors the engine's assert.
@@ -41,7 +41,7 @@ visit('main.rb');
 
 const parts = [readFileSync(path.join(here, 'shim.rb'), 'utf8')];
 for (const file of order) parts.push(strip(sources.get(file)));
-parts.push(strip(readFileSync(path.join(game, 'tests', 'game_tests.rb'), 'utf8')));
+parts.push(strip(readFileSync(path.join(game, 'tests', 'game_suite.rb'), 'utf8')));
 
 // mruby strings are byte oriented while CRuby counts characters, so the one
 // helper that depends on it is re-stated with byte semantics.

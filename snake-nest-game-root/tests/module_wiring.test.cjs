@@ -59,3 +59,13 @@ test('main.rb still requires each helper exactly once and lists no ghosts', () =
     assert.ok(files.includes(file), `main.rb requires missing app/${file}`);
   }
 });
+
+test('no mygame/tests file is hot-loaded by the engine', () => {
+  // DragonRuby compiles every mygame/tests/*tests.rb at boot (runtime/auto_test.rb).
+  // Mygame's Ruby suite is far past that compiler's limits: it dies with
+  // "codegen error" about a second into a dev run, so it must not match.
+  const testsDir = path.join(__dirname, '..', 'mygame', 'tests');
+  const hotloaded = fs.readdirSync(testsDir).filter((name) => name.endsWith('tests.rb'));
+  assert.deepEqual(hotloaded, []);
+  assert.ok(fs.existsSync(path.join(testsDir, 'game_suite.rb')), 'the suite keeps its name');
+});

@@ -47,4 +47,4 @@
 - [x] В `app/main.rb` добавлены `require 'app/map_pawn.rb'` и `require 'app/map_screen.rb'`.
 - [x] `app/map_screen.rb` сам требует `app/map_pawn.rb`, как `battle_ui.rb` требует свои зависимости.
 - [x] `tests/module_wiring.test.cjs` проверяет, что у каждого `include` есть загруженный файл, что ни один файл `mygame/app` не остался неподключённым и что в `require` нет дублей и призраков.
-- [x] `tools/ruby_headless` запускает `mygame/tests/game_tests.rb` без движка (WASM Ruby + заглушка `args`), чтобы логику карты и боя можно было проверить до сборки.
+- [x] `tools/ruby_headless` запускает `mygame/tests/game_suite.rb` без движка (WASM Ruby + заглушка `args`), чтобы логику карты и боя можно было проверить до сборки.
