@@ -16,6 +16,8 @@ require 'app/resource_cards.rb'
 require 'app/breadcrumbs.rb'
 require 'app/display.rb'
 require 'app/battle_fx.rb'
+require 'app/map_pawn.rb'
+require 'app/map_screen.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.

@@ -39,3 +39,12 @@
 - [x] Обновлены тесты маршрутов, игрового цикла локации, четырёх локаций и сетки сцены; английские и русские подписи нодов добавлены в локализацию.
 
 Ещё не реализовано из этого дропа: бесплатный слот Backpack в магазине после босса (шанс 50 %, затем 25 %, 12.5 % по числу найденных) и подписи `desc.txt` для рюкзака. Замки из 0085723 по-прежнему пустые.
+
+## Исправление сборки 22
+
+Первый архив V 0022 падал при загрузке: `app/main.rb` подключал модули `SnakeNestMapPawn` и `SnakeNestMapScreen`, но не требовал их файлы, а DragonRuby грузит только то, что перечислено в `require`. Итог — `ERROR: Exception while requiring app/main.rb. uninitialized constant Main::SnakeNestMapPawn`.
+
+- [x] В `app/main.rb` добавлены `require 'app/map_pawn.rb'` и `require 'app/map_screen.rb'`.
+- [x] `app/map_screen.rb` сам требует `app/map_pawn.rb`, как `battle_ui.rb` требует свои зависимости.
+- [x] `tests/module_wiring.test.cjs` проверяет, что у каждого `include` есть загруженный файл, что ни один файл `mygame/app` не остался неподключённым и что в `require` нет дублей и призраков.
+- [x] `tools/ruby_headless` запускает `mygame/tests/game_tests.rb` без движка (WASM Ruby + заглушка `args`), чтобы логику карты и боя можно было проверить до сборки.

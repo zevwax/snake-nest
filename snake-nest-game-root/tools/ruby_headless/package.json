@@ -1,0 +1,13 @@
+{
+  "name": "snake-nest-ruby-headless",
+  "private": true,
+  "type": "module",
+  "description": "Runs mygame/tests/game_tests.rb outside DragonRuby",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "@ruby/wasm-wasi": "^2.10.1",
+    "@ruby/3.4-wasm-wasi": "^2.10.0"
+  }
+}

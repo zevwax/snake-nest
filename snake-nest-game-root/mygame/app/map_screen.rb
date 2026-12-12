@@ -1,3 +1,5 @@
+require 'app/map_pawn.rb'
+
 # A location is drawn as one plain row of nodes from left to right. Only the
 # nodes the player may travel to right now are bright; the rest stay dim, so
 # the way through the location reads at a glance. The pawn never rotates, and

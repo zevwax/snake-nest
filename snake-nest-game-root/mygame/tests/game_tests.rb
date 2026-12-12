@@ -263,14 +263,16 @@ class TestClick
   end
 end
 
-def test_encounter_victory_advances_to_shop args, assert
+def test_encounter_victory_returns_to_the_map_before_the_shop args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@encounter, 1)
   game.won_battle
+  assert.equal! :encounter_result, game.instance_variable_get(:@screen)
   game.instance_variable_set(:@click, TestClick.new(600, 300))
   game.encounter_result_screen
-  assert.equal! :shop, game.instance_variable_get(:@screen)
+  assert.equal! :map, game.instance_variable_get(:@screen), 'the shop is its own node now'
+  game.open_shop
   assert.equal! 3, game.instance_variable_get(:@shop_offers).length
 end
 
