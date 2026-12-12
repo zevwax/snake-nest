@@ -1,7 +1,3 @@
-# Boot marker: it runs only if this file compiles, so a missing line in the
-# console or logs/puts.log means the game folder is an older build.
-puts 'SNAKE NEST BOOT: split build (app/main.rb + app/main_part1-3.rb)'
-
 require 'app/localization.rb'
 require 'app/text_editor.rb'
 require 'app/release.rb'
@@ -27,6 +23,11 @@ require 'app/engine_guard.rb'
 require 'app/main_part1.rb'
 require 'app/main_part2.rb'
 require 'app/main_part3.rb'
+
+# Boot marker: it runs only if every file above compiled and loaded, so a log
+# without this line means the game folder is an older build. grep for
+# "SNAKE NEST BOOT" in mygame/app/main.rb to see which build a folder holds.
+puts "SNAKE NEST BOOT v#{SnakeNestRelease::CLIENT_VERSION}: Main split across main.rb + main_part1-3.rb"
 
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
