@@ -263,6 +263,15 @@ class TestClick
   end
 end
 
+def test_engine_auto_test_runner_is_switched_off args, assert
+  game = new_game
+  game.tick args
+  assert.equal! true, game.instance_variable_get(:@engine_auto_test_off)
+  # calling it twice is harmless
+  game.disable_engine_auto_test
+  assert.equal! true, game.instance_variable_get(:@engine_auto_test_off)
+end
+
 def test_a_raised_frame_is_reported_instead_of_closing_the_game args, assert
   game = new_game
   game.tick args

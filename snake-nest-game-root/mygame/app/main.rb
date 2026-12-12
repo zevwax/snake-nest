@@ -19,6 +19,7 @@ require 'app/battle_fx.rb'
 require 'app/map_pawn.rb'
 require 'app/map_screen.rb'
 require 'app/crash_panel.rb'
+require 'app/engine_guard.rb'
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
@@ -44,6 +45,7 @@ module Main
   include SnakeNestMapPawn
   include SnakeNestMapScreen
   include SnakeNestCrashPanel
+  include SnakeNestEngineGuard
   CARDS = {
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
@@ -427,6 +429,7 @@ module Main
 
   def setup
     @ready = true
+    disable_engine_auto_test
     @language = 'en'
     @glossary_seen = SnakeNestGlossary::GLOSSARY_STARTER.dup
     account_setup
