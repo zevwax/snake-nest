@@ -1,0 +1,697 @@
+# Snake Nest: part 3 of module Main.
+# DragonRuby compiles every class/module body with a hard ceiling of 256
+# distinct symbols (method names, constants, symbol literals, ivars); mruby
+# raises "too big operand" past that. Main used to be one body of 256+ symbols,
+# so it is reopened here and in the other main_part files. Everything below
+# still belongs to Main.
+module Main
+  def dice_pending?(owner, lane, online = false)
+    current = online ? @net_animation : @animation
+    queue = online ? @net_steps : @animation_queue
+    ([current] + (queue || [])).any? do |step|
+      step && step[:type] == :dice && step[:owner] == owner && step[:lane] == lane
+    end
+  end
+
+  def render_rolling_dice(lane_x, bottom_y, rolls, elapsed, enemy = false)
+    return if rolls.empty?
+    width = 16 * PIXEL_X
+    step = rolls.length > 1 ? [width, (CARD_W - width) / (rolls.length - 1)].min : 0
+    t = [[elapsed.to_f / D6_FLIGHT_TICKS, 0].max, 1].min
+    rolls.each_with_index do |value, index|
+      destination = enemy ? lane_x + 2 + (rolls.length - 1 - index) * step : lane_x + CARD_W - width - step * (rolls.length - 1) + index * step
+      x = index * step + (destination - index * step) * t
+      y = bottom_y + (enemy ? (CARD_H - 32 * PIXEL_Y + 6) * t : 0) + Math.sin(Math::PI * t) * 70
+      draw_d6(x, y, value, elapsed, width, enemy)
+    end
+  end
+
+  def render_battle_animation
+    render_glitch_death
+    event = @animation
+    if event && event[:type] == :enemy_discard_hand && event[:id]
+      t = event[:elapsed].to_f / event[:duration]
+      t = 1.0 - (1.0 - t) ** 2
+      card_back(640 + (ENEMY_DISCARD_X - 640) * t, ENEMY_HAND_Y, CARD_W, CARD_H, true)
+      return
+    elsif event && event[:type] == :enemy_plate
+      t = event[:elapsed].to_f / event[:duration]
+      t = 1.0 - (1.0 - t) ** 2
+      x = ENEMY_DISCARD_X + 40 + (battle_scale_destination(true, @enemy_energy)[0] - ENEMY_DISCARD_X - 40) * t
+      y = ENEMY_HAND_Y + 40 + (662 - ENEMY_HAND_Y - 40) * t
+      battle_draw_token(x, y, 'scale_token.png')
+      return
+    elsif event && event[:type] == :plate
+      t = event[:elapsed].to_f / event[:duration]
+      t = 1.0 - (1.0 - t) ** 2
+      x = RIGHT_PILE_X + 40 + (battle_scale_destination(false, @energy)[0] - RIGHT_PILE_X - 40) * t
+      y = PLAYER_HAND_Y + 40 + (28 - PLAYER_HAND_Y - 40) * t
+      battle_draw_token(x, y, 'scale_token.png')
+      return
+    elsif event && event[:type] == :dice
+      dest_y = event[:owner] == :player ? PLAYER_ROW_Y : ENEMY_ROW_Y
+      render_rolling_dice(board_lane_x(event[:lane]), dest_y, event[:rolls] || [event[:value]], event[:elapsed], event[:owner] == :enemy)
+      return
+    end
+    return unless event && (event[:type] == :draw || event[:type] == :play || (event[:type] == :enemy_play && event[:id]) || (event[:type] == :enemy_draw && event[:id]))
+    progress = [event[:elapsed].to_f / event[:duration], 1.0].min
+    eased = 1.0 - (1.0 - progress) ** 3
+    if event[:type] == :draw
+      target_x = hand_card_x(@hand.length, @hand.length)
+      source_x = event[:source] == :side ? SIDE_PILE_X : LEFT_PILE_X
+      card(source_x + (target_x - source_x) * eased, PLAYER_HAND_Y, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry], nil, event[:source] == :side ? :side_player : :draw_preview)
+    elsif event[:type] == :play
+      target_x = board_lane_x(event[:lane])
+      card(event[:from_x] + (target_x - event[:from_x]) * eased, event[:from_y] + (PLAYER_ROW_Y - event[:from_y]) * eased, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
+      render_plate_spend(event)
+    elsif event[:type] == :enemy_play
+      target_x = board_lane_x(event[:lane])
+      enemy_card(640 + (target_x - 640) * eased, ENEMY_HAND_Y + (ENEMY_ROW_Y - ENEMY_HAND_Y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, event[:glossary_new])
+      render_plate_spend(event, true)
+    elsif event[:type] == :enemy_draw
+      source_x = event[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
+      target_x = enemy_hand_card_x((@enemy_hand || []).length, (@enemy_hand || []).length)
+      if event[:source] == :side
+        enemy_card(source_x + (target_x - source_x) * eased, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false)
+      else
+        card_back(source_x + (target_x - source_x) * eased, ENEMY_HAND_Y, CARD_W, CARD_H, true)
+      end
+    end
+  end
+
+  def render_dying_cards
+    return unless @dying
+    @dying.each do |death|
+      t = death[:elapsed].to_f / 16
+      eased = 1.0 - (1.0 - t) ** 2
+      x = board_lane_x(death[:lane])
+      y = death[:target] == :enemy ? ENEMY_ROW_Y : PLAYER_ROW_Y
+      target_x = death[:target] == :enemy ? ENEMY_DISCARD_X : RIGHT_PILE_X
+      target_y = death[:target] == :enemy ? ENEMY_HAND_Y : PLAYER_HAND_Y
+      moving_x = x + (target_x - x) * eased
+      moving_y = y + (target_y - y) * eased
+      if death[:target] == :enemy
+        enemy_card(moving_x, moving_y, death[:unit][:id], death[:unit][:foil], false, CARD_W, CARD_H, death[:unit][:hp], false, death[:unit][:entry], death[:unit])
+      else
+        card(moving_x, moving_y, death[:unit][:id], death[:unit][:foil], false, CARD_W, CARD_H, death[:unit][:hp], false, death[:unit][:entry], death[:unit])
+      end
+    end
+  end
+
+  def render_wounds
+    return unless @wounds
+    @wounds.each_with_index do |wound, index|
+      x = board_lane_x(wound[:lane]) + 40 + (index % 3) * 14
+      y = wound[:target] == :enemy ? ENEMY_ROW_Y + 65 : PLAYER_ROW_Y + 65
+      if index == 0 && @animation && @animation[:type] == :wound
+        t = @animation[:elapsed].to_f / @animation[:duration]
+        t = 1.0 - (1.0 - t) ** 2
+        enemy = wound[:target] == :enemy
+        rules = DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal]
+        hp = enemy ? @enemy_hp : @player_hp
+        destination = battle_wound_destination(enemy, hp, enemy ? rules[:enemy_hp] : rules[:player_hp])
+        x += (destination[0] - x) * t
+        y += (destination[1] - y) * t
+      end
+      battle_draw_token(x, y, 'wound_token.png', wound[:target] == :enemy)
+    end
+  end
+
+  # Every win pays one ruby, a location boss pays two, and the extra wounds
+  # already credited past the enemy's last heart stay additional rubies.
+  def won_battle
+    unless @battle_rubies_paid
+      @battle_rubies_paid = true
+      @fangs = (@fangs || 0) + (@boss_battle ? 2 : 1)
+    end
+    play_sound('found_cards')
+    switch_screen(:encounter_result)
+  end
+
+  def immortal_voucher?(index)
+    (@immortal_voucher_indices || []).include?(index)
+  end
+
+  # Voucher identity is its collection index at run start, not card name.
+  def lose_staked_vouchers
+    lost = (@run_staked_indices || @equipped || []).select { |i| i.is_a?(Integer) && i >= 0 && i < @foils.length && !immortal_voucher?(i) }.uniq.sort
+    kept = []
+    index_map = {}
+    @foils.each_with_index do |id, index|
+      next if lost.include?(index)
+      index_map[index] = kept.length
+      kept << id
+    end
+    @foils = kept
+    @immortal_voucher_indices = (@immortal_voucher_indices || []).map { |i| index_map[i] }.compact
+    @equipped = (@equipped || []).map { |i| index_map[i] }.compact
+    @run_staked_indices = nil
+    @run_earned_foils = []
+    save_collection
+  end
+
+  def lost_battle
+    count_completed_run
+    lose_staked_vouchers
+    @result_title = 'DEFEAT'
+    @result_text = 'The run is over. Temporary cards are lost.'
+    switch_screen(:result)
+  end
+
+  # Dinowyde's source sheet is a 6×8 Unicode grid. Restrict the WIP atlas
+  # to the complete Latin and Cyrillic cells used on card faces.
+  def card_glyph_position(char)
+    b = char.bytes
+    code = if b.length == 1
+             b[0]
+           elsif b.length == 2
+             ((b[0] & 31) << 6) | (b[1] & 63)
+           else
+             -1
+           end
+    if code >= 32 && code <= 126
+      [(code % 16) * 6, (code / 16).to_i * 8]
+    elsif code >= 0x400 && code <= 0x45f
+      [96 + (code % 16) * 6, 120 + ((code - 0x400) / 16).to_i * 8]
+    end
+  end
+
+  def card_pixel_text(primitives, text, center_x, y, max_width, max_scale, color)
+    chars = editor_chars(text)
+    return false unless chars.all? { |c| card_glyph_position(c) }
+    return true if chars.empty?
+    scale = [max_scale, (max_width / (chars.length * 6)).to_i].min
+    return false if scale < 1
+    x = (center_x - chars.length * 6 * scale / 2).round
+    y = y.round
+    chars.each_with_index do |char, index|
+      source = card_glyph_position(char)
+      primitives << { x: x + index * 6 * scale, y: y, w: 6 * scale, h: 8 * scale,
+        path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0], source_y: 384 - source[1] - 8, source_w: 6, source_h: 8,
+        r: color[0], g: color[1], b: color[2], scale_quality_enum: 0 }
+    end
+    true
+  end
+
+  def card_art_path(id)
+    return 'sprites/nest/card_example_source.png' if id == 'hacker' || id == 'glitch_hacker'
+    older = ['snake', 'anteater', 'armor', 'cobra', 'flyer', 'masochist', 'moon']
+    older.include?(id) ? "sprites/nest/pixel_grid/cards/#{id}.png" : "sprites/nest/cards/#{id}.png"
+  end
+
+  # A voucher identifies the card it grants; it is not itself a foil card.
+  def voucher(x, y, id, w = 100, h = 180, hoverable = true, immortal = false, render_index = nil)
+    return unless CARDS[id]
+    w, h = CARD_W, CARD_H
+    @card_index ||= 0
+    target_name = "nest_voucher_#{render_index.nil? ? @card_index : render_index}".to_sym
+    @card_index += 1 if render_index.nil?
+    target = @args.outputs[target_name]
+    target.w = 43
+    target.h = 67
+    target.background_color = [0, 0, 0, 0]
+    p = target.primitives
+    p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/voucher_frame.png', scale_quality_enum: 0 }
+    resource_card_art(p, id)
+    card_vertical_name(p, translate(CARDS[id][:name]))
+    [[CARDS[id][:cost].to_s, 7, 57], [CARDS[id][:atk].to_s, 7, 3], ['D6', 35, 3]].each do |value, vx, vy|
+      card_pixel_text(p, value, vx, vy, 18, 1, [0, 255, 255])
+    end
+    mouse = @args.inputs.mouse
+    @tooltip = { id: id, x: mouse.x, y: mouse.y, immortal: immortal } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
+    scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, scale_quality_enum: 0 }
+  end
+
+  # Composite each card to a texture so art, frame and live stats tilt together.
+  # The small perspective deformation is driven by mouse position, then eased
+  # back to flat when the pointer leaves. Hit testing stays on the original slot.
+  def card(x, y, id, foil = false, selected = false, w = 120, h = 160, hp = nil, hoverable = true, entry = nil, die_unit = nil, render_index = nil, board_unit = nil, new_badge = false)
+    w, h = CARD_W, CARD_H
+    data = CARDS[id]
+    return unless data
+    @card_index ||= 0
+    target_name = "nest_card_#{render_index.nil? ? @card_index : render_index}".to_sym
+    @card_index += 1 if render_index.nil?
+    target = @args.outputs[target_name]
+    target.w = 43
+    target.h = 67
+    target.background_color = [0, 0, 0, 0]
+    p = target.primitives
+    p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/card_frame.png', scale_quality_enum: 0 }
+    resource_card_art(p, id)
+
+    card_vertical_name(p, translate(data[:name]))
+
+    attack_text = data[:atk_label] || (data[:atk] * (entry && entry[:attack_multiplier] || 1)).to_s
+    attack_text = "#{entry[:attack_multiplier]}x #{attack_text}" if data[:atk_label] && entry && entry[:attack_multiplier] && entry[:attack_multiplier] > 1
+    board_attack = card_board_attack(board_unit || die_unit)
+    attack_text = board_attack.to_s unless board_attack.nil?
+    health_text = id == 'mouse' ? '1' : (entry && entry[:dice] && entry[:dice] > 1 ? "#{entry[:dice]}D6" : 'D6')
+    [[data[:cost].to_s, 7, 57], [translate(attack_text.to_s), 7, 3], [health_text, 35, 3]].each do |value, vx, vy|
+      safe = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }[0, 3].join
+      card_pixel_text(p, safe, vx, vy, 18, 1, [0, 255, 255])
+    end
+    rolls = dice_values(die_unit)
+    rolls.each_with_index do |value, index|
+      step = rolls.length > 1 ? [16, (43 - 16) / (rolls.length - 1)].min : 0
+      dx = (43 - 16 - step * (rolls.length - 1) + index * step).round
+      p << { x: dx, y: 0, w: 16, h: 32, path: "sprites/nest/resources_13830/d6/result/#{value}.png", scale_quality_enum: 0 }
+    end
+    card_wound_tokens(p, die_unit)
+    glossary_new_badge(p) if new_badge || ((board_unit || die_unit) && ((board_unit || die_unit)[:glossary_new] || (board_unit || die_unit)['glossary_new']))
+    p << { x: 0, y: 0, w: 43, h: 67, r: 255, g: 0, b: 0, primitive_marker: :border } if selected
+
+    @card_tilts ||= {}
+    key = "#{@screen}:#{x}:#{y}" if hoverable
+    tilt = hoverable ? (@card_tilts[key] ||= [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0]
+    mouse = @args.inputs.mouse
+    hovered = hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h
+    flip, held, tip_x, tip_y = card_fx(id, x, hovered)
+    if (hovered || held) && !@drag && !hacker_notice_mouse_in_panel?
+      @tooltip = { id: id, x: held ? tip_x : mouse.x, y: held ? tip_y : mouse.y, entry: entry || board_unit }
+      if id == 'hacker' && y >= ENEMY_ROW_Y && [:battle, :online_battle].include?(@screen) && @account_id && (@account_confirmed_email || '').empty?
+        @hacker_notice_open = true
+        @hacker_notice_card = { x: x, y: y, w: w, h: h, screen: @screen }
+      end
+    end
+    dx = hovered ? (mouse.x - (x + w / 2.0)) / (w / 2.0) : 0.0
+    dy = hovered ? (mouse.y - (y + h / 2.0)) / (h / 2.0) : 0.0
+    tilt[0] += (dx - tilt[0]) * 0.20
+    tilt[1] += (dy - tilt[1]) * 0.20
+    tilt[2] += ((hovered ? 1.0 : 0.0) - tilt[2]) * 0.20
+    # Project a planar card in three dimensions. Subdividing the texture keeps
+    # perspective interpolation smooth instead of folding along one diagonal.
+    # Vouchers generate ordinary cards; the legacy foil flag is retained only for save compatibility.
+    tint = [255, 255, 255]
+    card_draw(target_name, x + (@render_enemy_card ? 2 : 0),
+              y + (@render_enemy_card ? 6 : 0) + 6 * tilt[2], w, h, tilt, tint, flip)
+
+  end
+
+  def card_project(x, y, w, h, u, v, yaw, pitch)
+    a = yaw * 0.22
+    b = -pitch * 0.22
+    px = (u - 0.5) * w
+    py = (v - 0.5) * h
+    xx = px * Math.cos(a)
+    zz = -px * Math.sin(a)
+    yy = py * Math.cos(b) - zz * Math.sin(b)
+    zz = py * Math.sin(b) + zz * Math.cos(b)
+    scale = 900.0 / (900.0 - zz)
+    [x + w / 2.0 + xx * scale, y + h / 2.0 + yy * scale]
+  end
+
+  def draw_card_perspective(path, x, y, w, h, yaw, pitch, tint)
+    divisions = 6
+    divisions.times do |i|
+      divisions.times do |j|
+        u0, u1 = i.to_f / divisions, (i + 1).to_f / divisions
+        v0, v1 = j.to_f / divisions, (j + 1).to_f / divisions
+        p00 = card_project(x, y, w, h, u0, v0, yaw, pitch)
+        p10 = card_project(x, y, w, h, u1, v0, yaw, pitch)
+        p01 = card_project(x, y, w, h, u0, v1, yaw, pitch)
+        p11 = card_project(x, y, w, h, u1, v1, yaw, pitch)
+        [[p00,p10,p11,[u0,v0],[u1,v0],[u1,v1]], [p00,p11,p01,[u0,v0],[u1,v1],[u0,v1]]].each do |a,b,c,sa,sb,sc|
+          if @render_enemy_card
+            sa, sb, sc = [1.0-sa[0], 1.0-sa[1]], [1.0-sb[0], 1.0-sb[1]], [1.0-sc[0], 1.0-sc[1]]
+          end
+          scene_primitives << { x: a[0], y: a[1], x2: b[0], y2: b[1], x3: c[0], y3: c[1],
+            source_x: sa[0] * 43, source_y: sa[1] * 67, source_x2: sb[0] * 43, source_y2: sb[1] * 67,
+            source_x3: sc[0] * 43, source_y3: sc[1] * 67, path: path, r: tint[0], g: tint[1], b: tint[2] }
+        end
+      end
+    end
+  end
+
+  def battle_screen
+    battle_table(@enemy_hp, @player_hp, phase_visible_energy(@enemy_energy, true, false), phase_visible_energy(@energy, false, false), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), translate('COMPUTER'), @enemy_fangs || 0, @fangs || 0, (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:enemy_hp], (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:player_hp])
+    LANES.times do |i|
+      x = board_lane_x(i)
+      if @enemy[i]
+        offset = attack_offset(:enemy, i)
+        enemy_card(x, ENEMY_ROW_Y + offset, @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], offset == 0, nil, dice_pending?(:enemy, i) ? nil : @enemy[i], nil, @enemy[i])
+      end
+      if @player[i]
+        begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy? || phase_draw_choice?
+        unless reserve_drag_render_slot?(:offline_board, i)
+          offset = attack_offset(:player, i)
+          card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry], dice_pending?(:player, i) ? nil : @player[i], nil, @player[i])
+        end
+      end
+    end
+    [4, 5].each do |i|
+      u = @player[i]
+      next unless u
+      x = board_lane_x(i)
+      begin_card_drag(:offline_board, i, u[:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, u[:foil]) unless battle_busy? || phase_draw_choice?
+      unless reserve_drag_render_slot?(:offline_board, i)
+        offset = attack_offset(:player, i)
+        card(x, PLAYER_ROW_Y + offset, u[:id], u[:foil], false, CARD_W, CARD_H, u[:hp], offset == 0, u[:entry], dice_pending?(:player, i) ? nil : u, nil, u)
+      end
+    end
+    slot_hover_sound
+    unless battle_busy?
+      begin_card_drag(:offline_main_deck, 0, card_id(@draw[0]), LEFT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H) unless @draw.empty?
+      begin_card_drag(:offline_side_deck, 0, 'mouse', SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
+      (phase_draw_choice? ? -1 : @hand.length - 1).downto(0) do |i|
+        entry = @hand[i]
+        begin_card_drag(:offline_hand, i, card_id(entry), hand_card_x(i, @hand.length), PLAYER_HAND_Y, CARD_W, CARD_H, card_foil?(entry))
+      end
+    end
+    @hand.each_with_index do |entry, i|
+      x = hand_card_x(i, @hand.length)
+      id = card_id(entry)
+      foil = card_foil?(entry)
+      card(x, PLAYER_HAND_Y, id, foil, false, CARD_W, CARD_H, nil, true, entry) unless reserve_drag_render_slot?(:offline_hand, i)
+    end
+    render_battle_drop_targets
+    finish_card_drag
+    render_battle_animation
+    render_alpha_buff(false)
+    render_dying_cards
+    render_wounds
+    render_battle_phases
+    warm_main_deck_card(@draw[0])
+  end
+
+  BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', river: 'RIVER', duplicate: 'DUPLICATE', treasure: 'TREASURE' }
+  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this run.', sacrifice: "Transfer one card's sigils to another.", river: 'End the run and save found vouchers.', duplicate: 'Choose a card to duplicate.', treasure: 'Choose one of two vouchers.' }
+  SHOP_PRICES = { cards: 2, merge: 4, remove: 2, sacrifice: 4, river: 3, duplicate: 3, treasure: 8 }
+
+  def enter_map_node(node)
+    case node
+    when :skull1, :skull2, :boss
+      @encounter += 1
+      @boss_battle = node == :boss
+      start_battle
+    when :bonus1, :bonus2
+      begin_bonus(@map[:bonuses][node == :bonus1 ? 0 : 1], :map)
+    when :shop1, :shop2, :shop3
+      open_shop
+    when :door_out
+      leave_location
+    end
+  end
+
+  def open_shop
+    pool = MAP_BONUSES - [:treasure]
+    @shop_offers = pool.shuffle.first(3)
+    @shop_offers[rand(3)] = :treasure if rand(20) == 0
+    @shop_after_boss = !!@boss_battle
+    switch_screen(:shop)
+  end
+
+  def leave_shop
+    @boss_battle = false
+    switch_screen(:map)
+  end
+
+  # The exit door closes the location and opens the next one at its own door.
+  # The row is rebuilt under the opaque middle of the fade, so the pawn never
+  # jumps in plain sight.
+  def leave_location
+    if (@location_number || 1) == 4 && !@run_endless
+      @master_unlocked = true if @run_difficulty == :hard
+      switch_screen(:run_victory)
+      return
+    end
+    @location_number = (@location_number || 1) + 1
+    previous = @map[:bonuses].dup
+    if @in_tick && @screen == :map
+      @pending_location = previous
+      @transition = { to: :map, elapsed: 0 }
+    else
+      new_location(previous)
+      switch_screen(:map)
+    end
+  end
+
+  def continue_endless
+    @run_endless = true
+    @location_number = 5
+    new_location(@map[:bonuses].dup)
+    switch_screen(:map)
+  end
+
+  def run_victory_screen
+    frame('RUN COMPLETE', 'FOUR LOCATIONS CLEARED')
+    label(640, 550, 'YOU WIN', 28, [0, 255, 255], 1)
+    label(640, 460, 'Finish the run to save vouchers.', 16, [0, 220, 220], 1)
+    label(640, 400, 'MASTER UNLOCKED', 15, [0, 220, 220], 1) if @run_difficulty == :hard
+    with_button_group(['CONTINUE ENDLESS', 'FINISH RUN'], [], 500) do
+      continue_endless if button(390, 270, 500, 55, 'CONTINUE ENDLESS')
+      if button(440, 175, 400, 50, 'FINISH RUN')
+        count_completed_run
+        @foils.concat(@run_earned_foils || [])
+        @run_earned_foils = []
+        @run_staked_indices = nil
+        save_collection
+        @result_title = 'YOU WIN'
+        @result_text = 'Four locations cleared.'
+        switch_screen(:result)
+      end
+    end
+  end
+
+  def buy_shop_offer(index)
+    type = @shop_offers && @shop_offers[index]
+    return false unless type && @fangs >= SHOP_PRICES[type]
+    @fangs -= SHOP_PRICES[type]
+    @shop_offers.delete_at(index)
+    begin_bonus(type, :shop)
+    true
+  end
+
+  def begin_bonus(type, return_to)
+    @bonus_type = type
+    @bonus_return = return_to
+    @bonus_selected = nil
+    @bonus_slots = [nil, nil]
+    @bonus_page = 0
+    @bonus_message = BONUS_DESCRIPTIONS[type]
+    @bonus_message_error = false
+    @bonus_new_ids = nil
+    if type == :cards
+      @bonus_choices = glossary_choice_cards
+    elsif type == :treasure
+      @bonus_choices = glossary_regular_cards.select { |id| glossary_seen.include?(id) }.shuffle.first(2)
+    end
+    switch_screen(:bonus)
+  end
+
+  def complete_bonus
+    @bonus_slots = nil
+    @bonus_new_ids = nil
+    switch_screen(@bonus_return)
+  end
+
+  def choose_bonus_card(index)
+    id = @bonus_choices && @bonus_choices[index]
+    return false unless id && (@bonus_type == :cards || @bonus_type == :treasure)
+    foil = @bonus_type == :treasure
+    if foil && @account_id && !voucher_record(id)
+      @bonus_message = 'Voucher report could not be saved.'
+      @bonus_message_error = true
+      error_notify(@bonus_message)
+      return false
+    end
+    @run_deck << { id: id, foil: foil }
+    @run_earned_foils << id if foil
+    @bonus_choices = nil
+    complete_bonus
+    true
+  end
+
+  BONUS_SLOT_X = [465, 695]
+  BONUS_SLOT_Y = 400
+  BONUS_SLOT_W = CARD_W
+  BONUS_SLOT_H = CARD_H
+
+  def bonus_drop_card(drag, point)
+    return unless [:merge, :sacrifice].include?(@bonus_type)
+    @bonus_slots ||= [nil, nil]
+    source = drag[:kind] == :bonus_slot ? drag[:index] : nil
+    index = source.nil? ? drag[:index] : @bonus_slots[source]
+    return unless index.is_a?(Integer) && @run_deck[index] && card_id(@run_deck[index]) == drag[:id]
+    target = BONUS_SLOT_X.each_index.find { |i| point_in?(point, BONUS_SLOT_X[i], BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H) }
+    if target
+      if source.nil?
+        @bonus_slots[target] = index
+        return true
+      elsif source != target
+        @bonus_slots[source], @bonus_slots[target] = @bonus_slots[target], @bonus_slots[source]
+        return true
+      end
+    elsif !source.nil? && point_in?(point, 185, 175, 910, 165)
+      @bonus_slots[source] = nil
+      return true
+    end
+  end
+
+  def bonus_slots_ready?
+    left, right = @bonus_slots || []
+    return false unless left.is_a?(Integer) && right.is_a?(Integer) && left != right && @run_deck[left] && @run_deck[right]
+    @bonus_type != :merge || card_id(@run_deck[left]) == card_id(@run_deck[right])
+  end
+
+  def bonus_confirm_slots
+    return false unless bonus_slots_ready?
+    left, right = @bonus_slots
+    success = @bonus_type == :merge ? merge_run_cards(left, right) : sacrifice_run_card(left, right)
+    complete_bonus if success
+    success
+  end
+
+  def bonus_two_slots_screen
+    @bonus_slots ||= [nil, nil]
+    BONUS_SLOT_X.each_with_index do |x, i|
+      scene_primitives << { x: x, y: BONUS_SLOT_Y, w: BONUS_SLOT_W, h: BONUS_SLOT_H, path: 'sprites/nest/resources_b3e8b69/card_slots/card_slot.png', scale_quality_enum: 0 }
+      index = @bonus_slots[i]
+      entry = index && @run_deck[index]
+      next unless entry
+      begin_card_drag(:bonus_slot, i, card_id(entry), x, BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H, false)
+      card(x, BONUS_SLOT_Y, card_id(entry), false, false, BONUS_SLOT_W, BONUS_SLOT_H, nil, true, entry) unless reserve_drag_render_slot?(:bonus_slot, i)
+    end
+    pages = [((@run_deck.length - 1) / 8).to_i, 0].max
+    @bonus_page = [[@bonus_page || 0, 0].max, pages].min
+    @run_deck[@bonus_page * 8, 8].to_a.each_with_index do |entry, n|
+      index = @bonus_page * 8 + n
+      next if @bonus_slots.include?(index)
+      x = 190 + n * 110
+      begin_card_drag(:bonus_pool, index, card_id(entry), x, 180, 100, 155, false)
+      card(x, 180, card_id(entry), false, false, 100, 155, nil, true, entry) unless reserve_drag_render_slot?(:bonus_pool, index)
+    end
+    finish_card_drag
+    @bonus_page -= 1 if button(310, 125, 120, 40, 'PREV', @bonus_page > 0)
+    @bonus_page += 1 if button(850, 125, 120, 40, 'NEXT', @bonus_page < pages)
+    label(640, 153, "PAGE #{@bonus_page + 1} / #{pages + 1}", 11, [0, 180, 180], 1)
+    action = @bonus_type == :merge ? 'STITCH' : 'SACRIFICE'
+    bonus_confirm_slots if button(480, 75, 320, 45, action, bonus_slots_ready?)
+    complete_bonus if button(1010, 75, 175, 45, 'SKIP')
+  end
+
+  def bonus_select_run_card(index)
+    return false unless index.is_a?(Integer) && index >= 0 && index < @run_deck.length
+    if @bonus_type == :duplicate
+      copy = copy_run_card(@run_deck[index])
+      copy[:foil] = false
+      @run_deck << copy
+      complete_bonus
+      return true
+    end
+    if @bonus_type == :remove
+      @run_deck.delete_at(index)
+      complete_bonus
+      return true
+    end
+    if @bonus_selected.nil?
+      @bonus_selected = index
+      @bonus_message = @bonus_type == :merge ? 'Choose another copy of the same card.' : 'Choose the card to receive its sigils.'
+      @bonus_message_error = false
+      return true
+    end
+    if @bonus_selected == index
+      @bonus_selected = nil
+      @bonus_message = BONUS_DESCRIPTIONS[@bonus_type]
+      @bonus_message_error = false
+      return true
+    end
+    success = if @bonus_type == :merge
+      merge_run_cards(@bonus_selected, index)
+    elsif @bonus_type == :sacrifice
+      sacrifice_run_card(@bonus_selected, index)
+    else
+      false
+    end
+    if success
+      complete_bonus
+    else
+      @bonus_message = 'Those cards cannot be combined.'
+      @bonus_message_error = true
+      error_notify(@bonus_message)
+    end
+    success
+  end
+
+  def finish_run_at_river
+    count_completed_run
+    saved = @run_earned_foils.length
+    @foils.concat(@run_earned_foils)
+    @run_earned_foils = []
+    @run_staked_indices = nil
+    save_collection
+    @result_title = 'RUN ENDED'
+    @result_text = "Reached the river. #{saved} found voucher(s) saved."
+    switch_screen(:result)
+  end
+
+  def shop_screen
+    frame('THE SHOP', 'SPEND RUBIES ON BONUS ENCOUNTERS')
+    label(640, 610, "RUBIES #{@fangs}", 24, [255, 40, 40], 1)
+    @shop_offers.each_with_index do |type, index|
+      x = 215 + index * 295
+      rect(x, 210, 265, 375, [0, 25, 25])
+      border(x, 210, 265, 375, [0, 160, 160])
+      rect(x + 69, 403, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
+      scene_primitives << { x: x + 71, y: 405, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[type]}/art.png", scale_quality_enum: 0 }
+      label(x + 132, 572, BONUS_NAMES[type], 21, [0, 230, 230], 1)
+      paragraph(x + 12, 385, BONUS_DESCRIPTIONS[type], 14, 241, [0, 180, 180])
+      label(x + 132, 300, "#{SHOP_PRICES[type]} RUBIES", 19, [255, 50, 50], 1)
+      buy_shop_offer(index) if button(x + 42, 225, 180, 45, 'BUY', @fangs >= SHOP_PRICES[type])
+    end
+    leave_shop if button(445, 130, 390, 50, 'LEAVE SHOP')
+  end
+
+  def bonus_screen
+    glossary_reveal_choices
+    frame(BONUS_NAMES[@bonus_type], 'RUN ENCOUNTER')
+    rect(1100, 535, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
+    scene_primitives << { x: 1102, y: 537, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
+    label(640, 620, @bonus_message, 18, [0, 220, 220], 1) unless @bonus_message_error
+    if @bonus_type == :cards || @bonus_type == :treasure
+      @bonus_choices.each_with_index do |id, index|
+        x = 395 + index * 170
+        if @bonus_type == :treasure
+          voucher(x, 330, id, 120, 190)
+        else
+          card(x, 330, id, false, false, 120, 190, nil, true, nil, nil, nil, nil, (@bonus_new_ids || []).include?(id))
+        end
+        choose_bonus_card(index) if button(x, 265, 120, 40, 'CHOOSE')
+      end if @bonus_choices
+      complete_bonus if @bonus_type == :cards && button(1010, 75, 175, 45, 'SKIP')
+    elsif @bonus_type == :merge || @bonus_type == :sacrifice
+      bonus_two_slots_screen
+    elsif @bonus_type == :river
+      label(640, 470, "Found vouchers to save: #{@run_earned_foils.length}", 20, [0, 220, 220], 1)
+      with_button_group(['END RUN AND SAVE VOUCHERS', 'CONTINUE RUN'], [], 380) do
+        finish_run_at_river if button(450, 320, 380, 50, 'END RUN AND SAVE VOUCHERS')
+        complete_bonus if button(520, 240, 240, 45, 'CONTINUE RUN')
+      end
+    else
+      pages = [((@run_deck.length - 1) / 8).to_i, 0].max
+      @bonus_page = [[@bonus_page, 0].max, pages].min
+      @run_deck[@bonus_page * 8, 8].each_with_index do |entry, n|
+        index = @bonus_page * 8 + n
+        x = 190 + n * 110
+        card(x, 350, card_id(entry), card_foil?(entry), @bonus_selected == index, 100, 180, nil, true, entry)
+        label(x + 50, 340, "#{entry[:attack_multiplier] || 1}x / #{entry[:dice] || 1}D6", 13, [0, 200, 200], 1) unless @bonus_type == :duplicate
+        bonus_select_run_card(index) if button(x, 285, 100, 36, 'SELECT')
+      end
+      @bonus_page -= 1 if button(390, 220, 100, 35, 'PREV', @bonus_page > 0)
+      label(640, 247, "PAGE #{@bonus_page + 1} / #{pages + 1}", 14, [0, 180, 180], 1)
+      @bonus_page += 1 if button(790, 220, 100, 35, 'NEXT', @bonus_page < pages)
+      complete_bonus if button(520, 140, 240, 45, 'SKIP')
+    end
+  end
+
+  def result_screen
+    frame('THE RUN IS OVER', 'EVERY END IS A BEGINNING')
+    if @result_title == 'RUN ENDED'
+      label(640, 500, 'RUN ENDED', 40, [0, 220, 220], 1)
+    else
+      outcome_heading(@result_title == 'YOU WIN')
+    end
+    label(640, 430, @result_text, 18, [0, 170, 170], 1)
+    switch_screen(:menu) if button(520, 280, 240, 50, 'MAIN MENU')
+  end
+end

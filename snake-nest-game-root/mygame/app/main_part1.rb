@@ -1,0 +1,507 @@
+# Snake Nest: part 1 of module Main.
+# DragonRuby compiles every class/module body with a hard ceiling of 256
+# distinct symbols (method names, constants, symbol literals, ivars); mruby
+# raises "too big operand" past that. Main used to be one body of 256+ symbols,
+# so it is reopened here and in the other main_part files. Everything below
+# still belongs to Main.
+module Main
+  CARDS = {
+    'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
+    'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
+    'snake' => { name: 'CREEP', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
+    'double' => { name: 'DOUBLET', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
+    'alpha' => { name: 'ALPHA', atk: 1, hp: 3, cost: 4, sigil: 'ALPHA' },
+    'poison' => { name: 'VENOM', atk: 1, hp: 1, cost: 5, sigil: 'POISON' },
+    'siren' => { name: 'SIREN', atk: 1, hp: 2, cost: 2, sigil: 'SIREN' },
+    'armor' => { name: 'THICK SKIN', atk: 1, hp: 2, cost: 6, sigil: 'ARMOR' },
+    'cobra' => { name: 'COBRA', atk: 1, hp: 2, cost: 6, sigil: 'WEAKEN' },
+    'flyer' => { name: 'DRAGON', atk: 1, hp: 2, cost: 2, sigil: 'FLYING' },
+    'masochist' => { name: 'MASOCHIST', atk: 0, hp: 2, cost: 2, sigil: 'WOUNDS', atk_label: 'WOUNDS' },
+    'anteater' => { name: 'ANTEATER', atk: 0, hp: 2, cost: 4, sigil: 'ALLIES', atk_label: 'ALLIES' },
+    'moon' => { name: 'MOON SNAKE', atk: 0, hp: 2, cost: 4, sigil: 'EMPTY', atk_label: 'EMPTY' }
+  }
+  STARTER = ['snake', 'snake', 'double', 'alpha']
+  TEXT_SCALE = 3
+  LANES = 4
+  LOGICAL_W = 1280
+  LOGICAL_H = 720
+  PIXEL_X = 2.0
+  PIXEL_Y = 2.0
+  CARD_W = 43 * PIXEL_X
+  CARD_H = 67 * PIXEL_Y
+  # Sprite positions are the origins of the complete 43x67 canvases, not
+  # the visible bounds of their artwork. These origins align with the slots
+  # already drawn into the 640x360 battle blueprint, displayed at 2x.
+  PLAYER_ROW_Y = 224
+  ENEMY_ROW_Y = 354
+  PLAYER_HAND_Y = 58
+  ENEMY_HAND_Y = 520
+  SIDE_PILE_X = 252
+  LEFT_PILE_X = 360
+  RIGHT_PILE_X = 942
+  ENEMY_DISCARD_X = 252
+  ENEMY_MAIN_X = 834
+  ENEMY_SIDE_X = 942
+  HAND_LEFT = 468
+  HAND_RIGHT = 916
+  ENEMY_HAND_LEFT = 360
+  ENEMY_HAND_RIGHT = 806
+  SAVE = 'snake_nest_save.txt'
+  ONLINE_URL = 'https://ieypkiicvvnmvnvkxlea.supabase.co/rest/v1/rpc/snake_nest_duel_v2'
+  # Supabase anon key is intentionally public; it cannot access match rows.
+  ONLINE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleXBraWljdnZubXZudmt4bGVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTYxOTAsImV4cCI6MjExMDkzMjE5MH0.iyECQR4H2Al_oPG0xgdiGGzulRgcT5L0c9Xh8ZIQaAs'
+
+  # A location is one plain row of nodes from left to right: the entry door, the
+  # campfire, two battles with a shop behind each of them, two bonus nodes, the
+  # boss with its shop, and the exit door that opens the next location.
+  MAP_NODES = {
+    door_in: { x: 70, y: 360, description: 'Door: the way into this location.' },
+    camp: { x: 180, y: 360, description: 'Campfire: start of the location.' },
+    skull1: { x: 290, y: 360, description: 'Skull: battle, then a shop.' },
+    shop1: { x: 400, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
+    bonus1: { x: 510, y: 360, description: 'A bonus encounter.' },
+    skull2: { x: 620, y: 360, description: 'Skull: battle, then a shop.' },
+    shop2: { x: 730, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
+    bonus2: { x: 840, y: 360, description: 'A bonus encounter.' },
+    boss: { x: 950, y: 360, description: 'Boss: battle, then a shop.' },
+    shop3: { x: 1060, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
+    door_out: { x: 1170, y: 360, description: 'Door: leaves the location.' }
+  }
+  MAP_EDGES = { door_in: [:camp], camp: [:skull1], skull1: [:shop1], shop1: [:bonus1], bonus1: [:skull2],
+                skull2: [:shop2], shop2: [:bonus2], bonus2: [:boss], boss: [:shop3], shop3: [:door_out], door_out: [] }
+  # The 331c410 drop supplies the door and shop nodes; every battle node is
+  # followed by its own shop node.
+  MAP_NODE_ART = { door_in: 'resources_331c410/nodes/Door', door_out: 'resources_331c410/nodes/Door',
+                   shop1: 'resources_331c410/nodes/Shop', shop2: 'resources_331c410/nodes/Shop',
+                   shop3: 'resources_331c410/nodes/Shop', camp: 'resources_13830/nodes/Campfire/art',
+                   skull1: 'resources_13830/nodes/Cardbattle/art', skull2: 'resources_13830/nodes/Cardbattle/art',
+                   boss: 'resources_13830/nodes/Bossbattle/art' }
+  MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :duplicate, :treasure]
+  BONUS_ART = { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Removecard', sacrifice: 'Cardmerge', river: 'Egress', duplicate: 'Duplicatecard', treasure: 'Backpack' }
+  MAP_MOVE_TICKS = 42
+  MAP_HOLD_TICKS = 18
+
+  TRANSITION_PHASE_TICKS = 15 # 250 ms at DragonRuby's fixed 60 Hz
+
+  # A raised frame is reported on screen instead of ending the process; the
+  # same text also goes to the console. See app/crash_panel.rb.
+  def tick args
+    if @crash
+      crash_present
+      return
+    end
+    tick_frame args
+  rescue Exception => error
+    crash_capture(error)
+    crash_present
+  end
+
+  def tick_frame args
+    @args = args
+    setup unless @ready
+    args.outputs.background_color = [0, 0, 0]
+    display_update(args)
+    update_audio_background
+    @in_tick = true
+    @card_index = 0
+    @tooltip = nil
+    account_update if @account_request
+    device_update
+    progress_cloud_poll if @progress_request
+    progress_apply_loaded if @progress_needs_apply
+    release_update
+    playtime_tick
+    voucher_tick
+    voucher_top_tick
+    @net_leaving = true if @net_searching && @progress_pending_action
+    online_update if @net_searching || @screen == :online || @screen == :online_battle
+    if @account_token && @account_refresh_at && !@account_request && Kernel.tick_count >= @account_refresh_at
+      account_send(:refresh)
+    end
+    if @progress_loaded && @progress_error
+      progress_begin_recovery unless @progress_request
+    end
+    if @progress_pending_action && @progress_loaded && !@progress_error
+      @click = nil
+      render_scene(false)
+      progress_autosave
+      progress_finish_pending_action unless @net_searching || @net_request
+      present_scene
+      @in_tick = false
+      return
+    end
+    if @transition
+      advance_transition
+      # Render targets must be populated every tick. Reusing :nest_scene
+      # without drawing it can expose DragonRuby's checkerboard placeholder.
+      render_scene(false)
+    else
+      @click = args.inputs.mouse.click
+      if @screen == :map
+        update_map_motion
+        arrival = take_map_arrival if @map && @map[:arrived]
+        enter_map_node(arrival) if arrival
+      end
+      update_battle_animation if @screen == :battle
+      render_scene(true) unless @transition
+    end
+    progress_autosave if @progress_loaded
+    present_scene
+    @in_tick = false
+  end
+
+  # The breadcrumb overlay redirects these calls into its own list so it can be
+  # composited after the transition fade instead of fading with the scene.
+  def scene_primitives
+    @scene_primitive_target || @args.outputs[:nest_scene].primitives
+  end
+
+  def render_scene(interactive)
+    target = @args.outputs[:nest_scene]
+    target.w = LOGICAL_W
+    target.h = LOGICAL_H
+    target.background_color = [0, 0, 0, 0]
+    @click = nil unless interactive
+    update_hacker_notice(interactive)
+    panel_click = @click if hacker_notice_mouse_in_panel?
+    @click = nil if hacker_notice_mouse_in_panel?
+    case @screen
+    when :auth_choice then auth_choice_screen
+    when :accounts then sessions_screen
+    when :account_login then account_login_screen
+    when :account_password then account_password_screen
+    when :account_register then account_register_screen
+    when :account_settings then account_settings_screen
+    when :account_devices then device_screen
+    when :account_loading then progress_loading_screen
+    when :menu then menu
+    when :glossary then glossary_screen
+    when :play then play_menu
+    when :voucher_top then voucher_top_screen
+    when :difficulty then difficulty_screen
+    when :run_victory then run_victory_screen
+    when :settings then settings_menu
+    when :sound_settings then sound_settings_screen
+    when :deck then deck_screen
+    when :battle then battle_screen
+    when :map then map_screen
+    when :shop then shop_screen
+    when :bonus then bonus_screen
+    when :encounter_result then encounter_result_screen
+    when :result then result_screen
+    when :online then online_screen
+    when :online_battle then online_battle_screen
+    when :online_result then online_result_screen(@net_visual || @net_view)
+    end
+    render_dragged_card if interactive && @drag
+    render_returning_card if @return_drag && @return_drag[:screen] == @screen
+    render_card_tooltip if @tooltip && !@drag && !@hacker_notice_open
+    @click = panel_click if hacker_notice_mouse_in_panel? && panel_click
+    render_hacker_notice if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
+    online_search_panel if @net_searching && interactive
+    @breadcrumb_primitives = breadcrumb_overlay(interactive)
+    snap_scene_primitives(target.primitives)
+  end
+
+  # Positions are rounded in DragonRuby logical pixels, not to a shared
+  # two-pixel lattice. Sprite source pixels are scaled independently by 2.
+  def snap_scene_primitives(primitives)
+    primitives.each do |p|
+      next unless p.is_a?(Hash)
+      [:x, :y, :x2, :y2, :x3, :y3, :w, :h].each do |key|
+        p[key] = p[key].round if p[key].is_a?(Numeric)
+      end
+      p[:w] = 1 if p[:w].is_a?(Numeric) && p[:w] < 1
+      p[:h] = 1 if p[:h].is_a?(Numeric) && p[:h] < 1
+    end
+  end
+
+  def breadcrumb_path
+    root = [['SN', :auth_choice]]
+    case @screen
+    when :auth_choice then root
+    when :account_register then root + [['SIGN UP', :account_register]]
+    when :account_login then root + [['SIGN IN', :account_login]]
+    when :account_password then root + [['SIGN IN', :account_login], ['PASSWORD', :account_password]]
+    when :accounts, :account_loading then root + [['ACCOUNTS', :accounts]]
+    when :account_devices then root + [['MENU', :menu], ['ACCOUNT', :account_settings], ['TRUSTED DEVICES', :account_devices]]
+    else
+      root += [['MENU', :menu]]
+      case @screen
+      when :menu then root
+      when :account_settings
+        root += [['SETTINGS', :settings]] if @profile_return == :settings
+        root + [['ACCOUNT', :account_settings]]
+      when :settings then root + [['SETTINGS', :settings]]
+      when :sound_settings then root + [['SETTINGS', :settings], ['SOUND', :sound_settings]]
+      when :deck then root + [['DECK', :deck]]
+      when :glossary then root + [['GLOSSARY', :glossary]]
+      when :play then root + [['PLAY', :play]]
+      when :difficulty then root + [['PLAY', :play], ['DIFFICULTY', :difficulty]]
+      when :voucher_top then root + [['LEADERBOARD', :voucher_top]]
+      when :online, :online_battle, :online_result then root + [['PLAY', :play], ['ONLINE', :online]]
+      when :map, :battle, :shop, :bonus, :encounter_result, :run_victory, :result
+        root + [['PLAY', :play], ['RUN', @screen]]
+      else root
+      end
+    end
+  end
+
+  def breadcrumb_navigate(destination)
+    return if @account_request || @progress_request || @device_request
+    if @screen == :online_battle
+      @net_leaving = true
+      return
+    end
+    if destination == :auth_choice && @account_id && @progress_loaded
+      @progress_pending_action = :go_root
+      @progress_dirty = true
+      return
+    end
+    if @screen == :account_loading && destination == :auth_choice
+      account_setup
+      progress_cloud_reset
+      @progress_pending_action = nil
+    end
+    if @screen == :online_result
+      @net_token = nil
+      @net_view = nil
+      @net_visual = nil
+    end
+    if [:account_login, :account_password, :account_register, :auth_choice].include?(destination)
+      account_open(destination)
+    else
+      DR.stop_text_input if @screen == :account_settings
+      switch_screen(destination)
+    end
+  end
+
+  def switch_screen(destination)
+    if destination == :quit && @progress_loaded && @account_id
+      @progress_pending_action = :quit
+      @progress_dirty = true
+      return
+    end
+    return if destination == @screen || @transition
+    if @screen == :menu && @account_focus == :email
+      DR.stop_text_input
+      @account_focus = nil
+      @editor_field = nil
+    end
+    unless @in_tick
+      @drag = nil
+      @return_drag = nil
+      @screen = destination
+      return
+    end
+    @drag = nil
+    @return_drag = nil
+    @transition = { to: destination, elapsed: 0 }
+  end
+
+  def advance_transition
+    t = @transition
+    t[:elapsed] += 1
+    if t[:elapsed] == TRANSITION_PHASE_TICKS * 2
+      if t[:to] == :quit
+        DR.request_quit
+      else
+        @screen = t[:to]
+        if @pending_location
+          new_location(@pending_location)
+          @pending_location = nil
+        end
+      end
+    elsif t[:elapsed] >= TRANSITION_PHASE_TICKS * 3
+      @transition = nil
+    end
+  end
+
+  def transition_alpha
+    return 0 unless @transition
+    elapsed = @transition[:elapsed]
+    phase = TRANSITION_PHASE_TICKS
+    if elapsed < phase
+      (255.0 * elapsed / phase).to_i
+    elsif elapsed <= phase * 2
+      255
+    else
+      (255.0 * (phase * 3 - elapsed) / phase).to_i
+    end
+  end
+
+  def build_stamp(now = Time.now)
+    utc = now.utc
+    "V #{SnakeNestRelease::CLIENT_VERSION.to_s.rjust(4, '0')}  #{utc.year.to_s.rjust(4, '0')}-#{utc.month.to_s.rjust(2, '0')}-#{utc.day.to_s.rjust(2, '0')} #{utc.hour.to_s.rjust(2, '0')}:#{utc.min.to_s.rjust(2, '0')}:#{utc.sec.to_s.rjust(2, '0')} UTC"
+  end
+
+  # The source GIF has 2522 frames at 100 ms each. One frame is used
+  # throughout the game, so the animation does not restart on screen changes.
+  def background_frame(tick)
+    frame = ((tick / 6).to_i % 2522).to_s.rjust(4, '0')
+    "sprites/nest/resources_e3d2ddf/background/frames/#{frame}.png"
+  end
+
+  # Pause at the last displayed frame from the beginning of the transition
+  # into a battle until its result transition starts; resume without a jump.
+  def background_animation_tick(now)
+    destination = @transition && @transition[:to]
+    paused = destination ? [:battle, :online_battle].include?(destination) : [:battle, :online_battle].include?(@screen)
+    if @background_last_tick.nil?
+      @background_clock = now
+    elsif !paused && !@background_was_paused
+      @background_clock += [now - @background_last_tick, 0].max
+    end
+    @background_last_tick = now
+    @background_was_paused = paused
+    @background_clock
+  end
+
+  def present_scene
+    background = background_frame(background_animation_tick(Kernel.tick_count))
+    if @background_previous_path && @background_previous_path != background
+      $gtk.reset_sprite(@background_previous_path)
+    end
+    @background_previous_path = background
+    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: background, scale_quality_enum: 0 }
+    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
+    alpha = transition_alpha
+    if alpha > 0
+      @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: background, a: alpha, scale_quality_enum: 0 }
+    end
+    # The stamp is composited last, including over fully opaque transitions.
+    stamp = build_stamp
+    stamp_target = @args.outputs[:nest_build_stamp]
+    stamp_target.w = 640
+    stamp_target.h = 360
+    stamp_target.background_color = [0, 0, 0, 0]
+    stamp_width = editor_chars(stamp).length * 6
+    card_pixel_text(stamp_target.primitives, stamp, 4 + stamp_width / 2, 4, stamp_width, 1, [85, 85, 85])
+    @args.outputs.primitives << { x: 0, y: 0, w: stamp_width + 8, h: 16, path: :solid, r: 0, g: 0, b: 0, a: 255 }
+    @args.outputs.primitives << { x: 0, y: 0, w: 640, h: 360, path: :nest_build_stamp, scale_quality_enum: 0 }
+    # Breadcrumbs are a HUD: they stay readable while the rest of the screen fades.
+    if @breadcrumb_primitives
+      @breadcrumb_primitives.each { |primitive| @args.outputs.primitives << primitive }
+    end
+    error_present
+  end
+
+  def setup
+    @ready = true
+    disable_engine_auto_test
+    @language = 'en'
+    @glossary_seen = SnakeNestGlossary::GLOSSARY_STARTER.dup
+    account_setup
+    progress_cloud_reset
+    release_setup
+    @screen = :auth_choice
+    @difficulty = :normal
+    @master_unlocked = false
+    @selected = nil
+    @drag = nil
+    @foils = STARTER.dup
+    @immortal_voucher_indices = [0, 1, 2, 3]
+    @equipped = [0, 1, 2, 3]
+    @suspended_foils = []
+    @music_volume, @sfx_volume, @ambient_volume = [25, 100, 25]
+    display_setup
+    @sfx_seq = 0
+    # Legacy shared files are deliberately not imported into an arbitrary account.
+    DR.set_window_size 1280, 720
+    # Saved refresh tokens alone are not proof that this installation and
+    # current network have been trusted. Start at SN until trust is verified.
+    DR.start_text_input
+    device_setup
+  end
+
+  # The temporarily disabled Fetch cards are hidden but preserved in saves.
+  def decode_collection(raw)
+    return nil unless raw && raw.start_with?('SNAKE1|')
+    parts = raw.split('|')
+    cards = (parts[1] || '').split(',')
+    indices = (parts[2] || '').split(',').map { |v| v.to_i }
+    suspended = (parts[3] || '').split(',')
+    return nil if cards.any? { |id| !CARDS[id] && id != 'fetch' }
+    return nil if suspended.any? { |id| id != 'fetch' }
+    return nil if indices.length > 8 || indices.uniq.length != indices.length || indices.any? { |i| i < 0 || i >= cards.length }
+    active = []
+    equipped = []
+    cards.each_with_index do |id, old_index|
+      if id == 'fetch'
+        suspended << id
+      else
+        equipped << active.length if indices.include?(old_index)
+        active << id
+      end
+    end
+    equipped = [0] if equipped.empty? && !indices.empty?
+    { foils: active, equipped: equipped, suspended: suspended }
+  end
+
+  def save_collection
+    @progress_dirty = true
+  end
+
+  def decode_audio_settings(raw)
+    return [25, 100] unless raw && raw.start_with?('SNAKEAUDIO1|')
+    fields = raw.split('|')
+    return [25, 100] unless fields.length == 3 && [fields[1], fields[2]].all? { |value| value.length.between?(1, 3) && value.chars.all? { |c| c >= '0' && c <= '9' } }
+    music, effects = fields[1].to_i, fields[2].to_i
+    return [25, 100] unless music <= 100 && effects <= 100
+    [music, effects]
+  end
+
+  def persist_audio_settings
+    @progress_dirty = true
+  end
+
+  def change_volume(channel, amount)
+    return false unless [:music, :effects, :ambient].include?(channel) && amount.is_a?(Integer)
+    if channel == :music
+      @music_volume = [[@music_volume + amount, 0].max, 100].min
+      @args.audio[:music][:gain] = @music_volume / 100.0 if @args && @args.audio[:music] && !@music_fade
+    elsif channel == :ambient
+      @ambient_volume = [[(@ambient_volume || 25) + amount, 0].max, 100].min
+      @args.audio[:theme][:gain] = @ambient_volume / 100.0 if @args && @args.audio[:theme]
+    else
+      @sfx_volume = [[@sfx_volume + amount, 0].max, 100].min
+      if @args
+        32.times do |index|
+          track = @args.audio["snake_sfx_#{index}".to_sym]
+          track[:gain] = @sfx_volume / 100.0 if track
+        end
+      end
+    end
+    persist_audio_settings
+    true
+  end
+
+  def rect(x, y, w, h, color, alpha = 255)
+    scene_primitives << { x: x, y: y, w: w, h: h, path: :solid, r: color[0], g: color[1], b: color[2], a: alpha }
+  end
+
+  def border(x, y, w, h, color)
+    scene_primitives << { x: x, y: y, w: w, h: h, r: color[0], g: color[1], b: color[2], primitive_marker: :border }
+  end
+
+  # Each glyph uses 2×2 logical pixels, with independently positioned origins.
+  def label(x, y, text, size = 18, color = [0, 220, 220], align = 0)
+    value = translate(text.to_s).gsub('—', '-').gsub('–', '-')
+    chars = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }
+    gx = x.round
+    gx -= chars.length * 6 if align == 1
+    gx -= chars.length * 12 if align == 2
+    gy = (y - 21).round
+    chars.each_with_index do |char, i|
+      src = card_glyph_position(char)
+      x0 = gx + i * 12
+      x1 = x0 + 12
+      y0 = gy
+      y1 = y0 + 16
+      scene_primitives << { x: x0, y: y0, w: x1 - x0, h: y1 - y0,
+        path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: src[0], source_y: 384 - src[1] - 8,
+        source_w: 6, source_h: 8, r: color[0], g: color[1], b: color[2], scale_quality_enum: 0,
+        semantic_text: i == 0 ? translate(text.to_s) : nil }
+    end
+  end
+end

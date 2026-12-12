@@ -4,10 +4,14 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const read = (name) => fs.readFileSync(path.join(root, 'mygame', 'app', name), 'utf8');
+const appDir = path.join(root, 'mygame', 'app');
+const read = (name) => fs.readFileSync(path.join(appDir, name), 'utf8');
+// Main is split across main.rb and the main_part*.rb files (the engine compiles
+// one module body per 256 symbols), so source greps look at the whole app.
+const appSource = () => fs.readdirSync(appDir).filter((n) => n.endsWith('.rb')).map(read).join('\n');
 
 test('hand layout reserves the final slot before a dealt card moves', () => {
-  const main = read('main.rb');
+  const main = appSource();
   const hand = main.slice(main.indexOf('def hand_card_x'), main.indexOf('def battle_table'));
   assert.match(hand, /pending\s*=\s*@animation && @animation\[:type\] == :draw \? 1 : 0/);
   assert.match(hand, /@animation_queue.*step\[:type\] == :draw/);
@@ -53,7 +57,8 @@ test('the hacker dies with a glitch instead of vanishing', () => {
   assert.match(fx, /GLITCH_TICKS = 96/);
   assert.match(fx, /def render_glitch_death/);
   assert.match(fx, /nest_glitch_card/);
-  assert.doesNotMatch(read('main.rb'), /def hacker_email_linked/);
+  const mainFiles = fs.readdirSync(appDir).filter((n) => /^main(_part\d+)?\.rb$/.test(n));
+  for (const file of mainFiles) assert.doesNotMatch(read(file), /def hacker_email_linked/, `${file} keeps the method in the tooltip module`);
 });
 
 test('phase changes animate the highlight with the requested timing', () => {
