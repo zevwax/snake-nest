@@ -1121,6 +1121,18 @@ def test_hue_shift_swaps_red_sprites_and_leaves_white_ones args, assert
   assert.true! icons.all? { |p| [p[:r], p[:g], p[:b]] == [255, 170, 255] }, 'cyan icons take the exact tint'
 end
 
+def test_snow_falls_on_the_background_behind_the_scene args, assert
+  game = new_game
+  game.tick args
+  primitives = args.outputs.primitives
+  background = primitives.index { |p| p.is_a?(Hash) && p[:path].to_s.include?('background/frames') }
+  snow = primitives.index { |p| p.is_a?(Hash) && p[:path] == :solid && p[:w] == 2 && p[:g] == 255 }
+  scene = primitives.index { |p| p.is_a?(Hash) && p[:path] == :nest_scene }
+  assert.true! !background.nil? && !snow.nil? && !scene.nil?, 'background, snow and scene are all drawn'
+  assert.true! background < snow, 'snow is composited onto the background'
+  assert.true! snow < scene, 'the scene covers the snow'
+end
+
 def test_run_hue_shifts_and_online_shift_are_shared args, assert
   game = new_game
   game.tick args
@@ -4114,7 +4126,12 @@ def test_global_background_is_beneath_every_screen_and_transition args, assert
     game.render_scene(false)
     game.present_scene
     assert.equal! game.background_frame(Kernel.tick_count), args.outputs.primitives[0][:path], screen.to_s
-    assert.equal! :nest_scene, args.outputs.primitives[1][:path], screen.to_s
+    # Snow is composited onto the background, so it sits between scenery and scene.
+    flakes = game.snow_flakes || []
+    snow_layer = args.outputs.primitives[1, flakes.length]
+    assert.equal! flakes.length, snow_layer.length, screen.to_s
+    assert.true! snow_layer.all? { |p| p[:path] == :solid && p[:w] == 2 && p[:h] == 2 }, screen.to_s + ' snow layer'
+    assert.equal! :nest_scene, args.outputs.primitives[1 + flakes.length][:path], screen.to_s
     parts = args.outputs[:nest_scene].primitives
     assert.false! parts.any? { |p| p.is_a?(Hash) && p[:primitive_marker] == :solid && p[:x] == 0 && p[:y] == 0 && p[:w] == 1280 && p[:h] == 720 && (p[:a] || 255) == 255 }, screen.to_s
   end

@@ -177,8 +177,9 @@ module SnakeNestHue
     primitives.each { |primitive| hue_shift_primitive!(primitive) }
   end
 
-  # Snow belongs to the shift 20 weather. One flake is one game pixel and the
-  # fall path wobbles with two out-of-step sines, so no flake repeats.
+  # Snow belongs to the shift 20 weather and is composited straight onto the
+  # background frames, so the scene and the HUD cover it. One flake is one game
+  # pixel and the fall path wobbles with two out-of-step sines, so no flake repeats.
   def snow_flakes
     return nil unless hue_shift_degrees == SNOW_SHIFT
     tick = Kernel.tick_count
@@ -200,6 +201,6 @@ module SnakeNestHue
   def render_snow
     flakes = snow_flakes
     return unless flakes
-    @args.outputs.primitives << flakes
+    flakes.each { |flake| @args.outputs.primitives << flake }
   end
 end

@@ -386,8 +386,9 @@ module Main
       sky[:b] = background_tint[2]
     end
     @args.outputs.primitives << sky
-    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
+    # Snow falls onto the scenery: above the background frames, below the scene.
     render_snow
+    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
     alpha = transition_alpha
     if alpha > 0
       @args.outputs.primitives << sky.merge(a: alpha)
