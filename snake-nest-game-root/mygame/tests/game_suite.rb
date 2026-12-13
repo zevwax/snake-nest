@@ -1370,7 +1370,7 @@ def test_password_eye_toggles_the_mask args, assert
   args.outputs[:nest_scene].primitives.clear
   game.password_eye_toggle(878, 434)
   game.instance_variable_set(:@click, nil)
-  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :solid }
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('/checkboxes/eye/checked') }
   assert.equal! true, game.instance_variable_get(:@password_visible)
   assert.equal! :password, game.instance_variable_get(:@account_focus)
   args.outputs[:nest_editor_password].primitives.clear
@@ -5922,8 +5922,9 @@ def test_settings_screen_has_a_pixel_perfect_toggle args, assert
     game.settings_menu
     texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
     assert.true! texts.include?(language == 'ru' ? 'ПИКСЕЛЬ-ПЕРФЕКТ' : 'PIXEL PERFECT'), language
-    assert.true! texts.include?(language == 'ru' ? 'ВЫКЛЮЧИТЬ' : 'TURN OFF'), language
     assert.true! texts.include?(language == 'ru' ? 'ВКЛ' : 'ON'), language
+    # The row switches with the checkbox of the drop instead of a text button.
+    assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('/ui/checkboxes/regular/enabled_') }, language
   end
 end
 

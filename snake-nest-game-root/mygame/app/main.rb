@@ -8,6 +8,7 @@ require 'app/hue_assets.rb'
 require 'app/background_camera.rb'
 require 'app/hue_shift.rb'
 require 'app/text_editor.rb'
+require 'app/ui_checkbox.rb'
 require 'app/release.rb'
 require 'app/playtime.rb'
 require 'app/voucher_top.rb'
@@ -43,6 +44,7 @@ module Main
   include SnakeNestLocalization
   include SnakeNestHue
   include SnakeNestTextEditor
+  include SnakeNestUiCheckbox
   include SnakeNestRelease
   include SnakeNestPlaytime
   include SnakeNestVoucherTop

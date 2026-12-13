@@ -176,5 +176,15 @@ module SnakeNestHueAssets
     'screens/map/other/line/inactive/22.png' => true,
     'screens/map/other/line/inactive/23.png' => true,
     'screens/map/other/pawn/idle.png' => true,
+    'ui/checkboxes/eye/checked.png' => true,
+    'ui/checkboxes/eye/checked_hover.png' => true,
+    'ui/checkboxes/eye/unchecked.png' => true,
+    'ui/checkboxes/eye/unchecked_hover.png' => true,
+    'ui/checkboxes/regular/disabled_checked.png' => true,
+    'ui/checkboxes/regular/disabled_unchecked.png' => true,
+    'ui/checkboxes/regular/enabled_checked.png' => true,
+    'ui/checkboxes/regular/enabled_checked_hover.png' => true,
+    'ui/checkboxes/regular/enabled_unchecked.png' => true,
+    'ui/checkboxes/regular/enabled_unchecked_hover.png' => true,
   }
 end

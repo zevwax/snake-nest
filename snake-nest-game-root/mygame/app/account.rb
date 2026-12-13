@@ -369,38 +369,18 @@ module SnakeNestAccount
 
   # A crossed eye hides the password, an open eye shows it. The box sits between
   # the password field and CHECK, and clicking it leaves the field focused.
-  EYE_PIXELS = [
-    '....######....',
-    '..##......##..',
-    '.#..........#.',
-    '#.....##.....#',
-    '#....####....#',
-    '#.....##.....#',
-    '.#..........#.',
-    '..##......##..',
-    '....######....'
-  ].freeze
-  EYE_BOX = 28
+  EYE_BOX = SnakeNestUiCheckbox::CHECKBOX_PX * 2
 
   def password_eye_toggle(x, y)
-    if hit?(x, y, EYE_BOX, EYE_BOX)
+    if hit?(x - 2, y - 6, EYE_BOX + 4, EYE_BOX)
       @password_visible = !@password_visible
       play_card_sound
     end
-    hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + EYE_BOX &&
-      @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + EYE_BOX
-    color = hover ? [0, 255, 255] : [0, 145, 145]
-    eye = @password_visible ? color : [0, 110, 110]
-    EYE_PIXELS.each_with_index do |row, row_index|
-      row.each_char.with_index do |pixel, column_index|
-        next unless pixel == '#'
-        rect(x + column_index * 2, y + (EYE_PIXELS.length - 1 - row_index) * 2, 2, 2, eye)
-      end
-    end
-    # The slash is what makes the unchecked state read as "hidden".
-    unless @password_visible
-      EYE_PIXELS.length.times { |i| rect(x + i * 3, y + i * 2, 4, 2, color) }
-    end
+    hover = checkbox_hovered?(x - 2, y - 6)
+    folder = 'sprites/nest/ui/checkboxes/eye/'
+    art = @password_visible ? (hover ? 'checked_hover' : 'checked') : (hover ? 'unchecked_hover' : 'unchecked')
+    scene_primitives << { x: x - 2, y: y - 6, w: EYE_BOX, h: EYE_BOX, path: "#{folder}#{art}.png",
+                          scale_quality_enum: 0 }
   end
 
   def auth_submit_button(x, y, w, h, text, enabled, target = :nest_auth_text)
