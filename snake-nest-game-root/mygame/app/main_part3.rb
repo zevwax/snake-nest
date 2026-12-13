@@ -220,7 +220,7 @@ module Main
     end
     mouse = @args.inputs.mouse
     @tooltip = { id: id, key: card_slot_key(x, y), x: mouse.x, y: mouse.y, immortal: immortal } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
-    p.each { |primitive| hue_shift_sprite_tint!(primitive) }
+    p.each { |primitive| hue_shift_sprite!(primitive) }
     scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, scale_quality_enum: 0 }
   end
 
@@ -293,7 +293,7 @@ module Main
     # Project a planar card in three dimensions. Subdividing the texture keeps
     # perspective interpolation smooth instead of folding along one diagonal.
     # Vouchers generate ordinary cards; the legacy foil flag is retained only for save compatibility.
-    p.each { |primitive| hue_shift_sprite_tint!(primitive) }
+    p.each { |primitive| hue_shift_sprite!(primitive) }
     tint = [255, 255, 255]
     card_draw(target_name, x + (@render_enemy_card ? 2 : 0),
               y + (@render_enemy_card ? 6 : 0) + 6 * tilt[2], w, h, tilt, tint, flip)

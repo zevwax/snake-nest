@@ -4,6 +4,7 @@ require 'app/boot_marker.rb'
 SnakeNestBoot.begin_boot "SNAKE NEST BOOT 1/5 app/main.rb started (#{SnakeNestBuild::ID})"
 
 require 'app/localization.rb'
+require 'app/hue_assets.rb'
 require 'app/hue_shift.rb'
 require 'app/text_editor.rb'
 require 'app/release.rb'

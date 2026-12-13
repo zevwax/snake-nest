@@ -8,11 +8,7 @@ module SnakeNestHue
   SNOW_SHIFT = 20
   SNOW_FLAKES = 70
   SNOW_PIXEL = 2
-  # These assets are white or grey on purpose (dice pips, a few card faces,
-  # docs sheets), so multiplying them by a hue tint would only wash them pink.
-  HUE_TINT_SKIP = ['/d6/', '/fonts/', 'infographics/', 'cards/mouse.png', 'cards/alpha.png',
-                   'cards/double.png', 'cards/poison.png', 'cards/siren.png',
-                   'table_english_example2.png', 'card_slot.png']
+  SPRITE_ROOT = 'sprites/nest/'
 
   # The shift itself: a run paints each location with its own one, an online
   # duel with the shift both clients derive from the match token, and every
@@ -121,41 +117,60 @@ module SnakeNestHue
     cache[shift] = [255, green, blue]
   end
 
-  # Recolours one primitive in place: explicit colours move, and a cyan-authored
-  # sprite picks up the equivalent tint. Primitives marked no_hue keep their
-  # colour (blood is documented as a fixed RGB value).
-  def hue_tint_asset?(path)
-    return false unless path.is_a?(String) && path.end_with?('.png')
-    HUE_TINT_SKIP.none? { |skip| path.include?(skip) }
+  def hue_asset_relative(path)
+    return nil unless path.is_a?(String) && path.start_with?(SPRITE_ROOT)
+    path[SPRITE_ROOT.length, path.length - SPRITE_ROOT.length]
   end
 
-  def hue_shift_primitive!(primitive)
+  # Sprites with red pixels cannot be multiplied into their shift, so they are
+  # pre-rotated per shift (tools/hue_variants) and swapped here.
+  def hue_shift_asset_path(path)
+    relative = hue_asset_relative(path)
+    return path if relative.nil? || hue_shift_degrees.zero?
+    return path unless SnakeNestHueAssets::VARIANTS[relative]
+    SPRITE_ROOT + 'hue' + hue_shift_degrees.to_s + '/' + relative
+  end
+
+  def hue_shift_color_keys!(primitive)
+    return unless primitive[:r].is_a?(Numeric) && primitive[:g].is_a?(Numeric) && primitive[:b].is_a?(Numeric)
+    shifted = hue_shift_color([primitive[:r], primitive[:g], primitive[:b]])
+    primitive[:r] = shifted[0]
+    primitive[:g] = shifted[1]
+    primitive[:b] = shifted[2]
+  end
+
+  # A red sprite swaps to its pre-rotated copy, a pure cyan one takes the exact
+  # tint, and white or grey art stays as drawn: it has no hue to rotate.
+  def hue_shift_sprite!(primitive)
     return unless primitive.is_a?(Hash) && !primitive[:no_hue]
-    if primitive[:r].is_a?(Numeric) && primitive[:g].is_a?(Numeric) && primitive[:b].is_a?(Numeric)
-      shifted = hue_shift_color([primitive[:r], primitive[:g], primitive[:b]])
-      primitive[:r] = shifted[0]
-      primitive[:g] = shifted[1]
-      primitive[:b] = shifted[2]
-    elsif hue_tint_asset?(primitive[:path])
-      tint = hue_shift_tint
-      return unless tint
-      primitive[:r] = tint[0]
-      primitive[:g] = tint[1]
-      primitive[:b] = tint[2]
+    path = primitive[:path]
+    return unless path.is_a?(String) && path.end_with?('.png')
+    swapped = hue_shift_asset_path(path)
+    if swapped != path
+      primitive[:path] = swapped
+      primitive.delete(:r)
+      primitive.delete(:g)
+      primitive.delete(:b)
+      return
     end
-  end
-
-  # Artwork inside a render target already carries shifted glyph colours, so
-  # only the plain sprites there need the tint.
-  def hue_shift_sprite_tint!(primitive)
-    return unless primitive.is_a?(Hash) && !primitive[:no_hue]
-    return unless hue_tint_asset?(primitive[:path])
     return if primitive[:r].is_a?(Numeric)
+    relative = hue_asset_relative(path)
+    return unless relative && SnakeNestHueAssets::TINTABLE[relative]
     tint = hue_shift_tint
     return unless tint
     primitive[:r] = tint[0]
     primitive[:g] = tint[1]
     primitive[:b] = tint[2]
+  end
+
+  # Recolours one primitive in place: explicit colours move, sprites are swapped
+  # or tinted. Primitives marked no_hue keep their colour (blood is a fixed RGB).
+  def hue_shift_primitive!(primitive)
+    return unless primitive.is_a?(Hash) && !primitive[:no_hue]
+    # A colour on a sprite is its mask colour (glyph atlases, dice), so it moves
+    # too; the sprite pass then swaps or tints the picture itself.
+    hue_shift_color_keys!(primitive)
+    hue_shift_sprite!(primitive)
   end
 
   def hue_shift_primitives!(primitives)

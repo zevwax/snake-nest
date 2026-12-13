@@ -376,12 +376,21 @@ module Main
       $gtk.reset_sprite(@background_previous_path)
     end
     @background_previous_path = background
-    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: background, scale_quality_enum: 0 }
+    # The scenery frames are drawn in the two documented hues only, so the tint
+    # below is exactly their hue rotation.
+    background_tint = hue_shift_tint
+    sky = { x: 0, y: 0, w: 1280, h: 720, path: background, scale_quality_enum: 0 }
+    if background_tint
+      sky[:r] = background_tint[0]
+      sky[:g] = background_tint[1]
+      sky[:b] = background_tint[2]
+    end
+    @args.outputs.primitives << sky
     @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
     render_snow
     alpha = transition_alpha
     if alpha > 0
-      @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: background, a: alpha, scale_quality_enum: 0 }
+      @args.outputs.primitives << sky.merge(a: alpha)
     end
     # The stamp is composited last, including over fully opaque transitions.
     stamp = build_stamp
