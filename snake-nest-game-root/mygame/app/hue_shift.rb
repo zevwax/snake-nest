@@ -11,6 +11,9 @@ module SnakeNestHue
   SHIFT_CHOICES = PALETTE_SHIFTS
   DEFAULT_SHIFT = PALETTE_SHIFTS[0]
   SNOW_SHIFT = PALETTE_SHIFTS[0]
+  # The flakes are the cyan of palette #1 (#009aaa), not white: they are snow on
+  # a winter night of the drop, and the tint keeps them part of the palette.
+  SNOW_COLOR = [0, 154, 170]
   SNOW_FLAKES = 70
   SNOW_PIXEL = 2
   SPRITE_ROOT = 'sprites/nest/'
@@ -199,7 +202,7 @@ module SnakeNestHue
       x -= 1280 while x < 0
       x -= 1280 while x >= 1280
       flakes << { x: x, y: y, w: SNOW_PIXEL, h: SNOW_PIXEL, path: :solid,
-                  r: 255, g: 255, b: 255, a: 210 }
+                  r: SNOW_COLOR[0], g: SNOW_COLOR[1], b: SNOW_COLOR[2], a: 235 }
     end
     flakes
   end
