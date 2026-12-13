@@ -173,9 +173,9 @@ module Main
     return if $gtk.nil?
     LOGO_FRAME_FILES.each do |file|
       plain = "sprites/nest/logo/#{file}.png"
-      $gtk.reset_sprite(plain)
+      $gtk.reset_sprite(plain, log: false)
       shifted = hue_shift_asset_path(plain)
-      $gtk.reset_sprite(shifted) if shifted != plain
+      $gtk.reset_sprite(shifted, log: false) if shifted != plain
     end
   rescue StandardError
     nil
