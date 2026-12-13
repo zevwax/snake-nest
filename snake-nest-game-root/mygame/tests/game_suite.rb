@@ -5789,9 +5789,11 @@ def test_menu_screens_show_the_snake_nest_wordmark args, assert
     when 'sn_menu' then game.sn_menu_screen
     else game.auth_choice_screen
     end
-    logo = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/menu_logo.png' }
+    logo = args.outputs[:nest_scene].primitives.find do |p|
+      p.is_a?(Hash) && p[:path].to_s.include?('/logo/snake_nest_logo_')
+    end
     assert.true! logo, screen
-    assert.equal! [479, 530, 322, 160], [logo[:x], logo[:y], logo[:w], logo[:h]], screen
+    assert.equal! [473, 530, 334, 176], [logo[:x], logo[:y], logo[:w], logo[:h]], screen
   end
 end
 

@@ -137,12 +137,19 @@ module Main
     enabled && hit?(hit_x, y, hit_width, h)
   end
 
-  # The wordmark is cut from the supplied menu artwork with its black backdrop
-  # removed, so it reads over the animated background. The 161x80 source is
-  # drawn on the game's 2x pixel grid.
+  # The wordmark is the animated logo of the resources drop, drawn as it comes:
+  # 167x88 with its own black plate, two frames of 250 ms each. It keeps its
+  # black so the mark reads over the moving scenery, and it turns with the
+  # palette because both hues of the drop are in it.
+  LOGO_W = 167
+  LOGO_H = 88
+  LOGO_FRAME_TICKS = 15 # 250 ms per frame at DragonRuby's 60 Hz
+
   def menu_logo(bottom_y = 530)
-    scene_primitives << { x: 640 - 161, y: bottom_y, w: 322, h: 160,
-      path: 'sprites/nest/menu_logo.png', scale_quality_enum: 0 }
+    frame = (Kernel.tick_count / LOGO_FRAME_TICKS) % 2
+    scene_primitives << { x: 640 - LOGO_W, y: bottom_y, w: LOGO_W * 2, h: LOGO_H * 2,
+      path: "sprites/nest/logo/snake_nest_logo_#{frame.to_s.rjust(2, '0')}.png",
+      scale_quality_enum: 0 }
   end
 
   def menu
