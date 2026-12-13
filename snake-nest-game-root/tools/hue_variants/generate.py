@@ -21,7 +21,7 @@ import sys
 SPRITES = os.path.join(os.path.dirname(__file__), '..', '..', 'mygame', 'sprites', 'nest')
 APP = os.path.join(os.path.dirname(__file__), '..', '..', 'mygame', 'app')
 SHIFTS = [-25, -10, 5, 20]
-SKIP_DIRS = ('resources_e3d2ddf', 'fonts')  # background frames and glyph atlases
+SKIP_DIRS = ('resources_e3d2ddf', 'fonts', 'palette', 'screens/map/blueprint')  # background frames, glyph atlases, reference sheets
 
 
 def classify(rgb):
@@ -93,6 +93,11 @@ def main():
     variants, tintable = [], []
     for root, dirs, names in os.walk(SPRITES):
         rel_dir = os.path.relpath(root, SPRITES)
+        # The generated hue<n> folders are output, not input: without this the
+        # next run would nest a second set of copies inside them.
+        if rel_dir.split(os.sep)[0].startswith('hue'):
+            dirs[:] = []
+            continue
         if any(rel_dir == skip or rel_dir.startswith(skip + os.sep) for skip in SKIP_DIRS):
             continue
         dirs.sort()

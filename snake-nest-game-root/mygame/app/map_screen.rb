@@ -1,124 +1,171 @@
 require 'app/map_pawn.rb'
 
-# A location is a small directed graph: two routes leave the campfire and meet
-# again at the second skull, so the player picks battles or bonus encounters.
-# Every node sits in the dashed slot box from the b3e8b69 drop - cyan while it
-# can be entered, red while it cannot - and the routes are beads that drift to
-# the right. A visited node keeps a blood splatter, and only the nodes the
-# player may travel to right now are bright.
+# The map of the resources drop: six stars drawn on screens/map/bg.png, joined
+# by the tiled route lines of screens/map/other/line. Every star sits on the
+# box plate of its node (clean, or the blood trail once the node was visited),
+# carries the black symbol of its encounter and turns slowly on its own axis -
+# one random starting angle per location, one direction per node.
+#
+# Only the nodes the player may enter right now glow bright; the others keep the
+# dim colour and show a lock. Hovering a node grows it, makes it pulse and shows
+# the description of the encounter underneath the map.
 module SnakeNestMapScreen
-  NODE_PX = 49
-  BOX_W = 116
-  BOX_H = 116
-  BOX_FRAME_TICKS = 7
-  DASH_LENGTH = 16
-  DASH_GAP = 12
-  DASH_DRIFT_TICKS = 9 # one logical pixel of drift per this many ticks
-  BEAD = 4
-  BEAD_STEP = 4
-  BLOOD = [85, 0, 0]
-  BLOOD_DROPS = 22
+  BOX_W = 128
+  BOX_H = 96
+  STAR_PX = 96
+  STAR_TURN_TICKS = 240 # one full turn per four seconds at DragonRuby's 60 Hz
+  STAR_PULSE_TICKS = 24
+  TILE_W = 24
+  TILE_H = 4
+  LINE_FRAMES = 24
+  LINE_FRAME_TICKS = 6 # the drop animates the lines at 100 ms per frame
+  LOCK_PX = 24
+  DIM = [0, 85, 85]
+  OPEN_COLOR = [0, 170, 170]
+  HOVER_COLOR = [0, 255, 255]
+
+  MAP_ART = 'sprites/nest/screens/map/'
 
   def map_node_art(key)
-    return Main::MAP_NODE_ART[key] if Main::MAP_NODE_ART[key]
-    "map/nodes/#{Main::BONUS_ART[@map[:bonuses][key == :bonus1 ? 0 : 1]]}"
+    art = Main::MAP_NODES[key][:art]
+    return art if art
+    Main::BONUS_ART[bonus_type_of(key)]
+  end
+
+  def bonus_type_of(key)
+    index = key == :bonus1 ? 0 : 1
+    (@map[:bonuses] || Main::MAP_BONUSES)[index]
   end
 
   def map_node_description(key)
-    return Main::BONUS_DESCRIPTIONS[@map[:bonuses][key == :bonus1 ? 0 : 1]] if key == :bonus1 || key == :bonus2
+    return Main::BONUS_DESCRIPTIONS[bonus_type_of(key)] if key == :bonus1 || key == :bonus2
     Main::MAP_NODES[key][:description]
   end
 
   def map_screen
     return unless @map
-    label(640, 665, "#{translate('LOCATION')} #{@location_number || 1}#{@run_endless ? ' / ENDLESS' : ' / 4'}", 15, [0, 230, 230], 1)
+    map_background
     Main::MAP_EDGES.each do |from, destinations|
-      destinations.each { |to| map_route(from, to) }
+      destinations.each { |to| map_route(from, to) if from.to_s < to.to_s }
     end
     available = map_available
     visited = @map[:visited] || []
     hovered = nil
-    half_w = NODE_PX * Main::PIXEL_X / 2
-    half_h = NODE_PX * Main::PIXEL_Y / 2
-    Main::MAP_NODES.each_key do |key|
-      node = Main::MAP_NODES[key]
-      x = node[:x]
-      y = node[:y]
-      hover = @args.inputs.mouse.x.between?(x - half_w, x + half_w) && @args.inputs.mouse.y.between?(y - half_h, y + half_h)
+    Main::MAP_NODES.each do |key, node|
+      hover = map_node_hovered?(node)
       hovered = key if hover
       open = available.include?(key)
-      map_node_box(x, y, open)
-      scale = hover ? 1.15 : 1.0
-      w = NODE_PX * Main::PIXEL_X * scale
-      h = NODE_PX * Main::PIXEL_Y * scale
-      scene_primitives << { x: x - w / 2, y: y - h / 2, w: w, h: h, a: hover || open ? 255 : 90,
-                            path: "sprites/nest/#{map_node_art(key)}.png", scale_quality_enum: 0 }
-      map_blood(x, y, key) if visited.include?(key)
+      map_node_box(node, key, visited.include?(key))
+      map_node_star(node, key, open, hover)
+      map_node_symbol(node, key)
+      map_node_lock(node, open, visited.include?(key)) unless open || visited.include?(key)
       map_choose(key) if hover && @click && open
     end
     render_map_pawn(map_position, @map[:motion])
+    label(640, 694, "#{translate('LOCATION')} #{@location_number || 1}#{@run_endless ? ' / ENDLESS' : ' / 4'}",
+          15, [0, 230, 230], 1)
     if hovered
-      rect(280, 35, 720, 40, [0, 15, 15])
-      label(640, 63, map_node_description(hovered), 17, [0, 230, 230], 1)
+      rect(Main::MAP_BG_X, 0, Main::MAP_BG_W, 44, [0, 12, 12, 220])
+      label(640, 15, map_node_description(hovered), 16, [0, 230, 230], 1)
+    elsif @map[:motion].nil? && available.empty?
+      label(640, 15, 'No route left on this location.', 16, [0, 150, 150], 1)
     end
   end
 
-  # The six-frame dashed slot box: cyan frames invite the player in, red frames
-  # hold a node that is out of reach right now.
-  def map_node_box(x, y, open)
-    frame = ((Kernel.tick_count / BOX_FRAME_TICKS) % 6).to_s.rjust(2, '0')
-    state = open ? 'available' : 'unavailable'
-    scene_primitives << { x: x - BOX_W / 2, y: y - BOX_H / 2, w: BOX_W, h: BOX_H,
-                          path: "sprites/nest/resources_b3e8b69/card_slots/frames/#{state}_#{frame}.png",
+  def map_node_hovered?(node)
+    half = STAR_PX / 2
+    @args.inputs.mouse.x.between?(node[:x] - half, node[:x] + half) &&
+      @args.inputs.mouse.y.between?(node[:y] - half, node[:y] + half)
+  end
+
+  # The sky of the drop is 960x720, so it fills the middle of the scene and the
+  # nodes keep their blueprint coordinates one to one.
+  def map_background
+    scene_primitives << { x: Main::MAP_BG_X, y: 0, w: Main::MAP_BG_W, h: Main::MAP_BG_H,
+                          path: "#{MAP_ART}bg.png", scale_quality_enum: 0 }
+  end
+
+  # The box plate marks where a node stands: clean while it is untouched, the
+  # blood trail once the player has been there.
+  def map_node_box(node, key, visited)
+    art = visited ? 'art_blood_trail.png' : 'art_clean.png'
+    scene_primitives << { x: node[:x] - BOX_W / 2, y: node[:y] - BOX_H / 2, w: BOX_W, h: BOX_H,
+                          path: "#{MAP_ART}node/box/#{art}", scale_quality_enum: 0 }
+  end
+
+  # Each star starts at its own random angle and turns slowly; the direction and
+  # the speed differ per node, so the six of them never march in step.
+  def map_node_angle(key)
+    angles = (@map[:angles] ||= {})
+    angles[key] ||= { start: rand(360), direction: rand(2).zero? ? 1 : -1, speed: 3 + rand(3) }
+    angle = angles[key]
+    angle[:start] + angle[:direction] * angle[:speed] * Kernel.tick_count / STAR_TURN_TICKS.to_f
+  end
+
+  def map_node_star(node, key, open, hover)
+    color = if hover
+              HOVER_COLOR
+            elsif open
+              OPEN_COLOR
+            else
+              DIM
+            end
+    scale = 1.0
+    if hover
+      pulse = (Math.sin(Kernel.tick_count / STAR_PULSE_TICKS.to_f * Math::PI) + 1) / 2
+      scale = 1.1 + (pulse * 0.08)
+    end
+    width = STAR_PX * scale
+    scene_primitives << { x: node[:x] - width / 2, y: node[:y] - width / 2, w: width, h: width,
+                          angle: map_node_angle(key), angle_anchor_x: 0.5, angle_anchor_y: 0.5,
+                          path: 'sprites/nest/map/star.png',
+                          r: color[0], g: color[1], b: color[2], a: open || hover ? 255 : 120,
                           scale_quality_enum: 0 }
   end
 
-  # Beads march towards the destination, so every route flows to the right at
-  # one logical pixel per DASH_DRIFT_TICKS ticks.
+  # The black silhouettes of the drop are the symbols inside the stars; the
+  # symbol never turns with the star, it stays readable.
+  def map_node_symbol(node, key)
+    art = map_node_art(key)
+    return unless art
+    width, height = Main::MAP_ART_SIZE[art] || Main::MAP_ART_SIZE_DEFAULT
+    scene_primitives << { x: node[:x] - width / 2, y: node[:y] - height / 2, w: width, h: height,
+                          path: "#{MAP_ART}node/nodes/#{art}/art.png", scale_quality_enum: 0 }
+  end
+
+  def map_node_lock(node, _open, _visited)
+    scene_primitives << { x: node[:x] + STAR_PX / 2 - LOCK_PX, y: node[:y] - STAR_PX / 2 - LOCK_PX / 4,
+                          w: LOCK_PX, h: LOCK_PX, path: "#{MAP_ART}other/lock_locked.png",
+                          scale_quality_enum: 0 }
+  end
+
+  # The route lines are tiles of the drop's animation, never a stretched sprite.
+  # The line the pawn is walking turns into the active one.
   def map_route(from, to)
     a = Main::MAP_NODES[from]
     b = Main::MAP_NODES[to]
     dx = b[:x] - a[:x]
     dy = b[:y] - a[:y]
     length = Math.sqrt((dx * dx) + (dy * dy))
-    return if length < 1
-    ux = dx / length
-    uy = dy / length
-    period = DASH_LENGTH + DASH_GAP
-    phase = (Kernel.tick_count / DASH_DRIFT_TICKS.to_f) % period
-    position = phase - period
-    while position < length
-      first = [position, 0.0].max
-      last = [position + DASH_LENGTH, length].min
-      map_dash(a, ux, uy, first, last)
-      position += period
+    return if length < TILE_W
+    angle = Math.atan2(dy, dx) * 180.0 / Math::PI
+    frame = ((Kernel.tick_count / LINE_FRAME_TICKS) % LINE_FRAMES).to_s.rjust(2, '0')
+    state = map_route_active?(from, to) ? 'active' : 'inactive'
+    tiles = (length / TILE_W).floor
+    tiles.times do |index|
+      distance = (index * TILE_W) + (TILE_W / 2)
+      cx = a[:x] + (dx / length * distance)
+      cy = a[:y] + (dy / length * distance)
+      scene_primitives << { x: cx - TILE_W / 2, y: cy - TILE_H / 2, w: TILE_W, h: TILE_H,
+                            angle: angle, angle_anchor_x: 0.5, angle_anchor_y: 0.5,
+                            path: "#{MAP_ART}other/line/#{state}/#{frame}.png",
+                            scale_quality_enum: 0 }
     end
   end
 
-  def map_dash(a, ux, uy, first, last)
-    distance = first
-    while distance <= last
-      x = (a[:x] + (ux * distance) - (BEAD / 2)).round
-      y = (a[:y] + (uy * distance) - (BEAD / 2)).round
-      rect(x, y, BEAD, BEAD, [0, 190, 190])
-      distance += BEAD_STEP
-    end
-  end
-
-  # Blood is one of the documented colours, so it follows the hue shift like
-  # everything else. The pattern comes from the node name, which keeps it
-  # identical on every frame.
-  def map_blood(x, y, key)
-    seed = 7
-    key.to_s.each_byte { |byte| seed = ((seed * 131) + byte) % 100003 }
-    BLOOD_DROPS.times do
-      seed = ((seed * 1103515245) + 12345) % 2147483648
-      drop_x = x - 46 + (seed % 92)
-      seed = ((seed * 1103515245) + 12345) % 2147483648
-      drop_y = y - 46 + (seed % 92)
-      size = 2 + (seed % 7)
-      scene_primitives << { x: drop_x, y: drop_y, w: size, h: size, path: :solid,
-                            r: BLOOD[0], g: BLOOD[1], b: BLOOD[2], a: 235, blood: true }
-    end
+  def map_route_active?(from, to)
+    motion = @map && @map[:motion]
+    return false unless motion
+    (motion[:from] == from && motion[:to] == to) || (motion[:from] == to && motion[:to] == from)
   end
 end

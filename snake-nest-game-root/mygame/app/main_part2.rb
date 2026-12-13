@@ -1276,7 +1276,9 @@ module Main
     frame("ENCOUNTER #{@encounter} / 3", 'ENCOUNTER COMPLETE')
     outcome_heading(true)
     label(640, 355, "RUBIES  #{@fangs || 0}", 18, [255, 0, 0], 1)
-    switch_screen(:map) if button(520, 280, 240, 50, 'CONTINUE')
+    # A won round opens the shop of the node right away; only the button of the
+    # shop closes the encounter.
+    open_shop if button(520, 280, 240, 50, 'CONTINUE')
   end
 
   def deck_screen
@@ -1328,12 +1330,15 @@ module Main
     # The standard pool has enough alternatives for every valid previous pair.
     pair = candidates.sample
     @encounter = 0
-    @map = { node: :door_in, bonuses: pair, motion: nil, arrived: nil, visited: [:door_in] }
+    # Every location starts on its campfire; the blood trail of the box plate
+    # follows the nodes the pawn has already entered.
+    @map = { node: :camp, bonuses: pair, motion: nil, arrived: nil, visited: [:camp], angles: {} }
   end
 
   def map_available
     return [] unless @map && !@map[:motion] && !@map[:arrived]
-    MAP_EDGES[@map[:node]] || []
+    visited = @map[:visited] || []
+    (MAP_EDGES[@map[:node]] || []).reject { |node| visited.include?(node) }
   end
 
   def map_choose(node)

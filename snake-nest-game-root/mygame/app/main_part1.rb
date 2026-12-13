@@ -53,37 +53,34 @@ module Main
   # Supabase anon key is intentionally public; it cannot access match rows.
   ONLINE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleXBraWljdnZubXZudmt4bGVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTYxOTAsImV4cCI6MjExMDkzMjE5MH0.iyECQR4H2Al_oPG0xgdiGGzulRgcT5L0c9Xh8ZIQaAs'
 
-  # A location is one plain row of nodes from left to right: the entry door, the
-  # campfire, two battles with a shop behind each of them, two bonus nodes, the
-  # boss with its shop, and the exit door that opens the next location.
+  # The map from the resources drop is one hexagram of six stars: the campfire
+  # lower left, the two battle skulls on the left and the top, the boss upper
+  # right, and the two changing bonus encounters lower right. A battle opens its
+  # shop as soon as the round is won, so the map itself holds no shop node.
+  # The sky of screens/map/bg.png is 960x720, so it is centred in the 1280 wide
+  # scene and the blueprint coordinates are shifted by MAP_BG_X.
+  MAP_BG_X = 160
+  MAP_BG_W = 960
+  MAP_BG_H = 720
   MAP_NODES = {
-    door_in: { x: 70, y: 360, description: 'Door: the way into this location.' },
-    camp: { x: 180, y: 360, description: 'Campfire: start of the location.' },
-    skull1: { x: 330, y: 480, description: 'Skull: battle, then a shop.' },
-    bonus1: { x: 330, y: 240, description: 'A bonus encounter.' },
-    shop1: { x: 470, y: 480, description: 'Shop: spend rubies on bonus encounters.' },
-    bonus2: { x: 470, y: 240, description: 'A bonus encounter.' },
-    skull2: { x: 610, y: 360, description: 'Skull: battle, then a shop.' },
-    shop2: { x: 740, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
-    boss: { x: 870, y: 360, description: 'Boss: battle, then a shop.' },
-    shop3: { x: 1000, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
-    door_out: { x: 1140, y: 360, description: 'Door: leaves the location.' }
+    camp: { x: 460, y: 255, art: 'Campfire', description: 'Campfire: start of the location.' },
+    skull1: { x: 463, y: 455, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
+    skull2: { x: 647, y: 565, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
+    boss: { x: 820, y: 470, art: 'Bossbattle', description: 'Boss: battle, then a shop.' },
+    bonus2: { x: 820, y: 260, art: nil, description: 'A bonus encounter.' },
+    bonus1: { x: 640, y: 165, art: nil, description: 'A bonus encounter.' }
   }
-  # Two routes leave the campfire and meet again at the second skull: the upper
-  # one holds both battles, the lower one both bonus encounters.
-  MAP_EDGES = { door_in: [:camp], camp: [:skull1, :bonus1], skull1: [:shop1], shop1: [:skull2],
-                bonus1: [:bonus2], bonus2: [:skull2], skull2: [:shop2], shop2: [:boss],
-                boss: [:shop3], shop3: [:door_out], door_out: [] }
-  # The 331c410 drop supplies the door and shop nodes; every battle node is
-  # followed by its own shop node.
-  # The resource silhouettes are black, so the map draws cyan recolours of them
-  # (sprites/nest/map/nodes) that read on the dark background and follow the
-  # hue shift like every other sprite.
-  MAP_NODE_ART = { door_in: 'map/nodes/Door', door_out: 'map/nodes/Door',
-                   shop1: 'map/nodes/Shop', shop2: 'map/nodes/Shop',
-                   shop3: 'map/nodes/Shop', camp: 'map/nodes/Campfire',
-                   skull1: 'map/nodes/Cardbattle', skull2: 'map/nodes/Cardbattle',
-                   boss: 'map/nodes/Bossbattle' }
+  # The six stars form a ring; the line from the left skull to the lower right
+  # bonus is the shortcut of the blueprint.
+  MAP_EDGES = { camp: [:skull1, :bonus1], skull1: [:camp, :skull2, :bonus2], skull2: [:skull1, :boss],
+                boss: [:skull2, :bonus2], bonus2: [:boss, :bonus1, :skull1], bonus1: [:bonus2, :camp] }
+  # Only the four fixed nodes have art of their own; the two bonus nodes show
+  # the encounter that was drawn for this location.
+  MAP_NODE_ART = { camp: 'Campfire', skull1: 'Cardbattle', skull2: 'Cardbattle', boss: 'Bossbattle' }
+  # Every symbol of the drop is drawn at its own size inside the star: 49x49
+  # for the single glyphs, wider for the skull and the boss badges.
+  MAP_ART_SIZE = { 'Cardbattle' => [73, 49], 'Bossbattle' => [83, 49] }
+  MAP_ART_SIZE_DEFAULT = [49, 49]
   MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :duplicate, :treasure]
   BONUS_ART = { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Removecard', sacrifice: 'Cardmerge', river: 'Egress', duplicate: 'Duplicatecard', treasure: 'Backpack' }
   MAP_MOVE_TICKS = 42

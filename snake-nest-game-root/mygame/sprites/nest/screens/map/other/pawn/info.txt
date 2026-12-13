@@ -1,0 +1,8 @@
+. map открылся
+... pawn - idle (idle)
+. игрок выбрал след. node
+... pawn - moving (linear moving between nodes)
+... pawn - idle (idle for 300 ms)
+... fading out from map
+
+! поворачивать pawn не нужно

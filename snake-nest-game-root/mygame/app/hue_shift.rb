@@ -3,9 +3,14 @@
 # game consistently. shift 0 keeps the documented colours, -25 turns red into
 # 335 and cyan into 155, 20 turns them into 20 and 200, and so on.
 module SnakeNestHue
-  SHIFT_CHOICES = [-25, -10, 5, 20]
-  DEFAULT_SHIFT = 20
-  SNOW_SHIFT = 20
+  # palette/palette.png of the resources drop holds the four palettes as plain
+  # hue rotations of the documented pair: #1 is +5, #2 is -25, #3 is +20 and #4
+  # is -10. Palette #1 is the default of the whole game and always falls
+  # together with the snow; locations 2, 3 and 4 wear their own palette.
+  PALETTE_SHIFTS = [5, -25, 20, -10]
+  SHIFT_CHOICES = PALETTE_SHIFTS
+  DEFAULT_SHIFT = PALETTE_SHIFTS[0]
+  SNOW_SHIFT = PALETTE_SHIFTS[0]
   SNOW_FLAKES = 70
   SNOW_PIXEL = 2
   SPRITE_ROOT = 'sprites/nest/'
@@ -40,9 +45,10 @@ module SnakeNestHue
     @run_hue_shifts[((@location_number || 1) - 1) % @run_hue_shifts.length]
   end
 
-  # One un-repeating shift per location: the list is shuffled once per run.
+  # The palettes are fixed per location now: location 1 wears palette #1 and so
+  # on, so the fourth location always closes the run on the same colour.
   def run_hue_shifts
-    @run_hue_shifts = SHIFT_CHOICES.shuffle
+    @run_hue_shifts = PALETTE_SHIFTS.dup
   end
 
   def hue_shift_color(color)
