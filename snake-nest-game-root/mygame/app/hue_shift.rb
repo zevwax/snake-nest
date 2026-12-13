@@ -142,7 +142,7 @@ module SnakeNestHue
   # A red sprite swaps to its pre-rotated copy, a pure cyan one takes the exact
   # tint, and white or grey art stays as drawn: it has no hue to rotate.
   def hue_shift_sprite!(primitive)
-    return unless primitive.is_a?(Hash) && !primitive[:no_hue]
+    return unless primitive.is_a?(Hash)
     path = primitive[:path]
     return unless path.is_a?(String) && path.end_with?('.png')
     swapped = hue_shift_asset_path(path)
@@ -164,9 +164,9 @@ module SnakeNestHue
   end
 
   # Recolours one primitive in place: explicit colours move, sprites are swapped
-  # or tinted. Primitives marked no_hue keep their colour (blood is a fixed RGB).
+  # or tinted. Every drawn colour in the game is one of the two documented hues.
   def hue_shift_primitive!(primitive)
-    return unless primitive.is_a?(Hash) && !primitive[:no_hue]
+    return unless primitive.is_a?(Hash)
     # A colour on a sprite is its mask colour (glyph atlases, dice), so it moves
     # too; the sprite pass then swaps or tints the picture itself.
     hue_shift_color_keys!(primitive)

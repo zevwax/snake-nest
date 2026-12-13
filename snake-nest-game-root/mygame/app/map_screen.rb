@@ -105,8 +105,9 @@ module SnakeNestMapScreen
     end
   end
 
-  # Blood is a fixed RGB value, so the splatter opts out of the hue shift. The
-  # pattern comes from the node name, which keeps it identical on every frame.
+  # Blood is one of the documented colours, so it follows the hue shift like
+  # everything else. The pattern comes from the node name, which keeps it
+  # identical on every frame.
   def map_blood(x, y, key)
     seed = 7
     key.to_s.each_byte { |byte| seed = ((seed * 131) + byte) % 100003 }
@@ -117,7 +118,7 @@ module SnakeNestMapScreen
       drop_y = y - 46 + (seed % 92)
       size = 2 + (seed % 7)
       scene_primitives << { x: drop_x, y: drop_y, w: size, h: size, path: :solid,
-                            r: BLOOD[0], g: BLOOD[1], b: BLOOD[2], a: 235, no_hue: true }
+                            r: BLOOD[0], g: BLOOD[1], b: BLOOD[2], a: 235, blood: true }
     end
   end
 end

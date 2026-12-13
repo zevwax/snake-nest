@@ -1053,9 +1053,10 @@ def test_map_boxes_dashes_and_blood_are_drawn args, assert
   assert.equal! 11, boxes.length, 'every node carries the slot box'
   assert.true! boxes.any? { |p| p[:path].include?('available_') }
   assert.true! boxes.any? { |p| p[:path].include?('unavailable_') }
-  blood = items.select { |p| p[:no_hue] }
+  blood = items.select { |p| p[:blood] }
   assert.equal! 44, blood.length, 'twenty-two drops on each visited node'
-  assert.true! blood.all? { |p| [p[:r], p[:g], p[:b]] == [85, 0, 0] }, 'blood keeps RGB 85 0 0'
+  assert.true! blood.all? { |p| [p[:r], p[:g], p[:b]] == game.hue_shift_color([85, 0, 0]) },
+                'blood is the documented RGB 85 0 0 and follows the shift like every other colour'
   beads = items.select { |p| p[:path] == :solid && p[:w] == 4 && p[:h] == 4 }
   assert.true! beads.length > 40, 'routes are dashed'
 end
@@ -1076,6 +1077,8 @@ def test_hue_shift_moves_both_documented_hues args, assert
   assert.equal! -25, game.hue_shift_degrees
   assert.equal! [255, 0, 106], game.hue_shift_color([255, 0, 0]), 'shift -25 paints red magenta'
   assert.equal! [0, 255, 149], game.hue_shift_color([0, 255, 255]), 'shift -25 paints cyan green'
+  game.instance_variable_set(:@screen, :menu)
+  assert.equal! [85, 28, 0], game.hue_shift_color([85, 0, 0]), 'blood 85 0 0 turns orange with shift 20'
 end
 
 def test_hue_shift_repaints_the_scene_and_snow_falls args, assert
