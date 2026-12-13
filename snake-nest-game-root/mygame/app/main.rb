@@ -1,3 +1,8 @@
+require 'app/build_id.rb'
+require 'app/boot_marker.rb'
+
+SnakeNestBoot.begin_boot "SNAKE NEST BOOT 1/5 app/main.rb started (#{SnakeNestBuild::ID})"
+
 require 'app/localization.rb'
 require 'app/text_editor.rb'
 require 'app/release.rb'
@@ -20,15 +25,14 @@ require 'app/map_pawn.rb'
 require 'app/map_screen.rb'
 require 'app/crash_panel.rb'
 require 'app/engine_guard.rb'
+
+SnakeNestBoot.mark "SNAKE NEST BOOT 2/5 helper modules loaded (#{SnakeNestBuild::ID})"
+
 require 'app/main_part1.rb'
 require 'app/main_part2.rb'
 require 'app/main_part3.rb'
 
-# Boot marker: it runs only if every file above compiled and loaded, so a log
-# without this line means the game folder is an older build. grep for
-# "SNAKE NEST BOOT" in mygame/app/main.rb to see which build a folder holds.
-puts "SNAKE NEST BOOT v#{SnakeNestRelease::CLIENT_VERSION}: Main split across main.rb + main_part1-3.rb"
-
+SnakeNestBoot.mark "SNAKE NEST BOOT 3/5 module Main parts loaded (#{SnakeNestBuild::ID})"
 
 # Snake Nest: an intentionally small, self-contained offline prototype.
 # The game uses DragonRuby's full 1280x720 logical canvas.
@@ -58,4 +62,9 @@ module Main
 end
 
 
+SnakeNestBoot.mark "SNAKE NEST BOOT 4/5 module Main assembled (#{SnakeNestBuild::ID})"
+
 Main::CARDS['glitch_hacker'] = { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'GLITCH' }
+
+SnakeNestBoot.mark "SNAKE NEST BOOT 5/5 ready, v#{SnakeNestRelease::CLIENT_VERSION} (#{SnakeNestBuild::ID})"
+

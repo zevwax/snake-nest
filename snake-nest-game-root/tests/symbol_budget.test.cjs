@@ -144,8 +144,8 @@ test('helpers that were split keep every method in one place', () => {
   const duplicates = [];
   for (const file of rubyFiles(appDir)) {
     const source = fs.readFileSync(file, 'utf8');
-    for (const match of source.matchAll(/^ {2}def ([A-Za-z_][\w?!=[\]]*)/gm)) {
-      const name = match[1];
+    for (const match of source.matchAll(/^ {2}def (self\.)?([A-Za-z_][\w?!=[\]]*)/gm)) {
+      const name = `${match[1] || ''}${match[2]}`;
       if (seen.has(name)) duplicates.push(`${name} (${seen.get(name)} and ${path.basename(file)})`);
       else seen.set(name, path.basename(file));
     }
@@ -159,7 +159,19 @@ test('main.rb keeps the boot contract while its body stays small', () => {
   assert.match(main, /require 'app\/main_part1\.rb'/, 'main.rb requires the first Main part');
   assert.match(main, /include SnakeNestEngineGuard/, 'the engine guard is still mixed in');
   assert.match(main, /^Main::CARDS\['glitch_hacker'\]/m, 'the hacker card is still patched in');
-  assert.match(main, /SNAKE NEST BOOT/, 'the boot marker names the build in the log');
+  assert.match(main, /SNAKE NEST BOOT 1\/5/, 'main.rb announces itself before the first require');
+  assert.match(main, /SNAKE NEST BOOT 5\/5/, 'main.rb announces a completed boot');
+  assert.match(main, /SnakeNestBuild::ID/, 'boot checkpoints name the build they came from');
+});
+
+test('the build names itself in the boot log', () => {
+  const buildId = path.join(appDir, 'build_id.rb');
+  assert.ok(fs.existsSync(buildId), 'app/build_id.rb names the build');
+  assert.match(fs.readFileSync(buildId, 'utf8'), /ID = '[^']+'/, 'the build id is a constant');
+  const main = fs.readFileSync(path.join(appDir, 'main.rb'), 'utf8');
+  const firstRequire = /^require 'app\/([^']+)'/m.exec(main);
+  assert.equal(firstRequire[1], 'build_id.rb', 'the build id loads before anything else');
+  assert.match(main, /require 'app\/boot_marker\.rb'/, 'the boot marker helper is loaded');
 });
 
 test('every Main part the game requires exists and is loaded by main.rb', () => {

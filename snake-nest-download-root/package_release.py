@@ -11,6 +11,7 @@ exactly one download, the newest one, and index.html always points at it.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import sys
@@ -38,11 +39,30 @@ def client_version() -> str:
     return match.group(1).zfill(4)
 
 
+def build_id(version: str) -> str:
+    """Version plus a fingerprint of the Ruby the archive actually ships.
+
+    Written into the archive as app/build_id.rb and printed by the game at boot,
+    so a log or a screenshot says which build is running. The fingerprint is
+    content based: the same code gives the same id no matter when it is packed,
+    and a folder holding different code gets a different id.
+    """
+    digest = hashlib.sha256()
+    app = os.path.join(GAME, "mygame", "app")
+    for name in sorted(os.listdir(app)):
+        if not name.endswith(".rb") or name in ("build_id.rb", "repl.rb"):
+            continue
+        digest.update(name.encode())
+        digest.update(open(os.path.join(app, name), "rb").read())
+    return f"v{version} {digest.hexdigest()[:12]}"
+
+
 def build(version: str) -> str:
     name = f"snake_nest_v{version}.zip"
     target = os.path.join(DOWNLOAD, name)
     os.makedirs(DOWNLOAD, exist_ok=True)
     written = 0
+    identity = build_id(version)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for entry in FILES:
             path = os.path.join(GAME, entry)
@@ -60,8 +80,17 @@ def build(version: str) -> str:
                     relative = os.path.relpath(full, GAME)
                     if os.path.relpath(full, os.path.join(GAME, "mygame")) in SKIP:
                         continue
+                    if relative == os.path.join("mygame", "app", "build_id.rb"):
+                        continue
                     archive.write(full, f"{TOP}/{relative}")
                     written += 1
+        archive.writestr(
+            f"{TOP}/mygame/app/build_id.rb",
+            f"# Written by package_release.py: which build this archive is.\n"
+            f"module SnakeNestBuild\n  ID = '{identity}'\nend\n",
+        )
+        written += 1
+    print(f"build id: {identity}")
     return name, written
 
 
