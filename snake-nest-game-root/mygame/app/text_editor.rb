@@ -1,5 +1,8 @@
 # Single-line account fields share one selection and the operating-system clipboard.
 module SnakeNestTextEditor
+  # Two presses in the same field inside this window take the whole value.
+  EDITOR_DOUBLE_CLICK_TICKS = 24
+
   # DragonRuby's mruby indexes strings by byte; do not split UTF-8 glyphs.
   def editor_chars(text)
     bytes = text.to_s.bytes
@@ -181,17 +184,31 @@ module SnakeNestTextEditor
     if !@account_request && hit?(x, y, width, height)
       @account_focus = field
       editor_begin(field)
-      # Recompute from the displayed segment, then pick the closest glyph boundary.
-      mouse_x = @args.inputs.mouse.x - (x + 2)
-      cursor = start
-      (start...finish).each do |i|
-        midpoint = (editor_width(chars[start...i].join, size) + editor_width(chars[start..i].join, size)) / 2.0
-        break if mouse_x < midpoint
-        cursor = i + 1
+      now = Kernel.tick_count
+      double = @editor_press_field == field && !@editor_press_tick.nil? &&
+        now >= @editor_press_tick && now - @editor_press_tick <= EDITOR_DOUBLE_CLICK_TICKS
+      if double
+        # A double click takes the whole value, so typing replaces it.
+        @editor_anchor = 0
+        @editor_caret = chars.length
+        @editor_drag = false
+        @editor_press_tick = nil
+        @editor_press_field = nil
+      else
+        # Recompute from the displayed segment, then pick the closest glyph boundary.
+        mouse_x = @args.inputs.mouse.x - (x + 2)
+        cursor = start
+        (start...finish).each do |i|
+          midpoint = (editor_width(chars[start...i].join, size) + editor_width(chars[start..i].join, size)) / 2.0
+          break if mouse_x < midpoint
+          cursor = i + 1
+        end
+        @editor_caret = cursor
+        @editor_anchor = cursor
+        @editor_drag = true
+        @editor_press_tick = now
+        @editor_press_field = field
       end
-      @editor_caret = cursor
-      @editor_anchor = cursor
-      @editor_drag = true
       focused = true
     elsif focused && @editor_drag && @args.inputs.mouse.key_held.left
       mouse_x = @args.inputs.mouse.x - (x + 2)

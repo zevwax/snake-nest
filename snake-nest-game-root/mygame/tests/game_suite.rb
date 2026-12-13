@@ -2139,6 +2139,61 @@ def test_username_input_and_paste_are_lowercase_ascii_only args, assert
   assert.equal! 'Ab!Ж', game.editor_replace('', 'Ab!Ж', 128)
 end
 
+def test_double_click_in_a_textbox_selects_all_text args, assert
+  game = new_game
+  game.tick args
+  game.account_setup
+  game.instance_variable_set(:@screen, :account_password)
+  game.instance_variable_set(:@account_focus, :password)
+  game.instance_variable_get(:@account_fields)[:password] = 'retro_hat'
+  args.inputs.mouse.x = 412
+  args.inputs.mouse.y = 448
+  # One press puts the caret at the pressed glyph boundary.
+  game.instance_variable_set(:@click, TestClick.new(412, 448))
+  game.auth_inline_field(420, 'Password:', :password, 460)
+  game.instance_variable_set(:@click, nil)
+  assert.equal! 0, game.instance_variable_get(:@editor_caret)
+  assert.equal! 0, game.instance_variable_get(:@editor_anchor)
+  # The second press inside the window takes the whole value.
+  game.instance_variable_set(:@click, TestClick.new(412, 448))
+  game.auth_inline_field(420, 'Password:', :password, 460)
+  game.instance_variable_set(:@click, nil)
+  assert.equal! 9, game.instance_variable_get(:@editor_caret)
+  assert.equal! 0, game.instance_variable_get(:@editor_anchor)
+  # Typing replaces the selection.
+  assert.equal! 'z', game.editor_replace('retro_hat', 'z', 128)
+end
+
+def test_double_click_needs_one_field_and_a_short_pause args, assert
+  game = new_game
+  game.tick args
+  game.account_setup
+  game.instance_variable_set(:@screen, :account_login)
+  game.instance_variable_set(:@account_focus, :username)
+  fields = game.instance_variable_get(:@account_fields)
+  fields[:username] = 'retro_hat'
+  args.inputs.mouse.x = 412
+  args.inputs.mouse.y = 448
+  game.instance_variable_set(:@click, TestClick.new(412, 448))
+  game.auth_inline_field(420, 'Name:', :username, 460)
+  game.instance_variable_set(:@click, nil)
+  # A pause longer than the window makes the next press a fresh single click.
+  game.instance_variable_set(:@editor_press_tick,
+    Kernel.tick_count - SnakeNestTextEditor::EDITOR_DOUBLE_CLICK_TICKS - 1)
+  game.instance_variable_set(:@click, TestClick.new(412, 448))
+  game.auth_inline_field(420, 'Name:', :username, 460)
+  game.instance_variable_set(:@click, nil)
+  assert.equal! 0, game.instance_variable_get(:@editor_caret)
+  assert.equal! 0, game.instance_variable_get(:@editor_anchor)
+  # A press in the password field does not pair with a press in the name field.
+  game.instance_variable_set(:@account_focus, :password)
+  game.instance_variable_get(:@account_fields)[:password] = 'secret'
+  game.instance_variable_set(:@click, TestClick.new(412, 448))
+  game.auth_inline_field(420, 'Password:', :password, 460)
+  game.instance_variable_set(:@click, nil)
+  assert.equal! 0, game.instance_variable_get(:@editor_caret)
+end
+
 def test_space_typed_in_a_password_leaves_an_underscore args, assert
   game = new_game
   game.account_setup
