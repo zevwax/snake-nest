@@ -1093,6 +1093,17 @@ def test_hue_shift_repaints_the_scene_and_snow_falls args, assert
   assert.true! snow.all? { |p| p[:w] == 2 && p[:h] == 2 && p[:path] == :solid }
 end
 
+def test_hue_tint_leaves_white_assets_alone args, assert
+  game = new_game
+  game.tick args
+  assert.equal! false, game.hue_tint_asset?('sprites/nest/resources_13830/d6/result/3.png'), 'dice keep their white pips'
+  assert.equal! false, game.hue_tint_asset?('sprites/nest/cards/mouse.png'), 'white card art stays as drawn'
+  assert.equal! true, game.hue_tint_asset?('sprites/nest/resources_01ed866/card/card_frame.png')
+  assert.equal! true, game.hue_tint_asset?('sprites/nest/map/nodes/Door.png')
+  tint = game.hue_shift_tint
+  assert.equal! [255, 170, 255], tint, 'cyan 180 is tinted towards 200'
+end
+
 def test_run_hue_shifts_and_online_shift_are_shared args, assert
   game = new_game
   game.tick args

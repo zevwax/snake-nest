@@ -8,6 +8,11 @@ module SnakeNestHue
   SNOW_SHIFT = 20
   SNOW_FLAKES = 70
   SNOW_PIXEL = 2
+  # These assets are white or grey on purpose (dice pips, a few card faces,
+  # docs sheets), so multiplying them by a hue tint would only wash them pink.
+  HUE_TINT_SKIP = ['/d6/', '/fonts/', 'infographics/', 'cards/mouse.png', 'cards/alpha.png',
+                   'cards/double.png', 'cards/poison.png', 'cards/siren.png',
+                   'table_english_example2.png', 'card_slot.png']
 
   # The shift itself: a run paints each location with its own one, an online
   # duel with the shift both clients derive from the match token, and every
@@ -119,6 +124,11 @@ module SnakeNestHue
   # Recolours one primitive in place: explicit colours move, and a cyan-authored
   # sprite picks up the equivalent tint. Primitives marked no_hue keep their
   # colour (blood is documented as a fixed RGB value).
+  def hue_tint_asset?(path)
+    return false unless path.is_a?(String) && path.end_with?('.png')
+    HUE_TINT_SKIP.none? { |skip| path.include?(skip) }
+  end
+
   def hue_shift_primitive!(primitive)
     return unless primitive.is_a?(Hash) && !primitive[:no_hue]
     if primitive[:r].is_a?(Numeric) && primitive[:g].is_a?(Numeric) && primitive[:b].is_a?(Numeric)
@@ -126,7 +136,7 @@ module SnakeNestHue
       primitive[:r] = shifted[0]
       primitive[:g] = shifted[1]
       primitive[:b] = shifted[2]
-    elsif primitive[:path].is_a?(String) && primitive[:path].end_with?('.png')
+    elsif hue_tint_asset?(primitive[:path])
       tint = hue_shift_tint
       return unless tint
       primitive[:r] = tint[0]
@@ -139,7 +149,7 @@ module SnakeNestHue
   # only the plain sprites there need the tint.
   def hue_shift_sprite_tint!(primitive)
     return unless primitive.is_a?(Hash) && !primitive[:no_hue]
-    return unless primitive[:path].is_a?(String) && primitive[:path].end_with?('.png')
+    return unless hue_tint_asset?(primitive[:path])
     return if primitive[:r].is_a?(Numeric)
     tint = hue_shift_tint
     return unless tint
