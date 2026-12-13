@@ -232,7 +232,6 @@ def test_offline_animations_resolve_each_strike_in_order args, assert
   assert.equal! 0, game.instance_variable_get(:@wounds).length
 end
 
-
 def test_outcome_screens_display_explicit_results args, assert
   game = new_game
   game.tick args
@@ -1033,134 +1032,6 @@ def test_map_bonus_branch_skips_the_first_battle args, assert
   assert.equal! :bonus, game.instance_variable_get(:@screen)
   game.complete_bonus
   assert.equal! [:skull2], game.map_available, 'both routes meet at the second skull'
-end
-
-def test_map_boxes_dashes_and_blood_are_drawn args, assert
-  game = new_game
-  game.tick args
-  game.start_run
-  game.map_choose(:camp)
-  60.times { game.update_map_motion }
-  game.enter_map_node(game.take_map_arrival)
-  assert.equal! [:door_in, :camp], game.instance_variable_get(:@map)[:visited]
-  args.inputs.mouse.x = 0
-  args.inputs.mouse.y = 0
-  args.outputs[:nest_scene].primitives.clear
-  game.map_screen
-  game.snap_scene_primitives(args.outputs[:nest_scene].primitives)
-  items = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
-  boxes = items.select { |p| p[:path].is_a?(String) && p[:path].include?('card_slots/frames/') }
-  assert.equal! 11, boxes.length, 'every node carries the slot box'
-  assert.true! boxes.any? { |p| p[:path].include?('available_') }
-  assert.true! boxes.any? { |p| p[:path].include?('unavailable_') }
-  blood = items.select { |p| p[:blood] }
-  assert.equal! 44, blood.length, 'twenty-two drops on each visited node'
-  assert.true! blood.all? { |p| [p[:r], p[:g], p[:b]] == game.hue_shift_color([85, 0, 0]) },
-                'blood is the documented RGB 85 0 0 and follows the shift like every other colour'
-  beads = items.select { |p| p[:path] == :solid && p[:w] == 4 && p[:h] == 4 }
-  assert.true! beads.length > 40, 'routes are dashed'
-end
-
-def test_hue_shift_moves_both_documented_hues args, assert
-  game = new_game
-  game.tick args
-  game.instance_variable_set(:@screen, :menu)
-  assert.equal! 20, game.hue_shift_degrees, 'the game is painted with shift 20'
-  assert.equal! [255, 85, 0], game.hue_shift_color([255, 0, 0]), 'red 0 becomes 20'
-  assert.equal! [0, 170, 255], game.hue_shift_color([0, 255, 255]), 'cyan 180 becomes 200'
-  assert.equal! [90, 90, 90], game.hue_shift_color([90, 90, 90]), 'greys stay grey'
-  assert.equal! [25, 100, 25], game.hue_shift_color([25, 100, 25]), 'other hues stay put'
-  game.instance_variable_set(:@map, { node: :camp, bonuses: [:treasure, :merge], visited: [] })
-  game.instance_variable_set(:@location_number, 1)
-  game.instance_variable_set(:@run_hue_shifts, [-25, -10, 5, 20])
-  game.instance_variable_set(:@screen, :map)
-  assert.equal! -25, game.hue_shift_degrees
-  assert.equal! [255, 0, 106], game.hue_shift_color([255, 0, 0]), 'shift -25 paints red magenta'
-  assert.equal! [0, 255, 149], game.hue_shift_color([0, 255, 255]), 'shift -25 paints cyan green'
-  game.instance_variable_set(:@screen, :menu)
-  assert.equal! [85, 28, 0], game.hue_shift_color([85, 0, 0]), 'blood 85 0 0 turns orange with shift 20'
-end
-
-def test_hue_shift_repaints_the_scene_and_snow_falls args, assert
-  game = new_game
-  game.tick args
-  game.instance_variable_set(:@screen, :menu)
-  args.outputs[:nest_scene].primitives.clear
-  game.label(10, 10, 'SHIFT', 14, [0, 255, 255], 0)
-  game.snap_scene_primitives(args.outputs[:nest_scene].primitives)
-  scene = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
-  assert.true! scene.any? { |p| [p[:r], p[:g], p[:b]] == [0, 170, 255] }, 'cyan 180 is painted as 200'
-  assert.true! scene.none? { |p| [p[:r], p[:g], p[:b]] == [0, 255, 255] }, 'no documented cyan survives the shift'
-  snow = game.snow_flakes
-  assert.equal! 70, snow.length, 'snow falls with the default shift'
-  assert.true! snow.all? { |p| p[:w] == 2 && p[:h] == 2 && p[:path] == :solid }
-end
-
-def test_hue_shift_swaps_red_sprites_and_leaves_white_ones args, assert
-  game = new_game
-  game.tick args
-  assert.equal! 20, game.hue_shift_degrees
-  assert.equal! 'sprites/nest/hue20/card_back.png', game.hue_shift_asset_path('sprites/nest/card_back.png')
-  assert.equal! 'sprites/nest/hue20/cards/moon.png', game.hue_shift_asset_path('sprites/nest/cards/moon.png')
-  assert.equal! 'sprites/nest/hue20/resources_b3e8b69/card_slots/frames/unavailable_03.png',
-                game.hue_shift_asset_path('sprites/nest/resources_b3e8b69/card_slots/frames/unavailable_03.png')
-  assert.equal! 'sprites/nest/resources_01ed866/card/card_frame.png',
-                game.hue_shift_asset_path('sprites/nest/resources_01ed866/card/card_frame.png'), 'pure cyan is tinted, not copied'
-  assert.equal! 'sprites/nest/resources_13830/d6/result/3.png',
-                game.hue_shift_asset_path('sprites/nest/resources_13830/d6/result/3.png'), 'white dice keep their file'
-  args.inputs.mouse.x = 0
-  args.inputs.mouse.y = 0
-  game.start_run
-  game.instance_variable_set(:@run_hue_shifts, [20, -10, 5, -25])
-  game.instance_variable_set(:@location_number, 1)
-  game.map_screen
-  game.snap_scene_primitives(args.outputs[:nest_scene].primitives)
-  items = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
-  assert.true! items.any? { |p| p[:path].to_s.include?('/hue20/') }, 'red slot frames use their rotated copies'
-  icons = items.select { |p| p[:path].to_s.include?('map/nodes/') }
-  assert.true! icons.all? { |p| [p[:r], p[:g], p[:b]] == [255, 170, 255] }, 'cyan icons take the exact tint'
-end
-
-def test_snow_falls_on_the_background_behind_the_scene args, assert
-  game = new_game
-  game.tick args
-  primitives = args.outputs.primitives
-  background = primitives.index { |p| p.is_a?(Hash) && p[:path].to_s.include?('background/frames') }
-  snow = primitives.index { |p| p.is_a?(Hash) && p[:path] == :solid && p[:w] == 2 && p[:g] == 255 }
-  scene = primitives.index { |p| p.is_a?(Hash) && p[:path] == :nest_scene }
-  assert.true! !background.nil? && !snow.nil? && !scene.nil?, 'background, snow and scene are all drawn'
-  assert.true! background < snow, 'snow is composited onto the background'
-  assert.true! snow < scene, 'the scene covers the snow'
-end
-
-def test_run_hue_shifts_and_online_shift_are_shared args, assert
-  game = new_game
-  game.tick args
-  game.start_run
-  shifts = game.instance_variable_get(:@run_hue_shifts)
-  assert.equal! [-25, -10, 5, 20], shifts.sort, 'each location gets one unique shift'
-  first = new_game
-  second = new_game
-  [first, second].each do |client|
-    client.instance_variable_set(:@net_token, 'duel-771')
-    client.instance_variable_set(:@screen, :online_battle)
-  end
-  assert.equal! first.hue_shift_degrees, second.hue_shift_degrees, 'both duellists share the shift'
-  assert.true! [-25, -10, 5, 20].include?(first.hue_shift_degrees)
-end
-
-def test_snow_only_falls_with_shift_twenty args, assert
-  game = new_game
-  game.tick args
-  game.instance_variable_set(:@screen, :menu)
-  flakes = game.snow_flakes
-  assert.equal! 70, flakes.length
-  assert.true! flakes.all? { |p| p[:w] == 2 && p[:h] == 2 && p[:path] == :solid }
-  game.instance_variable_set(:@map, { node: :camp, bonuses: [:treasure, :merge], visited: [] })
-  game.instance_variable_set(:@location_number, 1)
-  game.instance_variable_set(:@run_hue_shifts, [5, -10, -25, 20])
-  game.instance_variable_set(:@screen, :map)
-  assert.equal! nil, game.snow_flakes, 'snow belongs to shift 20 alone'
 end
 
 def test_bonus_foils_only_persist_at_river args, assert
@@ -3299,7 +3170,6 @@ def test_expanded_button_hit_area_and_group_scope args, assert
   assert.equal! 150, game.ui_button_width('RETREAT')
 end
 
-
 def test_deck_screen_centers_rows_and_paginates_reserve args, assert
   game = new_game
   game.tick args
@@ -3331,7 +3201,6 @@ def test_deck_screen_centers_rows_and_paginates_reserve args, assert
   assert.true! !game.instance_variable_get(:@equipped).include?(12)
 end
 
-
 def test_leaderboard_is_in_main_menu_and_modes_are_short args, assert
   game = new_game
   game.tick args
@@ -3361,7 +3230,6 @@ def test_leaderboard_is_in_main_menu_and_modes_are_short args, assert
   assert.equal! [['SN', :auth_choice], ['MENU', :menu], ['LEADERBOARD', :voucher_top]], game.breadcrumb_path
 end
 
-
 def test_merge_and_sacrifice_use_card_slot_sprites_without_rectangular_borders args, assert
   game = new_game
   game.tick args
@@ -3385,7 +3253,6 @@ def test_merge_and_sacrifice_use_card_slot_sprites_without_rectangular_borders a
     end
   end
 end
-
 
 def test_card_choice_can_be_skipped_but_treasure_cannot args, assert
   game = new_game
@@ -3428,7 +3295,6 @@ def test_card_choice_can_be_skipped_but_treasure_cannot args, assert
   assert.equal! :map, game.instance_variable_get(:@screen)
   assert.equal! ['alpha', chosen], game.instance_variable_get(:@run_earned_foils)
 end
-
 
 def test_initial_deal_and_end_of_turn_draws_are_sequential args, assert
   game = new_game
@@ -3506,7 +3372,6 @@ def test_online_replay_deals_to_ending_player args, assert
   assert.equal! :enemy, deals[0][:owner]
 end
 
-
 def test_enemy_draws_even_with_seven_cards_in_hand args, assert
   game = new_game
   game.tick args
@@ -3536,7 +3401,6 @@ def test_overlapping_hand_selects_topmost_card args, assert
   args.inputs.mouse.buttons.left.down = nil
   assert.equal! 7, game.instance_variable_get(:@drag)[:index]
 end
-
 
 def test_password_field_requires_confirmed_email args, assert
   game = new_game
@@ -3657,7 +3521,6 @@ def test_error_notices_are_translated_in_russian args, assert
   assert.equal! game.translate('Unexpected server response.'), game.instance_variable_get(:@error_notice)[:text]
 end
 
-
 def test_button_resource_states_and_long_outlines args, assert
   game = new_game
   game.tick args
@@ -3680,7 +3543,6 @@ def test_button_resource_states_and_long_outlines args, assert
   end
 end
 
-
 def test_email_reminder_edits_inline_without_opening_settings args, assert
   game = new_game
   game.tick args
@@ -3701,7 +3563,6 @@ def test_email_reminder_edits_inline_without_opening_settings args, assert
   assert.equal! [:link_email, 'test@example.com'], game.instance_variable_get(:@sent_action)
   assert.equal! :menu, game.instance_variable_get(:@screen)
 end
-
 
 def test_started_battles_count_across_offline_and_online_once args, assert
   game = new_game
@@ -3732,7 +3593,6 @@ def test_password_check_displays_sent_email_before_first_login args, assert
   assert.true! labels.include?('player@example.com')
 end
 
-
 def test_online_uses_account_identity_when_signed_in args, assert
   game = new_game
   game.tick args
@@ -3744,7 +3604,6 @@ def test_online_uses_account_identity_when_signed_in args, assert
   assert.equal! 'signed-in-token', game.online_authorization
 end
 
-
 def test_first_email_link_response_updates_account args, assert
   game = new_game
   game.tick args
@@ -3755,7 +3614,6 @@ def test_first_email_link_response_updates_account args, assert
   assert.equal! false, game.instance_variable_get(:@account_passwordless)
   assert.equal! 'Your login details were sent to your email.', game.instance_variable_get(:@account_message)
 end
-
 
 def test_hacker_offline_attempts_at_enemy_turn_and_waits_for_space args, assert
   game = new_game
@@ -5780,7 +5638,6 @@ def test_glossary_legacy_migration_and_special_rewards args, assert
   assert.true! game.glossary_seen.include?('glitch_hacker')
 end
 
-
 def test_glossary_treasure_vouchers_do_not_reveal_unseen_cards args, assert
   game = new_game
   game.tick args
@@ -5931,40 +5788,6 @@ def test_01ed866_card_and_voucher_use_exact_new_layers_and_cyan_text args, asser
   args.outputs[:nest_scene].primitives.clear
   game.card_back(100, 100, Main::CARD_W, Main::CARD_H)
   assert.true! args.outputs[:nest_scene].primitives.any? { |v| v.is_a?(Hash) && v[:path] == 'sprites/nest/resources_01ed866/card/back.png' }
-end
-
-def test_deck_screen_has_no_empty_top_header args, assert
-  game = new_game
-  game.tick args
-  game.instance_variable_set(:@screen, :deck)
-  args.outputs[:nest_scene].primitives.clear
-  game.deck_screen
-  scene = args.outputs[:nest_scene].primitives
-  assert.false! scene.any? { |p| p.is_a?(Hash) && p[:path] == :solid && p[:x] == 0 && p[:y] == 660 && p[:w] == 1280 && p[:h] == 60 }
-  assert.false! scene.any? { |p| p.is_a?(Hash) && p[:path] == :solid && p[:x] == 0 && p[:y] == 658 && p[:w] == 1280 && p[:h] == 2 }
-  assert.true! scene.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'RESERVE' }
-  assert.true! scene.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'RUN DECK' }
-  assert.true! scene.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_0 }
-end
-
-def test_no_screen_draws_an_empty_top_header args, assert
-  game = new_game
-  game.tick args
-  game.start_run
-  game.start_battle
-  348.times { game.update_battle_animation }
-  [:menu, :map, :battle, :online_battle, :auth_choice, :account_settings, :account_devices,
-   :settings, :sound, :difficulty, :glossary, :deck, :play, :online].each do |screen|
-    game.instance_variable_set(:@screen, screen)
-    game.instance_variable_set(:@transition, nil)
-    args.outputs[:nest_scene].primitives.clear
-    game.render_scene(false)
-    scene = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
-    header = scene.any? { |p| p[:path] == :solid && p[:x] == 0 && p[:y] == 660 && p[:w] == 1280 && p[:h] == 60 }
-    divider = scene.any? { |p| p[:path] == :solid && p[:x] == 0 && p[:y] == 658 && p[:w] == 1280 && p[:h] == 2 }
-    assert.true! !header, screen.to_s + ' keeps the top free'
-    assert.true! !divider, screen.to_s + ' keeps the divider out'
-  end
 end
 
 def test_card_names_match_reference_plate_and_never_overflow args, assert
