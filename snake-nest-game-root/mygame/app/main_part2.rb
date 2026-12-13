@@ -596,8 +596,38 @@ module Main
     view['player'] == 1 ? LANES - 1 - i : i
   end
 
-  def card_back(x, y, w, h, enemy = false)
-    scene_primitives << { x: x + (enemy ? 2 : 0), y: y + (enemy ? 6 : 0), w: CARD_W, h: CARD_H, angle: enemy ? 180 : 0, path: 'sprites/nest/resources_01ed866/card/back.png', scale_quality_enum: 0 }
+  CARD_BACK_PATH = 'sprites/nest/resources_01ed866/card/back.png'
+
+  # The top card of a pile reacts to the pointer exactly like a card in the hand:
+  # it lifts out of the stack and leans towards the cursor, then settles back.
+  def pile_hover(key, x, y, w, h)
+    @pile_hovers ||= {}
+    mouse = @args.inputs.mouse
+    hovered = !@drag && !@transition && point_in?(mouse, x, y, w, h)
+    value = @pile_hovers[key] || 0.0
+    value += ((hovered ? 1.0 : 0.0) - value) * 0.22
+    value = 0.0 if value < 0.01 && !hovered
+    @pile_hovers[key] = value
+    [value, mouse]
+  end
+
+  def pile_key(x, y, enemy = false)
+    "pile:#{@screen}:#{enemy ? 'enemy' : 'player'}:#{x}:#{y}"
+  end
+
+  def card_back(x, y, w, h, enemy = false, hover_key = nil)
+    value, mouse = hover_key ? pile_hover(hover_key, x, y, w, h) : [0.0, nil]
+    if value < 0.01
+      scene_primitives << { x: x + (enemy ? 2 : 0), y: y + (enemy ? 6 : 0), w: CARD_W, h: CARD_H, angle: enemy ? 180 : 0, path: CARD_BACK_PATH, scale_quality_enum: 0 }
+      return
+    end
+    dx = mouse.x >= x && mouse.x < x + w ? (mouse.x - (x + w / 2.0)) / (w / 2.0) : 0.0
+    dy = mouse.y >= y && mouse.y < y + h ? (mouse.y - (y + h / 2.0)) / (h / 2.0) : 0.0
+    previous = @render_enemy_card
+    @render_enemy_card = enemy
+    draw_card_perspective(CARD_BACK_PATH, x + (enemy ? 2 : 0), y + (enemy ? 6 : 0) + (6 * value).round,
+                          w, h, dx * value, dy * value, [255, 255, 255])
+    @render_enemy_card = previous
   end
 
   def pile(x, y, title, count, top_id = nil, top_foil = false, enemy = false)
@@ -609,7 +639,9 @@ module Main
         card(x, y, top_id, top_foil, false, CARD_W, CARD_H)
       end
     elsif count && count > 0
-      card_back(x, y, CARD_W, CARD_H, enemy)
+      # Only the top card of the pile answers the pointer, and the opponent's
+      # deck answers it too, so both decks read the same way.
+      card_back(x, y, CARD_W, CARD_H, enemy, pile_key(x, y, enemy))
     end
   end
 
@@ -630,11 +662,11 @@ module Main
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/resources_5299979/battle_table_overlay.png', scale_quality_enum: 0 }
     pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id, false, true)
     pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', visible_main_deck_count(enemy_deck_count, @screen == :online_battle, true), nil, false, true)
-    enemy_card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false, nil, nil, :side_enemy)
+    enemy_card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_enemy)
     n = enemy_hand_count || 0
     n.times { |i| card_back(enemy_hand_card_x(i, n), ENEMY_HAND_Y, CARD_W, CARD_H, true) }
     pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', visible_main_deck_count(player_deck_count, @screen == :online_battle))
-    card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false, nil, nil, :side_player)
+    card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_player)
     pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil)
     battle_blueprint_captions(enemy_name, enemy_rubies, player_rubies)
     battle_blueprint_tokens(enemy_hp, player_hp, enemy_energy, player_energy, enemy_max_hp, player_max_hp)

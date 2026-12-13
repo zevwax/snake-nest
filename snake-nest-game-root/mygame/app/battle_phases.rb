@@ -181,21 +181,9 @@ module SnakeNestBattlePhases
     # The current blueprint places the opponent's five phases above ours.
     x = 188
     top = 464
-    highlight, dark = phase_highlight((idx + 5) % 10, online ? online_animating? : battle_busy?)
-    # The board dims during a transition so the moving highlight reads clearly.
-    rect(0, 0, Main::LOGICAL_W, Main::LOGICAL_H, [0, 0, 0], (150 * dark).round) if dark > 0.01
-    10.times do |i|
-      y = top - i * 22
-      glow = [[1.0 - (i - highlight).abs, 0.0].max, 1.0].min
-      rect(x - 4, y - 14, editor_chars(lines[i % 5]).length * 12 + 6, 20, [0, 170, 170], (255 * glow).round) if glow > 0.01
-      tone = (170 * (1.0 - glow)).round
-      label(x, y + 7, lines[i % 5], 16, [0, tone, tone])
-    end
-    label(32, top - 2 * 22 + 3, headers[1], 16, [0, 165, 165])
-    label(44, top - 7 * 22 + 3, headers[0], 16, [0, 165, 165])
-    # The two braces are taken directly from the current battle blueprint.
-    scene_primitives << { x: 162, y: 250, w: 18, h: 218,
-      path: 'sprites/nest/resources_5299979/phase_braces.png', scale_quality_enum: 0 }
+    highlight, dark = phase_highlight((idx + 5) % 10)
+    # The table is drawn first and the dim goes over it, so a phase change
+    # darkens everything on the board and leaves only the list of phases lit.
     render_phase_plate_flight(online)
     # Only the local play phase offers Finish; drawing directly still works.
     enabled = if online
@@ -219,53 +207,78 @@ module SnakeNestBattlePhases
     end
     render_phase_deck_prompt if phase_draw_choice? && enabled
     render_burn_effect(online, view)
+    # The board dims while the highlight travels, so the move reads clearly.
+    rect(0, 0, Main::LOGICAL_W, Main::LOGICAL_H, [0, 0, 0], (150 * dark).round) if dark > 0.01
+    10.times do |i|
+      y = top - i * 22
+      glow = [[1.0 - (i - highlight).abs, 0.0].max, 1.0].min
+      rect(x - 4, y - 14, editor_chars(lines[i % 5]).length * 12 + 6, 20, [0, 170, 170], (255 * glow).round) if glow > 0.01
+      tone = (170 * (1.0 - glow)).round
+      label(x, y + 7, lines[i % 5], 16, [0, tone, tone])
+    end
+    label(32, top - 2 * 22 + 3, headers[1], 16, [0, 165, 165])
+    label(44, top - 7 * 22 + 3, headers[0], 16, [0, 165, 165])
+    # The two braces are taken directly from the current battle blueprint.
+    scene_primitives << { x: 162, y: 250, w: 18, h: 218,
+      path: 'sprites/nest/resources_5299979/phase_braces.png', scale_quality_enum: 0 }
   end
 
-  # The queue's shortest steps last about half a second, so the highlight has to
-  # arrive inside one step: quick dim, short slide, quick release.
-  PHASE_DIM_IN_TICKS = 18
-  PHASE_DIM_HOLD_TICKS = 12
-  PHASE_SLIDE_TICKS = 30
-  PHASE_ANIM_TICKS = 90
+  # Every phase change plays one slow beat, in the order the battle blueprint
+  # asks for: the board dims (leaving the list of phases lit), 120 ms pass, the
+  # highlight travels to the next line instead of appearing there, 270 ms pass,
+  # and only then does the dim lift. DragonRuby ticks 60 times a second.
+  PHASE_DIM_IN_TICKS = 6      # 100 ms into the dim
+  PHASE_DELAY_TICKS = 7       # the 120 ms pause before the highlight moves
+  PHASE_SLIDE_TICKS = 18      # 300 ms for a one-line step
+  PHASE_SLIDE_LINE_TICKS = 6  # every extra line adds a little travel time
+  PHASE_SLIDE_MAX_TICKS = 36
+  PHASE_SETTLE_TICKS = 16     # the 270 ms pause after the highlight lands
+  PHASE_DIM_OUT_TICKS = 6     # 100 ms out of the dim
 
-  def phase_highlight(index, queued = false)
-    @phase_anim ||= { index: index, position: index.to_f, target: index.to_f, elapsed: PHASE_ANIM_TICKS }
-    anim = @phase_anim
+  def phase_beat_ticks(anim)
+    PHASE_DELAY_TICKS + anim[:span] + PHASE_SETTLE_TICKS
+  end
+
+  def phase_slide_span(distance)
+    extra = [distance.round - 1, 0].max * PHASE_SLIDE_LINE_TICKS
+    [[PHASE_SLIDE_TICKS + extra, PHASE_SLIDE_MAX_TICKS].min, PHASE_SLIDE_TICKS].max
+  end
+
+  def phase_highlight(index)
+    anim = (@phase_anim ||= { index: index, position: index.to_f, from: index.to_f,
+                              target: index.to_f, elapsed: 1_000,
+                              span: PHASE_SLIDE_TICKS, dark: 0.0 })
     if anim[:index] != index
-      # A step from a running queue (the whole enemy turn, the attack sequence)
-      # would outrun the slide, so it snaps to its line instead of lagging.
-      snap = queued || anim[:elapsed] < PHASE_ANIM_TICKS
-      anim[:position] = index.to_f if snap
+      # A change that lands mid-beat keeps the dim up and re-targets the slide
+      # from wherever the highlight currently is, so even a queue of steps never
+      # teleports the highlight to its line.
+      anim[:from] = anim[:position]
       anim[:index] = index
       anim[:target] = index.to_f
-      anim[:elapsed] = snap ? PHASE_ANIM_TICKS : 0
-    elsif anim[:elapsed] < PHASE_ANIM_TICKS
+      anim[:elapsed] = 0
+      anim[:span] = phase_slide_span((anim[:target] - anim[:from]).abs)
+    elsif anim[:elapsed] < phase_beat_ticks(anim)
       anim[:elapsed] += 1
     end
     elapsed = anim[:elapsed]
-    slide_start = PHASE_DIM_IN_TICKS + PHASE_DIM_HOLD_TICKS
-    slide_end = slide_start + PHASE_SLIDE_TICKS
-    release_start = slide_end + PHASE_DIM_HOLD_TICKS
-    if elapsed < slide_start
-      position = anim[:position]
-    elsif elapsed < slide_end
-      ratio = (elapsed - slide_start).to_f / PHASE_SLIDE_TICKS
-      eased = ratio * ratio * (3 - 2 * ratio)
-      position = anim[:position] + (anim[:target] - anim[:position]) * eased
-    else
-      position = anim[:target]
-    end
+    slide_start = PHASE_DELAY_TICKS
+    slide_end = slide_start + anim[:span]
+    position = if elapsed < slide_start
+                 anim[:from]
+               elsif elapsed < slide_end
+                 ratio = (elapsed - slide_start).to_f / anim[:span]
+                 eased = ratio * ratio * (3 - 2 * ratio)
+                 anim[:from] + ((anim[:target] - anim[:from]) * eased)
+               else
+                 anim[:target]
+               end
     anim[:position] = position
-    dark = if elapsed < PHASE_DIM_IN_TICKS
-             elapsed.to_f / PHASE_DIM_IN_TICKS
-           elsif elapsed < release_start
-             1.0
-           elsif elapsed < PHASE_ANIM_TICKS
-             1.0 - (elapsed - release_start).to_f / (PHASE_ANIM_TICKS - release_start)
-           else
-             0.0
-           end
-    [position, dark]
+    if elapsed < slide_end + PHASE_SETTLE_TICKS
+      anim[:dark] = [anim[:dark] + 1.0 / PHASE_DIM_IN_TICKS, 1.0].min
+    else
+      anim[:dark] = [anim[:dark] - 1.0 / PHASE_DIM_OUT_TICKS, 0.0].max
+    end
+    [position, anim[:dark]]
   end
 
   # Four plain colour flashes, no fade: the deck slot and its caption turn red.

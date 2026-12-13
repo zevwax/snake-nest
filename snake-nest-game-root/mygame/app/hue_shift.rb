@@ -11,15 +11,21 @@ module SnakeNestHue
   SHIFT_CHOICES = PALETTE_SHIFTS
   DEFAULT_SHIFT = PALETTE_SHIFTS[0]
   SNOW_SHIFT = PALETTE_SHIFTS[0]
-  # The flakes are the cyan of palette #1 (#009aaa), not white: they are snow on
-  # a winter night of the drop, and the tint keeps them part of the palette.
-  SNOW_COLOR = [0, 154, 170]
+  # The drop paints the flakes itself: three 3x3 sprites authored in the
+  # documented cyan #00aaaa. The palette tint turns them into #009aaa, the cyan
+  # of palette #1, so the snow stays part of the winter night instead of turning
+  # into a separate white layer.
+  SNOW_SPRITES = ['snowflake1.png', 'snowflake2.png', 'snowflake3.png']
+  SNOW_SPRITE_ROOT = 'sprites/nest/resources_e3d2ddf/background/'
+  SNOW_SIZE = 3
   SNOW_FLAKES = 70
   # Three depth layers: the snow sits in front of the scenery, so a flake drifts
   # slower than the camera when it is far (0.6) and overtakes the scenery when it
   # is close (1.45).
   SNOW_PARALLAX = [0.6, 1.0, 1.45]
-  SNOW_PIXEL = 2
+  # One sprite pixel every other tick: the fall is half as fast as it used to be,
+  # which reads as drifting snow instead of a screen full of rain.
+  SNOW_FALL = 0.5
   SPRITE_ROOT = 'sprites/nest/'
 
   # The shift itself: a run paints each location with its own one, an online
@@ -196,20 +202,29 @@ module SnakeNestHue
   # offset of the current frame slides it sideways by its own parallax, while it
   # falls and wobbles on its own. Nothing repeats, because both the camera and
   # the fall paths are out of step.
+  # The flakes belong to palette #1. A screen change keeps them falling over the
+  # fade instead of wiping the field out for a moment, so the snowfall is
+  # continuous even between two screens.
+  def snow_visible?
+    hue_shift_degrees == SNOW_SHIFT || !@transition.nil?
+  end
+
   def snow_flakes(frame_index = 0)
-    return nil unless hue_shift_degrees == SNOW_SHIFT
+    return nil unless snow_visible?
     tick = Kernel.tick_count
     camera = SnakeNestBackgroundCamera.offset_at(frame_index.to_f + (tick % 6) / 6.0)
+    tint = hue_shift_tint || [255, 255, 255]
     flakes = []
     SNOW_FLAKES.times do |i|
       drift = 1 + (i % 3)
-      y = 720 - ((i * 97 + tick * drift) % 760)
+      y = (720 - ((i * 97 + tick * drift) * SNOW_FALL % 760)).round
       wobble = (Math.sin(((tick + (i * 31)) / 70.0)) * 24).round +
                (Math.sin(((tick + (i * 17)) / 23.0)) * 6).round
       parallax = SNOW_PARALLAX[i % SNOW_PARALLAX.length]
       x = ((i * 137) + wobble - (camera * parallax)).round % 1280
-      flakes << { x: x, y: y, w: SNOW_PIXEL, h: SNOW_PIXEL, path: :solid,
-                  r: SNOW_COLOR[0], g: SNOW_COLOR[1], b: SNOW_COLOR[2], a: 235 }
+      flakes << { x: x, y: y, w: SNOW_SIZE, h: SNOW_SIZE,
+                  path: SNOW_SPRITE_ROOT + SNOW_SPRITES[i % SNOW_SPRITES.length],
+                  r: tint[0], g: tint[1], b: tint[2], a: 235, scale_quality_enum: 0 }
     end
     flakes
   end

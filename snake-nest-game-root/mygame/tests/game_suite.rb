@@ -3915,7 +3915,7 @@ def test_global_background_is_beneath_every_screen_and_transition args, assert
     flakes = game.snow_flakes || []
     snow_layer = args.outputs.primitives[1, flakes.length]
     assert.equal! flakes.length, snow_layer.length, screen.to_s
-    assert.true! snow_layer.all? { |p| p[:path] == :solid && p[:w] == 2 && p[:h] == 2 }, screen.to_s + ' snow layer'
+    assert.true! snow_layer.all? { |p| p[:path].to_s.include?('/snowflake') && p[:w] == 3 && p[:h] == 3 }, screen.to_s + ' snow layer'
     assert.equal! :nest_scene, args.outputs.primitives[1 + flakes.length][:path], screen.to_s
     parts = args.outputs[:nest_scene].primitives
     assert.false! parts.any? { |p| p.is_a?(Hash) && p[:primitive_marker] == :solid && p[:x] == 0 && p[:y] == 0 && p[:w] == 1280 && p[:h] == 720 && (p[:a] || 255) == 255 }, screen.to_s
