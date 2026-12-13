@@ -368,7 +368,11 @@ module Main
   end
 
   def present_scene
-    background = background_frame(background_animation_tick(Kernel.tick_count))
+    animation_tick = background_animation_tick(Kernel.tick_count)
+    background = background_frame(animation_tick)
+    # Snow is painted into the moving scenery, so it needs the index of the
+    # frame that is on screen and, with it, the position of the camera.
+    @background_frame_index = (animation_tick / 6).to_i % SnakeNestBackgroundCamera::FRAMES
     if @background_previous_path && @background_previous_path != background
       $gtk.reset_sprite(@background_previous_path)
     end
@@ -384,7 +388,7 @@ module Main
     end
     @args.outputs.primitives << sky
     # Snow falls onto the scenery: above the background frames, below the scene.
-    render_snow
+    render_snow(@background_frame_index)
     @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
     alpha = transition_alpha
     if alpha > 0

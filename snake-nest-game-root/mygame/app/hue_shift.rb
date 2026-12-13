@@ -15,6 +15,10 @@ module SnakeNestHue
   # a winter night of the drop, and the tint keeps them part of the palette.
   SNOW_COLOR = [0, 154, 170]
   SNOW_FLAKES = 70
+  # Three depth layers: the snow sits in front of the scenery, so a flake drifts
+  # slower than the camera when it is far (0.6) and overtakes the scenery when it
+  # is close (1.45).
+  SNOW_PARALLAX = [0.6, 1.0, 1.45]
   SNOW_PIXEL = 2
   SPRITE_ROOT = 'sprites/nest/'
 
@@ -186,29 +190,32 @@ module SnakeNestHue
     primitives.each { |primitive| hue_shift_primitive!(primitive) }
   end
 
-  # Snow belongs to the shift 20 weather and is composited straight onto the
+  # Snow belongs to the default palette and is composited straight onto the
   # background frames, so the scene and the HUD cover it. One flake is one game
-  # pixel and the fall path wobbles with two out-of-step sines, so no flake repeats.
-  def snow_flakes
+  # pixel and it keeps its place in the world of background.gif: the camera
+  # offset of the current frame slides it sideways by its own parallax, while it
+  # falls and wobbles on its own. Nothing repeats, because both the camera and
+  # the fall paths are out of step.
+  def snow_flakes(frame_index = 0)
     return nil unless hue_shift_degrees == SNOW_SHIFT
     tick = Kernel.tick_count
+    camera = SnakeNestBackgroundCamera.offset_at(frame_index.to_f + (tick % 6) / 6.0)
     flakes = []
     SNOW_FLAKES.times do |i|
       drift = 1 + (i % 3)
       y = 720 - ((i * 97 + tick * drift) % 760)
       wobble = (Math.sin(((tick + (i * 31)) / 70.0)) * 24).round +
                (Math.sin(((tick + (i * 17)) / 23.0)) * 6).round
-      x = ((i * 137) % 1280) + wobble
-      x -= 1280 while x < 0
-      x -= 1280 while x >= 1280
+      parallax = SNOW_PARALLAX[i % SNOW_PARALLAX.length]
+      x = ((i * 137) + wobble - (camera * parallax)).round % 1280
       flakes << { x: x, y: y, w: SNOW_PIXEL, h: SNOW_PIXEL, path: :solid,
                   r: SNOW_COLOR[0], g: SNOW_COLOR[1], b: SNOW_COLOR[2], a: 235 }
     end
     flakes
   end
 
-  def render_snow
-    flakes = snow_flakes
+  def render_snow(frame_index = 0)
+    flakes = snow_flakes(frame_index)
     return unless flakes
     flakes.each { |flake| @args.outputs.primitives << flake }
   end
