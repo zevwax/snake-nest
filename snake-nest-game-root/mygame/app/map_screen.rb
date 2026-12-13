@@ -151,7 +151,7 @@ module SnakeNestMapScreen
   end
 
   # The route lines are the drop's animated tile repeated, never stretched. They
-  # start at the edge of a plate and end at the edge of the next one, and each
+  # start at the edge of a symbol and end at the edge of the next one, and each
   # tile is a quad of its own texture so the 24x4 sprite is not drawn as one
   # rotated bitmap.
   def map_route(from, to)
@@ -163,16 +163,27 @@ module SnakeNestMapScreen
     return if length <= 0
     ux = dx / length
     uy = dy / length
-    inset = [(BOX_W / 2.0) / ux.abs, (BOX_H / 2.0) / uy.abs, length / 2.0].min
-    span = length - (inset * 2)
+    # The line starts at the edge of the symbol itself, not at the edge of the
+    # plate it stands on, and ends at the edge of the next symbol.
+    start = [map_symbol_reach(from, ux, uy), length / 2.0].min
+    finish = [map_symbol_reach(to, ux, uy), length / 2.0].min
+    span = length - start - finish
     return if span < TILE_DRAW_W
     state = map_route_active?(from, to) ? 'active' : 'inactive'
     frame = ((Kernel.tick_count / LINE_FRAME_TICKS) % LINE_FRAMES).to_s.rjust(2, '0')
     path = "#{MAP_ART}other/line/#{state}/#{frame}.png"
     (span / TILE_DRAW_W).floor.times do |index|
-      distance = inset + ((index + 0.5) * TILE_DRAW_W)
+      distance = start + ((index + 0.5) * TILE_DRAW_W)
       map_line_tile(a[:x] + (ux * distance), a[:y] + (uy * distance), ux, uy, path)
     end
+  end
+
+  # How far the symbol of a node reaches from its centre towards a direction:
+  # the rectangle of its own art, not the plate of the box.
+  def map_symbol_reach(key, ux, uy)
+    art = map_node_art(key)
+    width, height = Main::MAP_ART_SIZE[art] || Main::MAP_ART_SIZE_DEFAULT
+    [(width / 2.0) / ux.abs, (height / 2.0) / uy.abs].min
   end
 
   def map_line_tile(cx, cy, ux, uy, path)
