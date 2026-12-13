@@ -4278,14 +4278,17 @@ def test_music_playlist_boss_fades_and_resumes args, assert
   game = new_game
   game.tick args
   audio = args.audio
-  assert.equal! 'sounds/music/Rattlesnake.mp3', audio[:music][:input]
+  assert.equal! 'sounds/music/Campfire.mp3', audio[:music][:input]
   assert.equal! false, !!audio[:music][:looping]
+  audio[:music] = nil
+  game.music_update
+  assert.equal! 'sounds/music/Rattlesnake.mp3', audio[:music][:input]
   audio[:music] = nil
   game.music_update
   assert.equal! 'sounds/music/Jesse_Gallagher_Maestro_Tlakaelel.mp3', audio[:music][:input]
   audio[:music] = nil
   game.music_update
-  assert.equal! 'sounds/music/Rattlesnake.mp3', audio[:music][:input]
+  assert.equal! 'sounds/music/Campfire.mp3', audio[:music][:input], 'the three tracks loop'
   game.instance_variable_set(:@boss_battle, true)
   game.instance_variable_set(:@screen, :battle)
   game.instance_variable_set(:@transition, nil)
@@ -4296,10 +4299,10 @@ def test_music_playlist_boss_fades_and_resumes args, assert
   assert.equal! true, audio[:music][:looping]
   game.instance_variable_set(:@transition, { to: :encounter_result, elapsed: 0 })
   60.times { game.music_update }
-  assert.equal! 'sounds/music/Jesse_Gallagher_Maestro_Tlakaelel.mp3', audio[:music][:input]
+  assert.equal! 'sounds/music/Jesse_Gallagher_Maestro_Tlakaelel.mp3', audio[:music][:input], 'the playlist resumes after the boss'
   audio[:music] = nil
   game.music_update
-  assert.equal! 'sounds/music/Rattlesnake.mp3', audio[:music][:input]
+  assert.equal! 'sounds/music/Campfire.mp3', audio[:music][:input]
   assert.equal! 'sounds/ambient/ambient.mp3', audio[:theme][:input]
 end
 
@@ -4310,10 +4313,10 @@ def test_music_does_not_play_boss_in_online_or_shop args, assert
   game.instance_variable_set(:@screen, :shop)
   game.instance_variable_set(:@transition, nil)
   65.times { game.music_update }
-  assert.equal! 'sounds/music/Rattlesnake.mp3', args.audio[:music][:input]
+  assert.equal! 'sounds/music/Campfire.mp3', args.audio[:music][:input]
   game.instance_variable_set(:@screen, :online_battle)
   65.times { game.music_update }
-  assert.equal! 'sounds/music/Rattlesnake.mp3', args.audio[:music][:input]
+  assert.equal! 'sounds/music/Campfire.mp3', args.audio[:music][:input]
 end
 
 def test_deck_drag_highlights_entire_valid_hand_offline args, assert

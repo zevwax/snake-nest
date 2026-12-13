@@ -132,3 +132,11 @@ red/cyan:
   Клик по-прежнему не забирает фокус у поля.
 * Настройки: строка PIXEL PERFECT больше не кнопка «TURN ON/TURN OFF», а
   чекбокс `regular/enabled_*`; слово состояния ON/OFF осталось.
+
+## Музыка (`audio/music`, дроп `3f99a57`)
+
+Плейлист стал из трёх треков: `Campfire` → `Rattlesnake` →
+`Jesse_Gallagher_Maestro_Tlakaelel`, по кругу. `Campfire.mp3` (7,7 МБ) лежит в
+`sounds/music/`. На партии босса по-прежнему включается `The_Wick` с фейдами;
+после босса плейлист продолжается не с начала, а с `Maestro Tlakaelel`
+(`AFTER_BOSS_TRACK = 2`), и дальше снова три трека с `Campfire`.

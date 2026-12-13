@@ -1,6 +1,10 @@
 # Music sequence and boss transitions from resources/audio/music/info.txt.
 module SnakeNestMusic
-  MUSIC_TRACKS = ['sounds/music/Rattlesnake.mp3', 'sounds/music/Jesse_Gallagher_Maestro_Tlakaelel.mp3']
+  # Campfire, Rattlesnake, Jesse Gallagher - Maestro Tlakaelel, in that order and
+  # for ever; the boss track replaces them only while the boss round lasts.
+  MUSIC_TRACKS = ['sounds/music/Campfire.mp3', 'sounds/music/Rattlesnake.mp3',
+                  'sounds/music/Jesse_Gallagher_Maestro_Tlakaelel.mp3']
+  AFTER_BOSS_TRACK = 2
   BOSS_MUSIC = 'sounds/music/The_Wick.mp3'
   MUSIC_FADE_TICKS = 60
 
@@ -187,13 +191,14 @@ module SnakeNestMusic
       if @music_fade <= 0 || !track
         @music_mode = desired
         @music_fade = nil
-        # After a boss, the second track begins from the start.
-        music_start_track(desired == :normal ? 1 : 0, desired == :boss)
+        # After a boss the playlist resumes at Maestro Tlakaelel, then loops the
+        # three tracks from Campfire again.
+        music_start_track(desired == :normal ? AFTER_BOSS_TRACK : 0, desired == :boss)
       end
     else
       @music_fade = nil
       if !@args.audio[:music]
-        music_start_track(@music_mode == :normal ? ((@music_track_index || 0) + 1) % 2 : 0, @music_mode == :boss)
+        music_start_track(@music_mode == :normal ? ((@music_track_index || 0) + 1) % MUSIC_TRACKS.length : 0, @music_mode == :boss)
       end
       @args.audio[:music][:gain] = volume_gain(:music)
     end
