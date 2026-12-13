@@ -1,8 +1,10 @@
 играть на фоне по кругу в порядке:
+Campfire
 Rattlesnake
 Jesse_Gallagher_Maestro_Tlakaelel
 
-Только на боссе локации нужно делать fading out из этой пары треков и включать The_Wick, играть трек по кругу пока идет партия против босса локации. Когда партия против босса закончилась нужно делать fading out из The_Wick и включать сначала трек Jesse_Gallagher_Maestro_Tlakaelel а после него дальше снова 2 трека по кругу:
+Только на боссе локации нужно делать fading out из этой пары треков и включать The_Wick, играть трек по кругу пока идет партия против босса локации. Когда партия против босса закончилась нужно делать fading out из The_Wick и включать сначала трек Jesse_Gallagher_Maestro_Tlakaelel а после него дальше снова 3 трека по кругу:
 
+Campfire
 Rattlesnake
 Jesse_Gallagher_Maestro_Tlakaelel
