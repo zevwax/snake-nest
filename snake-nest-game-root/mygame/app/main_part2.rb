@@ -144,14 +144,66 @@ module Main
   LOGO_W = 167
   LOGO_H = 88
   LOGO_FRAME_TICKS = 15 # 250 ms per frame at DragonRuby's 60 Hz
+  LOGO_FRAME_FILES = ['snake_nest_logo_00', 'snake_nest_logo_01']
 
   # The mark is centered between the top edge of the screen and its middle:
   # (720 + 360) / 2 = 540 is the middle of the logo, so its bottom is 452.
   def menu_logo(bottom_y = 452)
-    frame = (Kernel.tick_count / LOGO_FRAME_TICKS) % 2
-    scene_primitives << { x: 640 - LOGO_W, y: bottom_y, w: LOGO_W * 2, h: LOGO_H * 2,
-      path: "sprites/nest/logo/snake_nest_logo_#{frame.to_s.rjust(2, '0')}.png",
-      scale_quality_enum: 0 }
+    warm_logo_sprites
+    frame = (Kernel.tick_count / LOGO_FRAME_TICKS).to_i % LOGO_FRAME_FILES.length
+    path, tint = logo_frame_path(frame)
+    return unless path
+    mark = { x: 640 - LOGO_W, y: bottom_y, w: LOGO_W * 2, h: LOGO_H * 2,
+             path: path, scale_quality_enum: 0 }
+    if tint
+      # The tint is the final colour, so the palette pass must not swap the path.
+      mark[:r], mark[:g], mark[:b] = tint
+      mark[:hue_locked] = true
+    end
+    scene_primitives << mark
+  end
+
+  # DragonRuby caches sprite lookups, a failed one too: a game that was already
+  # running when the frames of the drop arrived keeps drawing the checkerboard
+  # of a missing sprite. The record is dropped once, so the mark is read from
+  # the disk again even without restarting the game.
+  def warm_logo_sprites
+    return if @logo_sprites_warm
+    @logo_sprites_warm = true
+    return if $gtk.nil?
+    LOGO_FRAME_FILES.each do |file|
+      plain = "sprites/nest/logo/#{file}.png"
+      $gtk.reset_sprite(plain)
+      shifted = hue_shift_asset_path(plain)
+      $gtk.reset_sprite(shifted) if shifted != plain
+    end
+  rescue StandardError
+    nil
+  end
+
+  # The pre-rotated frames are generated from the plain ones, so a frame that is
+  # missing from the build falls back to the plain art with the palette tint
+  # instead of leaving the missing-sprite checkerboard on the screen.
+  def logo_frame_path(frame)
+    @logo_frame_paths ||= {}
+    file = LOGO_FRAME_FILES[frame % LOGO_FRAME_FILES.length]
+    return @logo_frame_paths[file] if @logo_frame_paths.key?(file)
+    plain = "sprites/nest/logo/#{file}.png"
+    shifted = hue_shift_asset_path(plain)
+    result = if shifted != plain && sprite_file?(shifted)
+               [shifted, nil]
+             elsif sprite_file?(plain)
+               [plain, hue_shift_tint]
+             end
+    puts "[logo] #{plain} is missing from this build" if result.nil? && !$gtk.nil?
+    @logo_frame_paths[file] = result
+  end
+
+  def sprite_file?(path)
+    return true if $gtk.nil?
+    !$gtk.stat_file(path).nil?
+  rescue StandardError
+    true
   end
 
   def menu

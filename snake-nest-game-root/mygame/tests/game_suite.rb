@@ -5943,4 +5943,3 @@ def test_settings_screen_has_a_pixel_perfect_toggle args, assert
     assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('/ui/checkboxes/regular/enabled_') }, language
   end
 end
-

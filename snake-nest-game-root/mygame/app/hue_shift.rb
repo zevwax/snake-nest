@@ -186,6 +186,8 @@ module SnakeNestHue
   # or tinted. Every drawn colour in the game is one of the two documented hues.
   def hue_shift_primitive!(primitive)
     return unless primitive.is_a?(Hash)
+    # A primitive drawn with its final colours (the logo fallback) is left alone.
+    return if primitive[:hue_locked]
     # A colour on a sprite is its mask colour (glyph atlases, dice), so it moves
     # too; the sprite pass then swaps or tints the picture itself.
     hue_shift_color_keys!(primitive)
