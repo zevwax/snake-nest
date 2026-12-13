@@ -105,9 +105,10 @@ module Main
     enabled && hit?(hit_x, y, hit_width, h)
   end
 
+  # Every screen used to open with a 60 px bar across the top, but it never held
+  # any text: the title and subtitle arguments went unused, so the bar only ate
+  # the scenery. The call sites stay, the strip is gone.
   def frame(title, subtitle)
-    rect(0, 660, 1280, 60, [0, 20, 20])
-    rect(0, 658, 1280, 2, [0, 135, 135])
   end
 
   # Text glyphs use their source pixels at 2×2; positions are logical integers.

@@ -5947,6 +5947,26 @@ def test_deck_screen_has_no_empty_top_header args, assert
   assert.true! scene.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_0 }
 end
 
+def test_no_screen_draws_an_empty_top_header args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.start_battle
+  348.times { game.update_battle_animation }
+  [:menu, :map, :battle, :online_battle, :auth_choice, :account_settings, :account_devices,
+   :settings, :sound, :difficulty, :glossary, :deck, :play, :online].each do |screen|
+    game.instance_variable_set(:@screen, screen)
+    game.instance_variable_set(:@transition, nil)
+    args.outputs[:nest_scene].primitives.clear
+    game.render_scene(false)
+    scene = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+    header = scene.any? { |p| p[:path] == :solid && p[:x] == 0 && p[:y] == 660 && p[:w] == 1280 && p[:h] == 60 }
+    divider = scene.any? { |p| p[:path] == :solid && p[:x] == 0 && p[:y] == 658 && p[:w] == 1280 && p[:h] == 2 }
+    assert.true! !header, screen.to_s + ' keeps the top free'
+    assert.true! !divider, screen.to_s + ' keeps the divider out'
+  end
+end
+
 def test_card_names_match_reference_plate_and_never_overflow args, assert
   game = new_game
   game.tick args

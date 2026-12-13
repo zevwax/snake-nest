@@ -495,8 +495,6 @@ module SnakeNestAccount
   end
 
   def account_settings_screen
-    rect(0, 660, 1280, 60, [0, 20, 20])
-    rect(0, 658, 1280, 2, [0, 135, 135])
     if (@account_confirmed_email || '').empty? && @account_focus == :password
       @account_focus = nil
       @editor_field = nil
