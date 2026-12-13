@@ -31,8 +31,8 @@ module SnakeNestBattlePhases
     end
   end
 
-  # While a side burns, its plates are replaced by the fire animation: the
-  # plate art must not sit underneath the flames waiting for them to finish.
+  # While a side burns, its scales are replaced by the fire animation: the
+  # scale art must not sit underneath the flames waiting for them to finish.
   def burning_plates?(enemy)
     event = @net_animation || @animation
     return false unless event && event[:type] == :phase_burn
@@ -151,9 +151,9 @@ module SnakeNestBattlePhases
   def render_battle_phases(online = false, view = nil)
     idx = battle_phase_index(online, view)
     lines = if @language == 'ru'
-      ['+2 пластины', 'Розыгрыш карт', 'Взять 1 карту', 'Карты атакуют', 'Сгорание пластин']
+      ['+2 чешуйки', 'Розыгрыш карт', 'Взять 1 карту', 'Карты атакуют', 'Сгорание чешуек']
     else
-      ['+2 Plates', 'Play cards', 'Draw 1 card', 'Cards attack', 'Plates burn']
+      ['+2 Scales', 'Play cards', 'Draw 1 card', 'Cards attack', 'Scales burn']
     end
     headers = @language == 'ru' ? ['ВАШ ХОД', 'ХОД ВРАГА'] : ['YOUR TURN', 'ENEMY TURN']
     # The current blueprint places the opponent's five phases above ours.
@@ -257,9 +257,8 @@ module SnakeNestBattlePhases
     frame = ((Kernel.tick_count / 6).to_i % 6).to_s.rjust(2, '0')
     decks.each do |x|
       scene_primitives << { x: x, y: Main::PLAYER_HAND_Y, w: Main::CARD_W, h: Main::CARD_H, path: "sprites/nest/resources_b3e8b69/card_slots/frames/available_#{frame}.png", scale_quality_enum: 0 }
-      rect(x + 4, Main::PLAYER_HAND_Y + 52, Main::CARD_W - 8, 38, [0, 0, 0], 220)
-      label(x + Main::CARD_W / 2, Main::PLAYER_HAND_Y + 81, @language == 'ru' ? 'ВЗЯТЬ' : 'DRAW', 16, [0, 220, 220], 1)
-      label(x + Main::CARD_W / 2, Main::PLAYER_HAND_Y + 61, @language == 'ru' ? 'КАРТУ' : 'CARD', 16, [0, 220, 220], 1)
+      glyph_cell_text(x + Main::CARD_W / 2, Main::PLAYER_HAND_Y + 81, @language == 'ru' ? 'ВЗЯТЬ' : 'DRAW')
+      glyph_cell_text(x + Main::CARD_W / 2, Main::PLAYER_HAND_Y + 61, @language == 'ru' ? 'КАРТУ' : 'CARD')
     end
   end
 end

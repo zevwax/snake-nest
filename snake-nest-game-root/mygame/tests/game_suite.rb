@@ -733,7 +733,7 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_slots/frames/unavailable_') }
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'Slot' && p[:r] == 255 && p[:g] == 0 }
   game.instance_variable_set(:@language, 'ru')
-  assert.equal! 'пластин', game.translate('plates')
+  assert.equal! 'чешуек', game.translate('scales')
   assert.equal! 'сброса', game.translate('discard')
   game.instance_variable_set(:@energy, 1)
   assert.equal! [:siren, :occupied, :energy, :siren, nil], game.battle_drop_targets.map { |target| target[:reason] }
@@ -1121,7 +1121,7 @@ def test_localization_and_custom_font args, assert
   assert.equal! 'PLAY', game.translate('PLAY')
   game.instance_variable_set(:@language, 'ru')
   assert.equal! 'ИГРАТЬ', game.translate('PLAY')
-  assert.equal! 'ПЛАСТИНЫ ВРАГА  2', game.translate('ENEMY PLATES  2')
+  assert.equal! 'ЧЕШУЙКИ ВРАГА  2', game.translate('ENEMY SCALES  2')
   assert.equal! 'Ячейка занята', game.translate('Lane occupied')
   assert.equal! 'Простой змей без сигила.', game.translate('A simple snake. No sigil.')
   args.outputs[:nest_scene].primitives.clear
@@ -3385,7 +3385,7 @@ def test_error_notices_are_translated_in_russian args, assert
     'Progress could not be encoded. No data was overwritten.', 'Invalid server progress. Local data was kept.',
     'Search interrupted. Please retry.', 'Playtime could not be saved.', 'Voucher report could not be saved.',
     'Voucher report failed; will retry.', 'Voucher report timed out; will retry.', 'Voucher report could not be read.',
-    'Ranking unavailable.', 'Lane blocked. An opposing SIREN can force a lane.', 'Not enough energy this turn.',
+    'Ranking unavailable.', 'Lane blocked. An opposing SIREN can force a lane.', 'Not enough scales this turn.',
     'Those cards cannot be combined.', 'Update required', 'Invalid deck', 'Session expired'
   ]
   game.instance_variable_set(:@language, 'ru')
@@ -5234,6 +5234,37 @@ def test_victory_and_duplicate_screen_omit_requested_labels args, assert
   texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
   assert.true! texts.include?('1x / 1D6')
   assert.true! texts.include?('2x / 2D6')
+end
+
+def test_slot_captions_use_black_glyph_cells args, assert
+  game = new_game
+  game.tick args
+  args.outputs[:nest_scene].primitives.clear
+  game.glyph_cell_text(400, 200, 'Draw card', [0, 220, 220])
+  prims = args.outputs[:nest_scene].primitives
+  # One key per glyph: a one-pixel frame, a black fill inside it, then the glyph.
+  frames = prims.select { |p| p.is_a?(Hash) && p[:path] == :solid && p[:w] == 12 && p[:h] == 16 }
+  fills = prims.select { |p| p.is_a?(Hash) && p[:path] == :solid && p[:w] == 10 && p[:h] == 14 && p[:g] == 0 }
+  assert.equal! 8, frames.length
+  assert.equal! 8, fills.length
+  assert.equal! [12, 16], [frames[0][:w], frames[0][:h]]
+  assert.equal! [10, 14], [fills[0][:w], fills[0][:h]]
+  assert.equal! [1, 1], [fills[0][:x] - frames[0][:x], fills[0][:y] - frames[0][:y]]
+  # The frame is a dimmed copy of the text colour, the fill is fully black.
+  assert.true! frames[0][:g] > 0 && frames[0][:g] < 220
+  assert.equal! 255, fills[0][:a]
+  # No translucent panel behind the whole line any more.
+  assert.equal! 0, prims.count { |p| p.is_a?(Hash) && p[:path] == :solid && p[:a] != 255 }
+  glyphs = prims.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') }
+  assert.equal! 8, glyphs.length
+  assert.equal! 'Draw card', glyphs[0][:semantic_text]
+  # A space keeps the grid going without drawing an empty key.
+  args.outputs[:nest_scene].primitives.clear
+  game.glyph_cell_text(400, 200, 'a b', [255, 0, 0])
+  keys = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == :solid && p[:w] == 12 }
+  assert.equal! 2, keys.length
+  assert.equal! 24, keys[1][:x] - keys[0][:x]
+  assert.true! keys[0][:r] > keys[0][:g]
 end
 
 def test_battle_phase_labels_and_finish_fit_blueprint_frames args, assert

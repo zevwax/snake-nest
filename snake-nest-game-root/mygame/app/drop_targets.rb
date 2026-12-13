@@ -122,7 +122,7 @@ module SnakeNestDropTargets
   end
 
   DROP_REASON_LINES = {
-    energy: ['Need', 'more', 'plates'],
+    energy: ['Need', 'more', 'scales'],
     occupied: ['Slot', 'taken'],
     siren: ['Siren', 'lane', 'only'],
     discard: ['This card', 'cannot be', 'discarded']
@@ -141,9 +141,8 @@ module SnakeNestDropTargets
       next unless reason
       lines = DROP_REASON_LINES[reason]
       height = lines.length * 20 + 4
-      rect(x + 3, y + (h - height) / 2, w - 6, height, [0, 0, 0], 220)
       lines.each_with_index do |line, i|
-        label(x + w / 2, y + (h + height) / 2 - 2 - i * 20, line, 18, [255, 0, 0], 1)
+        glyph_cell_text(x + w / 2, y + (h + height) / 2 - 2 - i * 20, line, [255, 0, 0])
       end
     end
   end

@@ -13,7 +13,7 @@ module SnakeNestResourceCards
     'GLITCH' => 'May be played left or right of the board.',
     'SIREN' => 'Forces a play opposite this card.',
     'HACKER' => 'Enter your email to repel the cyberattack.',
-    'NUTRITIOUS' => 'Discard for 2 plates instead of 1.'
+    'NUTRITIOUS' => 'Discard for 2 scales instead of 1.'
   }
 
   def resource_sigil_name(sigil)

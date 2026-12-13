@@ -495,6 +495,33 @@ module Main
     scene_primitives << { x: x, y: y, w: w, h: h, r: color[0], g: color[1], b: color[2], primitive_marker: :border }
   end
 
+  # Captions inside a dashed slot frame get one key per glyph instead of a
+  # translucent panel behind the whole line: black fill, one-pixel frame.
+  GLYPH_CELL_W = 12
+  GLYPH_CELL_H = 16
+  # The frame is a dimmed copy of the text colour so the glyph stays legible.
+  GLYPH_CELL_FRAME = 0.4
+
+  def glyph_cell_text(center_x, baseline_y, text, color = [0, 220, 220])
+    value = translate(text.to_s)
+    chars = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }
+    return if chars.empty?
+    left = (center_x - chars.length * GLYPH_CELL_W / 2.0).round
+    top = (baseline_y - 21).round
+    frame = color.map { |c| (c * GLYPH_CELL_FRAME).round }
+    chars.each_with_index do |char, i|
+      next if char == ' '
+      src = card_glyph_position(char)
+      x0 = left + i * GLYPH_CELL_W
+      rect(x0, top, GLYPH_CELL_W, GLYPH_CELL_H, frame)
+      rect(x0 + 1, top + 1, GLYPH_CELL_W - 2, GLYPH_CELL_H - 2, [0, 0, 0])
+      scene_primitives << { x: x0, y: top, w: GLYPH_CELL_W, h: GLYPH_CELL_H,
+        path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: src[0], source_y: 384 - src[1] - 8,
+        source_w: 6, source_h: 8, r: color[0], g: color[1], b: color[2], scale_quality_enum: 0,
+        semantic_text: i == 0 ? value : nil }
+    end
+  end
+
   # Each glyph uses 2×2 logical pixels, with independently positioned origins.
   def label(x, y, text, size = 18, color = [0, 220, 220], align = 0)
     value = translate(text.to_s).gsub('—', '-').gsub('–', '-')

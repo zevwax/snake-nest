@@ -9,13 +9,13 @@ module SnakeNestLocalization
     'RUBIES' => 'РУБИНЫ', 'PLAYER' => 'ИГРОК', 'OPPONENT' => 'СОПЕРНИК', 'COMPUTER' => 'КОМПЬЮТЕР',
     'DISCARD' => 'СБРОС', 'HAND' => 'РУКА', 'TABLE' => 'СТОЛ',
     'MOUSE' => 'МЫШЬ', 'NUTRITIOUS' => 'ПИТАТЕЛЬНЫЙ', 'SIDE' => 'САЙД', 'MAIN' => 'ОСНОВНАЯ', 'SIDE DECK' => 'САЙД КОЛОДА', 'MAIN DECK' => 'ОСН. КОЛОДА',
-    'NUTRITIOUS - Discard from hand for 2 plates.' => 'ПИТАТЕЛЬНЫЙ - За сброс с руки даёт 2 пластины.',
+    'NUTRITIOUS - Discard from hand for 2 scales.' => 'ПИТАТЕЛЬНЫЙ - За сброс с руки даёт 2 чешуйки.',
     'Play a card or drag a deck card into your hand.' => 'Разыграй карту или перетащи карту из колоды в руку.',
     'GLITCH - Can be played outside the field and attacks directly.' => 'ГЛИТЧ - Можно разыграть за пределами поля. Бьёт напрямую.',
     'GET HACKER VOUCHER' => 'ПОЛУЧИТЬ ВАУЧЕР ХАКЕР', 'GLITCH' => 'ГЛИТЧ',
     'HACKER' => 'ХАКЕР', 'BALLAST' => 'БАЛЛАСТ', 'KILL HACKER' => 'УБИТЬ ХАКЕРА', 'CLOSE' => 'ЗАКРЫТЬ',
     'TRUSTED DEVICES' => 'ДОВЕРЕННЫЕ УСТРОЙСТВА', 'DELETE' => 'УДАЛИТЬ',
-    'Need' => 'Нужно', 'more' => 'больше', 'plates' => 'пластин',
+    'Need' => 'Нужно', 'more' => 'больше', 'scales' => 'чешуек',
     'Slot' => 'Ячейка', 'taken' => 'занята', 'Siren' => 'Сирена', 'lane' => 'другая', 'only' => 'ячейка',
     'Cannot' => 'Нет', 'discard' => 'сброса',
     'Trust this device' => 'Доверять этому устройству',
@@ -104,7 +104,7 @@ module SnakeNestLocalization
     'Not your turn' => 'Сейчас не твой ход', 'Invalid card or lane' => 'Недопустимая карта или ячейка',
     'Invalid hand card' => 'Недопустимая карта в руке', 'Invalid board card' => 'Недопустимая карта на столе',
     'Lane occupied' => 'Ячейка занята', 'Siren requires its opposing lane' => 'Сирена требует играть напротив неё',
-    'Not enough energy' => 'Недостаточно пластин',
+    'Not enough scales' => 'Недостаточно чешуек', 'Not enough energy' => 'Недостаточно чешуек',
     'YOUR TURN' => 'ТВОЙ ХОД', 'OPPONENT TURN' => 'ХОД СОПЕРНИКА', 'END TURN' => 'ЗАКОНЧИТЬ ХОД',
     'RETREAT' => 'ОТСТУПИТЬ', 'Leaving the duel...' => 'Выход из дуэли...', 'The duel is over.' => 'Дуэль завершена.',
     'YOU WIN' => 'ПОБЕДА', 'DEFEAT' => 'ПОРАЖЕНИЕ', 'ENCOUNTER COMPLETE' => 'ВСТРЕЧА ЗАВЕРШЕНА',
@@ -122,11 +122,12 @@ module SnakeNestLocalization
     'MERGE' => 'ОБЪЕДИНИТЬ', 'REMOVE' => 'УДАЛИТЬ', 'SACRIFICE' => 'ЖЕРТВА', 'RIVER' => 'РЕКА', 'TREASURE' => 'СОКРОВИЩЕ',
     'Drag a card onto an empty lane.' => 'Перетащи карту в пустую ячейку.', 'Dealing cards...' => 'Раздача карт...',
     'Lane blocked. An opposing SIREN can force a lane.' => 'Ячейка недоступна: сирена может ограничивать розыгрыш.',
-    'Not enough energy this turn.' => 'Недостаточно пластин.', 'Playing a card...' => 'Розыгрыш карты...',
+    'Not enough scales this turn.' => 'Недостаточно чешуек.', 'Not enough energy this turn.' => 'Недостаточно чешуек.',
+    'Playing a card...' => 'Розыгрыш карты...',
     'Resolving attacks...' => 'Карты атакуют...', 'Play another card or end your turn.' => 'Разыграй карту или заверши ход.',
-    'Your turn. You have 2 plates.' => 'Твой ход. У тебя 2 пластины.',
-    'A new card and 2 plates. The nest watches.' => 'Новая карта и 2 пластины. Гнездо наблюдает.',
-    'No card drawn. You have 2 plates.' => 'Карта не получена. У тебя 2 пластины.',
+    'Your turn. You have 2 scales.' => 'Твой ход. У тебя 2 чешуйки.',
+    'A new card and 2 scales. The nest watches.' => 'Новая карта и 2 чешуйки. Гнездо наблюдает.',
+    'No card drawn. You have 2 scales.' => 'Карта не получена. У тебя 2 чешуйки.',
     'The run is over. Temporary cards are lost.' => 'Забег окончен. Временные карты потеряны.',
     'CHOOSE CARDS' => 'ВЫБОР КАРТ', 'Choose one of three cards.' => 'Выбери одну из трёх карт.',
     'Combine two matching cards.' => 'Объедини две одинаковые карты.', 'Remove a card for this run.' => 'Удали карту до конца забега.',
@@ -146,7 +147,7 @@ module SnakeNestLocalization
     'CREEP' => 'СЛЕПОЙ', 'DOUBLET' => 'ДУПЛЕТ', 'DRAGON' => 'ДРАКОН',
     'May be played left or right of the board.' => 'Можно разыграть левее или правее стола.',
     'Enter your email to repel the cyberattack.' => 'Чтобы отразить кибератаку необходимо ввести почту.',
-    'Discard for 2 plates instead of 1.' => 'При сбросе приносит 2 пластины вместо 1.',
+    'Discard for 2 scales instead of 1.' => 'При сбросе приносит 2 чешуйки вместо 1.',
     'DEAD MEAT' => 'МЁРТВОЕ МЯСО', 'FORKED' => 'РАЗДВОЕННЫЙ', 'ALPHA' => 'АЛЬФА', 'VENOM' => 'ЛИШЁННЫЙ ОБЪЯТИЙ',
     'SIREN' => 'СИРЕНА', 'THICK SKIN' => 'ТОЛСТАЯ КОЖА', 'COBRA' => 'КОБРА', 'FLYER' => 'ЛЕТУН',
     'MASOCHIST' => 'МАЗОХИСТ', 'ANTEATER' => 'МУРАВЬЕД', 'MOON SNAKE' => 'ЛУННЫЙ ПОЛОЗ',
@@ -166,11 +167,11 @@ module SnakeNestLocalization
     return RU[text] if RU.key?(text)
     value = text.dup
     replacements = [
-      ['ENEMY PLATES', 'ПЛАСТИНЫ ВРАГА'], ['ENEMY HP', 'ЗДОРОВЬЕ ВРАГА'], ['YOUR HP', 'ТВОЁ ЗДОРОВЬЕ'],
+      ['ENEMY SCALES', 'ЧЕШУЙКИ ВРАГА'], ['ENEMY HP', 'ЗДОРОВЬЕ ВРАГА'], ['YOUR HP', 'ТВОЁ ЗДОРОВЬЕ'],
       ['RUN DECK', 'КОЛОДА'], ['RESERVE PAGE', 'СТРАНИЦА ЗАПАСА'], ['RESERVE', 'ЗАПАС'],
       ['Found vouchers to save:', 'Найдено ваучеров для сохранения:'], ['Reached the river.', 'Река достигнута.'],
       ['found voucher(s) saved.', 'найденных ваучеров сохранено.'], ['ENCOUNTER', 'ВСТРЕЧА'], ['BOSS', 'БОСС'],
-      ['PLATES', 'ПЛАСТИНЫ'], ['RUBIES', 'РУБИНЫ'], ['TURN', 'ХОД'], ['PAGE', 'СТРАНИЦА'], [' OF ', ' ИЗ ']
+      ['SCALES', 'ЧЕШУЙКИ'], ['RUBIES', 'РУБИНЫ'], ['TURN', 'ХОД'], ['PAGE', 'СТРАНИЦА'], [' OF ', ' ИЗ ']
     ]
     replacements.each { |from, to| value = value.gsub(from, to) }
     value

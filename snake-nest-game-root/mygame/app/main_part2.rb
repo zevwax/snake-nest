@@ -1444,7 +1444,7 @@ module Main
       @battle_message_error = true
       error_notify(@message)
     elsif CARDS[id][:cost] > @energy
-      @message = 'Not enough energy this turn.'
+      @message = 'Not enough scales this turn.'
       @battle_message_error = true
       error_notify(@message)
     else
@@ -1719,7 +1719,7 @@ module Main
     when :new_turn
       @turn += 1
       @energy = 2
-      @message = 'Your turn. You have 2 plates.'
+      @message = 'Your turn. You have 2 scales.'
       @battle_message_error = false
     end
   end

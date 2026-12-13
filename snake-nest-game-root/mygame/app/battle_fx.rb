@@ -6,7 +6,7 @@ module SnakeNestBattleFx
   GLITCH_TICKS = 96
   GLITCH_CRUMBLE_TICKS = 48
 
-  # Plates leave their slots, arc into the lane and fade out exactly where the
+  # Scales leave their slots, arc into the lane and fade out exactly where the
   # card is placed, so the cost is visible instead of silently disappearing.
   def render_plate_spend(event, enemy = false)
     spent = (event[:cost] || 0).to_i
