@@ -22,7 +22,7 @@ const path = require('node:path');
 // dragonruby-mruby patches): every irep of every app file tops out at 113
 // symbols today (main_part2.rb), against a hard 256. The pre-split main.rb
 // reproduces the player-visible failure there: "codegen error: ...: too big
-// operand".
+// operand". The measured history is in docs/codegen-budget.md.
 const ENGINE_LIMIT = 256;
 // The counter is a close approximation, not the engine itself (it measured 253
 // on the file the engine reported as 256), so the guard trips well before 256.
