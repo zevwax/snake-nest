@@ -133,6 +133,7 @@ module SnakeNestProgressCloud
     @music_volume = 25
     @sfx_volume = 100
     @ambient_volume = 25
+    @master_volume = 100
     @language = 'en'
     @screen = :menu
     @drag = nil
@@ -163,6 +164,8 @@ module SnakeNestProgressCloud
     raise 'Invalid staked vouchers' unless staked.nil? || (staked.is_a?(Array) && staked.uniq.length == staked.length && staked.all? { |i| i.is_a?(Integer) && i >= 0 && i < foils.length })
     raise 'Invalid audio' unless [:music_volume, :sfx_volume].all? { |key| snapshot[key].is_a?(Integer) && snapshot[key].between?(0, 100) }
     raise 'Invalid ambient' if snapshot.key?(:ambient_volume) && !(snapshot[:ambient_volume].is_a?(Integer) && snapshot[:ambient_volume].between?(0, 100))
+    # Master arrived later than music/sfx, so old saves simply omit it.
+    raise 'Invalid master' if snapshot.key?(:master_volume) && !(snapshot[:master_volume].is_a?(Integer) && snapshot[:master_volume].between?(0, 100))
     raise 'Invalid difficulty' unless [:easy, :normal, :hard, :master].include?(snapshot[:difficulty]) && [true, false].include?(snapshot[:master_unlocked])
     raise 'Invalid language' if snapshot.key?(:language) && !['en', 'ru'].include?(snapshot[:language])
     raise 'Invalid screen' unless PROGRESS_SCREENS.include?(snapshot[:screen])

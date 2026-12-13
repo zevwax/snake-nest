@@ -37,15 +37,35 @@ class ShimKeys
   end
 end
 
+class ShimPoint
+  attr_accessor :x, :y
+
+  def initialize(x, y)
+    @x = x
+    @y = y
+  end
+end
+
 class ShimButton
-  attr_accessor :down, :up, :held, :clicked, :click
+  attr_accessor :down, :up, :clicked, :click
+  attr_writer :mouse
+
+  # DragonRuby reports down/click only on the press frame and keeps `held` alive
+  # with the live cursor until the release, so the suite drives a whole gesture
+  # with down -> cursor moves -> up and the game reads it exactly like the engine.
+  def held
+    return nil if @up || @down.nil?
+    return ShimPoint.new(@mouse.x, @mouse.y) if @mouse
+    @down
+  end
 end
 
 class ShimButtons
-  def initialize
+  def initialize(mouse = nil)
     @left = ShimButton.new
     @right = ShimButton.new
     @middle = ShimButton.new
+    [@left, @right, @middle].each { |button| button.mouse = mouse }
   end
 
   attr_reader :left, :right, :middle
@@ -60,14 +80,24 @@ class ShimButtons
 end
 
 class ShimMouse
-  attr_accessor :x, :y, :click, :down, :up, :moved, :wheel, :inside, :active
+  attr_accessor :x, :y, :moved, :wheel, :inside, :active
+
+  # DragonRuby wires mouse.down/click/up to the left button, and the suite
+  # drives that button, so the shim has to mirror it instead of keeping its own
+  # unrelated flags.
+  def down; @down || @buttons.left.down; end
+  def down=(value); @down = value; end
+  def click; @click || @buttons.left.click; end
+  def click=(value); @click = value; end
+  def up; @up || @buttons.left.up; end
+  def up=(value); @up = value; end
 
   attr_reader :key_held
 
   def initialize
     @x = 0
     @y = 0
-    @buttons = ShimButtons.new
+    @buttons = ShimButtons.new(self)
     @key_held = ShimKeys.new
   end
 

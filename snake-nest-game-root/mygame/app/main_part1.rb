@@ -404,6 +404,7 @@ module Main
     @equipped = [0, 1, 2, 3]
     @suspended_foils = []
     @music_volume, @sfx_volume, @ambient_volume = [25, 100, 25]
+    @master_volume = 100
     display_setup
     @sfx_seq = 0
     # Legacy shared files are deliberately not imported into an arbitrary account.
@@ -456,23 +457,32 @@ module Main
   end
 
   def change_volume(channel, amount)
-    return false unless [:music, :effects, :ambient].include?(channel) && amount.is_a?(Integer)
-    if channel == :music
-      @music_volume = [[@music_volume + amount, 0].max, 100].min
-      @args.audio[:music][:gain] = @music_volume / 100.0 if @args && @args.audio[:music] && !@music_fade
+    return false unless [:master, :music, :effects, :ambient].include?(channel) && amount.is_a?(Integer)
+    if channel == :master
+      @master_volume = [[(@master_volume || 100) + amount, 0].max, 100].min
+    elsif channel == :music
+      @music_volume = [[(@music_volume || 0) + amount, 0].max, 100].min
     elsif channel == :ambient
       @ambient_volume = [[(@ambient_volume || 25) + amount, 0].max, 100].min
-      @args.audio[:theme][:gain] = @ambient_volume / 100.0 if @args && @args.audio[:theme]
     else
-      @sfx_volume = [[@sfx_volume + amount, 0].max, 100].min
-      if @args
-        32.times do |index|
-          track = @args.audio["snake_sfx_#{index}".to_sym]
-          track[:gain] = @sfx_volume / 100.0 if track
-        end
-      end
+      @sfx_volume = [[(@sfx_volume || 100) + amount, 0].max, 100].min
     end
+    apply_volume_gains
     persist_audio_settings
+    true
+  end
+
+  # Each channel gain is its own level times the master level, pushed onto
+  # whatever that channel is already playing.
+  def apply_volume_gains
+    return false unless @args
+    audio = @args.audio
+    audio[:music][:gain] = volume_gain(:music) if audio[:music] && !@music_fade
+    audio[:theme][:gain] = volume_gain(:ambient) if audio[:theme]
+    32.times do |index|
+      track = audio["snake_sfx_#{index}".to_sym]
+      track[:gain] = volume_gain(:effects) if track
+    end
     true
   end
 

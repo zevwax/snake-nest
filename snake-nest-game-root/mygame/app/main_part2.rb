@@ -191,10 +191,11 @@ module Main
   end
 
   def sound_settings_screen
-    frame('SOUND', 'MUSIC AND SOUND EFFECTS')
-    volume_slider(320, 200, 56, 260, :music, 'MUSIC')
-    volume_slider(620, 200, 56, 260, :effects, 'SOUND EFFECTS')
-    volume_slider(920, 200, 56, 260, :ambient, 'AMBIENT')
+    frame('SOUND', 'MASTER, MUSIC, SOUND EFFECTS AND AMBIENT')
+    volume_slider(245, 200, 56, 260, :master, 'MASTER')
+    volume_slider(505, 200, 56, 260, :music, 'MUSIC')
+    volume_slider(765, 200, 56, 260, :effects, 'SOUND EFFECTS')
+    volume_slider(1025, 200, 56, 260, :ambient, 'AMBIENT')
   end
 
   def play_menu
@@ -535,7 +536,7 @@ module Main
   def play_sound(name)
     return unless @args
     @sfx_seq = ((@sfx_seq || 0) + 1) % 32
-    @args.audio["snake_sfx_#{@sfx_seq}".to_sym] = { input: "sounds/sfx/#{name}.#{name == 'sfx_scale_token_is_burning' ? 'mp3' : 'wav'}", gain: (@sfx_volume || 100) / 100.0 }
+    @args.audio["snake_sfx_#{@sfx_seq}".to_sym] = { input: "sounds/sfx/#{name}.#{name == 'sfx_scale_token_is_burning' ? 'mp3' : 'wav'}", gain: volume_gain(:effects) }
   end
 
   def play_card_sound

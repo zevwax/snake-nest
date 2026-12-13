@@ -1219,26 +1219,76 @@ def test_sound_settings_round_trip_and_independent_gain args, assert
   assert.equal! 70, game.instance_variable_get(:@music_volume)
   game.instance_variable_set(:@music_volume, 40)
   args.outputs[:nest_scene].primitives.clear
+  # Pressing at the middle of the track puts the handle right under the cursor.
   args.inputs.mouse.x = 348
   args.inputs.mouse.y = 330
+  args.inputs.mouse.buttons.left.click = TestClick.new(348, 330)
   args.inputs.mouse.buttons.left.down = TestClick.new(348, 330)
   game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
   assert.equal! 50, game.instance_variable_get(:@music_volume)
-  args.inputs.mouse.buttons.left.down = nil
-  args.inputs.mouse.y = 480
-  game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
-  assert.equal! 50, game.instance_variable_get(:@music_volume)
-  game.instance_variable_set(:@music_volume, 40)
-  args.inputs.mouse.y = 200
-  args.inputs.mouse.buttons.left.down = TestClick.new(348, 200)
+  # Holding the button drags the handle; the top of the track is 100%.
+  args.inputs.mouse.buttons.left.click = nil
+  args.inputs.mouse.y = 460
   game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
   assert.equal! 100, game.instance_variable_get(:@music_volume)
+  args.inputs.mouse.y = 200
+  game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
+  assert.equal! 0, game.instance_variable_get(:@music_volume)
+  # The drag keeps following the cursor even outside the track.
+  args.inputs.mouse.x = 900
+  args.inputs.mouse.y = 330
+  game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
+  assert.equal! 50, game.instance_variable_get(:@music_volume)
+  # The release point is applied and then the drag ends with the grab.
   args.inputs.mouse.buttons.left.down = nil
+  args.inputs.mouse.buttons.left.up = TestClick.new(348, 460)
+  game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
+  assert.equal! 100, game.instance_variable_get(:@music_volume)
+  # Moving the cursor after the release changes nothing.
+  args.inputs.mouse.buttons.left.up = nil
+  args.inputs.mouse.y = 200
+  game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
+  assert.equal! 100, game.instance_variable_get(:@music_volume)
+  # A press that starts off the track never takes the slider over.
+  args.inputs.mouse.x = 1150
+  args.inputs.mouse.buttons.left.click = TestClick.new(1150, 330)
+  args.inputs.mouse.buttons.left.down = TestClick.new(1150, 330)
+  game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
+  args.inputs.mouse.y = 200
+  game.volume_slider(320, 200, 56, 260, :music, 'MUSIC')
+  assert.equal! 100, game.instance_variable_get(:@music_volume)
+  args.inputs.mouse.buttons.left.click = nil
+  args.inputs.mouse.buttons.left.down = nil
+  args.inputs.mouse.buttons.left.up = TestClick.new(1150, 200)
+  # Master scales every channel and keeps the channel levels untouched.
   game.instance_variable_set(:@music_volume, 40)
+  game.instance_variable_set(:@sfx_volume, 100)
+  game.instance_variable_set(:@master_volume, 100)
+  game.change_volume(:master, -50)
+  assert.equal! 50, game.volume_for(:master)
+  assert.equal! 40, game.volume_for(:music)
+  assert.equal! 0.5, channel[:gain]
+  assert.equal! 0.2, game.volume_gain(:music)
+  assert.equal! 0.125, args.audio[:theme][:gain]
+  game.change_volume(:master, -1000)
+  assert.equal! 0, game.instance_variable_get(:@master_volume)
+  assert.equal! 0.0, game.volume_gain(:effects)
+  assert.equal! 0.0, args.audio[:theme][:gain]
+  assert.equal! true, game.change_volume(:master, 60)
+  assert.equal! 60, game.instance_variable_get(:@master_volume)
+  assert.equal! 0.6, channel[:gain]
+  game.instance_variable_set(:@master_volume, 35)
+  saved = DR.parse_json(game.progress_snapshot_json)
+  assert.equal! 35, game.progress_validate_snapshot(saved)[:master_volume]
+  assert.equal! 35, game.progress_parse_snapshot(saved)[:master_volume]
   game.instance_variable_set(:@screen, :settings)
   game.tick args
   game.instance_variable_set(:@screen, :sound_settings)
   game.tick args
+  # The mixer draws MASTER first, then the three channels it scales.
+  def game.volume_slider(x, y, w, h, channel, title); (@slider_channels ||= []) << channel; end
+  game.tick args
+  assert.equal! [:master, :music, :effects, :ambient], game.instance_variable_get(:@slider_channels)
 end
 
 def test_account_entry_and_json args, assert
