@@ -1212,6 +1212,8 @@ module Main
       (phase_draw_choice? ? -1 : me['hand'].length - 1).downto(0) do |i|
         begin_card_drag(:online_hand, i, me['hand'][i], hand_card_x(i, me['hand'].length), PLAYER_HAND_Y, CARD_W, CARD_H, true)
       end
+      # Drawing comes first online too; a hand drag only flashes the deck slot.
+      draw_deny_check(me['hand']) if phase_draw_choice?
     end
     me['hand'].each_with_index do |id, i|
       x = hand_card_x(i, me['hand'].length)
@@ -1373,6 +1375,9 @@ module Main
   def start_battle
     @phase_draw_choice = false
     @phase_attack_enemy = false
+    @phase_hold = nil
+    @draw_deny_at = nil
+    @draw_deny_held = nil
     count_started_battle
     @player = Array.new(LANES)
     @enemy = Array.new(LANES)

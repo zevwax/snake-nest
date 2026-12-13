@@ -4608,6 +4608,88 @@ def test_battle_phase_labels_and_burn_sequences args, assert
   assert.equal! 9, game.battle_phase_index(true, view)
 end
 
+def test_enemy_phase_survives_the_animation_queue_gaps args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@animation, { type: :attack, side: :enemy })
+  assert.equal! 8, game.battle_phase_index
+  # A gap between two queued steps keeps the enemy step, not the player's.
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [{ type: :wound, side: :enemy, duration: 1 }])
+  assert.equal! 8, game.battle_phase_index
+  game.instance_variable_set(:@animation, { type: :dice, owner: :enemy })
+  game.instance_variable_set(:@animation_queue, [])
+  assert.equal! 6, game.battle_phase_index
+  game.instance_variable_set(:@animation, nil)
+  assert.equal! 1, game.battle_phase_index
+  # The same hold works for the online journal.
+  game.instance_variable_set(:@net_animation, { type: :strike, owner: :enemy })
+  view = { 'turn' => 1, 'player' => 0 }
+  assert.equal! 8, game.battle_phase_index(true, view)
+  game.instance_variable_set(:@net_animation, nil)
+  game.instance_variable_set(:@net_steps, [{ type: :wound, owner: :enemy, duration: 1 }])
+  assert.equal! 8, game.battle_phase_index(true, view)
+end
+
+def test_draw_phase_hand_drag_blinks_the_deck_slot_red args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@phase_draw_choice, true)
+  game.instance_variable_set(:@draw, [{ id: 'snake' }])
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@hand, [{ id: 'creep' }, { id: 'alpha' }])
+  hx = game.hand_card_x(0, 2) + 40
+  args.inputs.mouse.x = hx
+  args.inputs.mouse.y = Main::PLAYER_HAND_Y + 40
+  args.inputs.mouse.down = TestClick.new(hx, Main::PLAYER_HAND_Y + 40)
+  game.draw_deny_check
+  args.inputs.mouse.down = nil
+  assert.true! !!game.instance_variable_get(:@draw_deny_at)
+  # Exactly four plain flashes inside the window, nothing after it.
+  flashes = (0...(SnakeNestBattlePhases::DRAW_DENY_BLINKS * 2)).count do |step|
+    game.instance_variable_set(:@draw_deny_at, Kernel.tick_count - step * SnakeNestBattlePhases::DRAW_DENY_HALF_TICKS)
+    game.draw_deny_flash?
+  end
+  assert.equal! SnakeNestBattlePhases::DRAW_DENY_BLINKS, flashes
+  game.instance_variable_set(:@draw_deny_at,
+    Kernel.tick_count - 2 * SnakeNestBattlePhases::DRAW_DENY_BLINKS * SnakeNestBattlePhases::DRAW_DENY_HALF_TICKS)
+  assert.equal! false, game.draw_deny_flash?
+  # The slot frame and its caption turn red while the flash is on.
+  args.outputs[:nest_scene].primitives.clear
+  game.instance_variable_set(:@draw_deny_at, Kernel.tick_count)
+  game.render_phase_deck_prompt
+  prims = args.outputs[:nest_scene].primitives
+  assert.true! prims.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('frames/unavailable_') }
+  assert.true! prims.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') && p[:r] == 255 }
+  # A click that is not on the hand leaves the slot alone.
+  game.instance_variable_set(:@draw_deny_at, nil)
+  args.inputs.mouse.down = TestClick.new(5, 700)
+  game.draw_deny_check
+  args.inputs.mouse.down = nil
+  game.draw_deny_check
+  assert.equal! nil, game.instance_variable_get(:@draw_deny_at)
+  # The online hand row feeds its own list into the same check.
+  game.instance_variable_set(:@screen, :online_battle)
+  ox = game.hand_card_x(0, 2) + 40
+  args.inputs.mouse.down = TestClick.new(ox, Main::PLAYER_HAND_Y + 40)
+  game.draw_deny_check(['snake', 'alpha'])
+  args.inputs.mouse.down = nil
+  assert.true! !!game.instance_variable_get(:@draw_deny_at)
+end
+
+def test_offline_duel_names_the_opponent_zev args, assert
+  game = new_game
+  game.tick args
+  assert.equal! 'zev', Main::ENEMY_NAME
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_blueprint_captions(Main::ENEMY_NAME, 0, 0)
+  texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
+  assert.true! texts.any? { |text| text.is_a?(String) && text.downcase == 'zev' }
+end
+
 def test_online_finish_phase_is_taken_from_journal_for_both_players args, assert
   game = new_game
   game.tick args

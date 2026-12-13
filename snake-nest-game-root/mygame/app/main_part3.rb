@@ -330,7 +330,7 @@ module Main
   end
 
   def battle_screen
-    battle_table(@enemy_hp, @player_hp, phase_visible_energy(@enemy_energy, true, false), phase_visible_energy(@energy, false, false), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), translate('COMPUTER'), @enemy_fangs || 0, @fangs || 0, (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:enemy_hp], (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:player_hp])
+    battle_table(@enemy_hp, @player_hp, phase_visible_energy(@enemy_energy, true, false), phase_visible_energy(@energy, false, false), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), ENEMY_NAME, @enemy_fangs || 0, @fangs || 0, (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:enemy_hp], (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:player_hp])
     LANES.times do |i|
       x = board_lane_x(i)
       if @enemy[i]
@@ -363,6 +363,8 @@ module Main
         entry = @hand[i]
         begin_card_drag(:offline_hand, i, card_id(entry), hand_card_x(i, @hand.length), PLAYER_HAND_Y, CARD_W, CARD_H, card_foil?(entry))
       end
+      # Taking the card comes first; a hand drag only flashes the deck slot red.
+      draw_deny_check if phase_draw_choice?
     end
     @hand.each_with_index do |entry, i|
       x = hand_card_x(i, @hand.length)

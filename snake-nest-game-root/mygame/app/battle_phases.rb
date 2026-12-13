@@ -115,6 +115,15 @@ module SnakeNestBattlePhases
     end
   end
 
+  # A queue always leaves one- or two-tick gaps between its steps. The list
+  # keeps the phase it just showed instead of snapping back to play cards.
+  def phase_index_hold(index, busy, fallback)
+    @phase_hold = index if index
+    return index if index
+    return @phase_hold if busy && @phase_hold
+    fallback
+  end
+
   def battle_phase_index(online = false, view = nil)
     if online
       step = @net_animation || phase_begin_event(true)
@@ -122,29 +131,42 @@ module SnakeNestBattlePhases
       owner = step && step[:owner]
       enemy = owner ? owner == :enemy : turn_enemy
       base = enemy ? 5 : 0
-      return base if step && step[:type] == :phase_begin
-      return base + 2 if step && step[:type] == :deal && step[:source]
-      return base + 3 if step && [:strike, :collect, :wound].include?(step[:type])
-      return base + 4 if step && step[:type] == :phase_burn
-      return base + 2 if view && view['draw_phase']
-      base + 1
+      index = if step.nil?
+        nil
+      elsif step[:type] == :phase_begin
+        base
+      elsif step[:type] == :deal && step[:source]
+        base + 2
+      elsif [:strike, :collect, :wound].include?(step[:type])
+        base + 3
+      elsif step[:type] == :phase_burn
+        base + 4
+      else
+        base + 1
+      end
+      fallback = view && view['draw_phase'] ? base + 2 : base + 1
+      phase_index_hold(index, online_animating?, fallback)
     else
       event = @animation || phase_begin_event(false)
-      return 2 if phase_draw_choice? && !event
-      return 1 unless event
-      case event[:type]
-      when :draw then event[:turn_draw] ? 2 : 1
-      when :attack then event[:side] == :enemy ? 8 : 3
-      when :collect_wounds, :wound, :resolve_wounds then @phase_attack_enemy ? 8 : 3
-      when :phase_burn then event[:owner] == :enemy ? 9 : 4
-      when :alpha_buff then event[:owner] == :enemy ? 6 : 1
-      when :phase_begin then 0
-      when :enemy_begin then 5
-      when :enemy_draw then event[:fallback_side] ? 7 : 1
-      when :enemy_plan, :enemy_play, :enemy_discard_hand, :enemy_plate, :enemy_phase then 6
-      when :new_turn then 0
-      else 1
+      index = if event.nil?
+        phase_draw_choice? ? 2 : nil
+      else
+        case event[:type]
+        when :draw then event[:turn_draw] ? 2 : 1
+        when :attack then event[:side] == :enemy ? 8 : 3
+        when :collect_wounds, :wound, :resolve_wounds then @phase_attack_enemy ? 8 : 3
+        when :phase_burn then event[:owner] == :enemy ? 9 : 4
+        when :alpha_buff then event[:owner] == :enemy ? 6 : 1
+        when :phase_begin then 0
+        when :enemy_begin then 5
+        when :enemy_draw then event[:fallback_side] ? 7 : 1
+        when :enemy_plan, :enemy_play, :enemy_discard_hand, :enemy_plate, :enemy_phase then 6
+        when :dice then event[:owner] == :enemy ? 6 : 1
+        when :new_turn then 0
+        else 1
+        end
       end
+      phase_index_hold(index, battle_busy?, 1)
     end
   end
 
@@ -159,7 +181,7 @@ module SnakeNestBattlePhases
     # The current blueprint places the opponent's five phases above ours.
     x = 188
     top = 464
-    highlight, dark = phase_highlight((idx + 5) % 10)
+    highlight, dark = phase_highlight((idx + 5) % 10, online ? online_animating? : battle_busy?)
     # The board dims during a transition so the moving highlight reads clearly.
     rect(0, 0, Main::LOGICAL_W, Main::LOGICAL_H, [0, 0, 0], (150 * dark).round) if dark > 0.01
     10.times do |i|
@@ -199,19 +221,24 @@ module SnakeNestBattlePhases
     render_burn_effect(online, view)
   end
 
-  # 300 ms dim, 200 ms hold, 500 ms slide, 200 ms hold, 300 ms back to normal.
+  # The queue's shortest steps last about half a second, so the highlight has to
+  # arrive inside one step: quick dim, short slide, quick release.
   PHASE_DIM_IN_TICKS = 18
   PHASE_DIM_HOLD_TICKS = 12
   PHASE_SLIDE_TICKS = 30
   PHASE_ANIM_TICKS = 90
 
-  def phase_highlight(index)
+  def phase_highlight(index, queued = false)
     @phase_anim ||= { index: index, position: index.to_f, target: index.to_f, elapsed: PHASE_ANIM_TICKS }
     anim = @phase_anim
     if anim[:index] != index
+      # A step from a running queue (the whole enemy turn, the attack sequence)
+      # would outrun the slide, so it snaps to its line instead of lagging.
+      snap = queued || anim[:elapsed] < PHASE_ANIM_TICKS
+      anim[:position] = index.to_f if snap
       anim[:index] = index
       anim[:target] = index.to_f
-      anim[:elapsed] = 0
+      anim[:elapsed] = snap ? PHASE_ANIM_TICKS : 0
     elsif anim[:elapsed] < PHASE_ANIM_TICKS
       anim[:elapsed] += 1
     end
@@ -241,6 +268,33 @@ module SnakeNestBattlePhases
     [position, dark]
   end
 
+  # Four plain colour flashes, no fade: the deck slot and its caption turn red.
+  DRAW_DENY_BLINKS = 4
+  DRAW_DENY_HALF_TICKS = 9
+
+  def draw_deny_active?
+    @draw_deny_at && Kernel.tick_count - @draw_deny_at < DRAW_DENY_BLINKS * DRAW_DENY_HALF_TICKS * 2
+  end
+
+  def draw_deny_flash?
+    draw_deny_active? && ((Kernel.tick_count - @draw_deny_at) / DRAW_DENY_HALF_TICKS).even?
+  end
+
+  # Cards cannot leave the hand while the deck waits to be drawn from.
+  def draw_deny_check(hand = @hand)
+    down = @args.inputs.mouse.down
+    fresh = down && !@draw_deny_held
+    @draw_deny_held = !!down
+    return unless fresh
+    return if draw_deny_active?
+    return if @drag || @return_drag || @transition || battle_busy?
+    hand.each_index do |index|
+      next unless point_in?(down, hand_card_x(index, hand.length), Main::PLAYER_HAND_Y, Main::CARD_W, Main::CARD_H)
+      @draw_deny_at = Kernel.tick_count
+      return
+    end
+  end
+
   def render_phase_deck_prompt
     return if deck_hand_drag?
     mouse = @args.inputs.mouse
@@ -255,10 +309,13 @@ module SnakeNestBattlePhases
     decks = [Main::SIDE_PILE_X]
     decks << Main::LEFT_PILE_X if main_cards && !main_cards.empty?
     frame = ((Kernel.tick_count / 6).to_i % 6).to_s.rjust(2, '0')
+    flashing = draw_deny_flash?
+    kind = flashing ? 'unavailable' : 'available'
+    color = flashing ? [255, 0, 0] : [0, 220, 220]
     decks.each do |x|
-      scene_primitives << { x: x, y: Main::PLAYER_HAND_Y, w: Main::CARD_W, h: Main::CARD_H, path: "sprites/nest/resources_b3e8b69/card_slots/frames/available_#{frame}.png", scale_quality_enum: 0 }
-      glyph_cell_text(x + Main::CARD_W / 2, Main::PLAYER_HAND_Y + 81, @language == 'ru' ? 'ВЗЯТЬ' : 'DRAW')
-      glyph_cell_text(x + Main::CARD_W / 2, Main::PLAYER_HAND_Y + 61, @language == 'ru' ? 'КАРТУ' : 'CARD')
+      scene_primitives << { x: x, y: Main::PLAYER_HAND_Y, w: Main::CARD_W, h: Main::CARD_H, path: "sprites/nest/resources_b3e8b69/card_slots/frames/#{kind}_#{frame}.png", scale_quality_enum: 0 }
+      glyph_cell_text(x + Main::CARD_W / 2, Main::PLAYER_HAND_Y + 81, @language == 'ru' ? 'ВЗЯТЬ' : 'DRAW', color)
+      glyph_cell_text(x + Main::CARD_W / 2, Main::PLAYER_HAND_Y + 61, @language == 'ru' ? 'КАРТУ' : 'CARD', color)
     end
   end
 end

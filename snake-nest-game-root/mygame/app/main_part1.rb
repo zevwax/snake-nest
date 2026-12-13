@@ -37,6 +37,8 @@ module Main
   PLAYER_HAND_Y = 58
   ENEMY_HAND_Y = 520
   SIDE_PILE_X = 252
+  # The offline duelist is a named opponent, not a generic "computer".
+  ENEMY_NAME = 'zev'
   LEFT_PILE_X = 360
   RIGHT_PILE_X = 942
   ENEMY_DISCARD_X = 252
