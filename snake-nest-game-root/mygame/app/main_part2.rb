@@ -145,7 +145,9 @@ module Main
   LOGO_H = 88
   LOGO_FRAME_TICKS = 15 # 250 ms per frame at DragonRuby's 60 Hz
 
-  def menu_logo(bottom_y = 530)
+  # The mark is centered between the top edge of the screen and its middle:
+  # (720 + 360) / 2 = 540 is the middle of the logo, so its bottom is 452.
+  def menu_logo(bottom_y = 452)
     frame = (Kernel.tick_count / LOGO_FRAME_TICKS) % 2
     scene_primitives << { x: 640 - LOGO_W, y: bottom_y, w: LOGO_W * 2, h: LOGO_H * 2,
       path: "sprites/nest/logo/snake_nest_logo_#{frame.to_s.rjust(2, '0')}.png",

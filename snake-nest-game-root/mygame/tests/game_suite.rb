@@ -3337,7 +3337,7 @@ def test_password_field_requires_confirmed_email args, assert
   game.instance_variable_set(:@account_confirmed_email, '')
   game.instance_variable_set(:@account_focus, :password)
   def game.account_grid_label(text, x, bottom, align = 0, max_width = 800, color = [0, 220, 220]); (@labels_seen ||= []) << [text, x, bottom]; end
-  def game.account_field(x, y, name, field, width = 580); (@fields_seen ||= []) << field; end
+  def game.account_field(x, y, name, field, width = 580, masked = false); (@fields_seen ||= []) << field; end
   ['en', 'ru'].each do |lang|
     game.instance_variable_set(:@language, lang)
     game.instance_variable_set(:@labels_seen, [])
@@ -5804,7 +5804,7 @@ def test_menu_screens_show_the_snake_nest_wordmark args, assert
       p.is_a?(Hash) && p[:path].to_s.include?('/logo/snake_nest_logo_')
     end
     assert.true! logo, screen
-    assert.equal! [473, 530, 334, 176], [logo[:x], logo[:y], logo[:w], logo[:h]], screen
+    assert.equal! [473, 452, 334, 176], [logo[:x], logo[:y], logo[:w], logo[:h]], screen
   end
 end
 

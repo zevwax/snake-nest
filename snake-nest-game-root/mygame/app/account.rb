@@ -334,8 +334,9 @@ module SnakeNestAccount
     @account_message = ''
     @account_message_error = false
     @account_focus = screen == :account_password ? :password : :username
-    # Every visit starts with the password hidden behind the crossed eye.
-    @password_visible = nil if screen == :account_password
+    # Every visit starts with the password hidden behind the crossed eye, on the
+    # sign-in screen and in the profile alike.
+    @password_visible = nil if screen == :account_password || screen == :account_settings
     @editor_field = nil
     DR.start_text_input if screen == :account_login || screen == :account_password || screen == :account_register || screen == :account_settings
     DR.stop_text_input if screen == :auth_choice
@@ -351,10 +352,10 @@ module SnakeNestAccount
     editor_update
   end
 
-  def account_field(x, y, name, field, width = 580)
+  def account_field(x, y, name, field, width = 580, masked = false)
     # Keep the caption to the left of the field, vertically centered.
     account_grid_label(translate(name) + ':', x - 20, y + 18, 2, x - 30)
-    editor_draw(field, x, y - 8, width, 73, 33)
+    editor_draw(field, x, y - 8, width, 73, 33, masked)
   end
 
   # Authentication forms intentionally contain only the requested fields and actions.
@@ -374,8 +375,8 @@ module SnakeNestAccount
 
   # The eye is centered on the field it belongs to, so it stands in the same row
   # as the caption, the text and the CHECK button.
-  def password_eye_toggle(x, field_y)
-    y = field_y + (AUTH_FIELD_H - EYE_BOX) / 2
+  def password_eye_toggle(x, field_y, field_h = AUTH_FIELD_H)
+    y = field_y + (field_h - EYE_BOX) / 2
     if hit?(x - 2, y, EYE_BOX + 4, EYE_BOX)
       @password_visible = !@password_visible
       play_card_sound
@@ -495,7 +496,8 @@ module SnakeNestAccount
         account_grid_label(translate('PASSWORD') + ':', 315, 278, 2, 305)
         account_grid_label('LINK YOUR EMAIL TO SET A PASSWORD', 335, 278, 0, 580)
       else
-        account_field(335, 260, 'PASSWORD', :password, 580)
+        account_field(335, 260, 'PASSWORD', :password, 550, !@password_visible)
+        password_eye_toggle(897, 252, 73)
         account_send(:password, @account_fields[:password]) if account_field_submit?(:password, auth_submit_button(935, 252, 220, 73, @account_passwordless ? 'ADD' : 'SAVE', !@account_request, :nest_settings_text), !@account_request)
       end
     end
