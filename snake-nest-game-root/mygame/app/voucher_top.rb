@@ -140,6 +140,11 @@ module SnakeNestVoucherTop
       @voucher_top_page ||= 0
       last_page = ((@voucher_top_rows.length - 1) / 8).to_i
       @voucher_top_page = [[@voucher_top_page, 0].max, last_page].min
+      # A dim header row names the columns; the divider sits under it.
+      label(240, 632, '#', 9, [0, 145, 145])
+      label(320, 632, 'PLAYER NAME', 9, [0, 145, 145])
+      label(1020, 632, 'EARNED VOUCHERS', 9, [0, 145, 145], 2)
+      rect(240, 606, 780, 2, [0, 90, 90])
       @voucher_top_rows[@voucher_top_page * 8, 8].each_with_index do |row, i|
         y = 605 - i * 54
         label(240, y, "#{@voucher_top_page * 8 + i + 1}.", 13)

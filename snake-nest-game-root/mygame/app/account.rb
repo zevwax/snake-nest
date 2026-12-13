@@ -338,7 +338,11 @@ module SnakeNestAccount
     account_send(:profile) if screen == :account_settings && @account_token
   end
 
+  # The engine only delivers args.inputs.text while text input is armed, and it
+  # stops arming on its own when focus moves. Arm it on every frame that shows
+  # an account field, so a screen reached through a breadcrumb still types.
   def account_text_input
+    DR.start_text_input
     editor_update
   end
 

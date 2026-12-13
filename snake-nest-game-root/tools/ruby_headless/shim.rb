@@ -413,6 +413,7 @@ module DR
     end
 
     def start_text_input(*)
+      $shim_text_input_starts = ($shim_text_input_starts || 0) + 1
       nil
     end
 

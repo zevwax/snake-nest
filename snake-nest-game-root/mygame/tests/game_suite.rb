@@ -5865,6 +5865,49 @@ def test_leaderboard_screen_shows_the_renamed_title args, assert
   end
 end
 
+def test_leaderboard_header_names_the_columns args, assert
+  game = new_game
+  game.tick args
+  rows = []
+  9.times { |i| rows << { 'username' => "user_#{i}", 'count' => 20 - i } }
+  ['en', 'ru'].each do |language|
+    game.instance_variable_set(:@language, language)
+    game.instance_variable_set(:@voucher_top_rows, rows)
+    game.instance_variable_set(:@voucher_top_error, nil)
+    game.instance_variable_set(:@voucher_top_page, 0)
+    args.outputs[:nest_scene].primitives.clear
+    game.voucher_top_screen
+    texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+    expected = language == 'ru' ? ['#', 'ИМЯ ИГРОКА', 'ЗАРАБОТАНО ВАУЧЕРОВ'] : ['#', 'PLAYER NAME', 'EARNED VOUCHERS']
+    expected.each { |text| assert.true! texts.include?(text), text }
+    # The page still shows eight numbered rows under the header.
+    assert.true! texts.include?('8.'), 'eighth row'
+    assert.true! !texts.include?('9.'), 'second page stays hidden'
+    divider = args.outputs[:nest_scene].primitives.any? do |p|
+      p.is_a?(Hash) && p[:path] == :solid && p[:y] == 606 && p[:w] == 780 && p[:g] == 90
+    end
+    assert.true! divider, 'divider under the header'
+  end
+  # Empty and loading states keep the header out of the way.
+  game.instance_variable_set(:@voucher_top_rows, [])
+  args.outputs[:nest_scene].primitives.clear
+  game.voucher_top_screen
+  texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.true! !texts.include?('PLAYER NAME')
+  assert.true! !texts.include?('#')
+end
+
+def test_account_fields_rearm_text_input_every_frame args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :account_settings)
+  game.instance_variable_set(:@account_id, '12345678-1234-1234-1234-123456789abc')
+  $shim_text_input_starts = 0
+  game.account_text_input
+  game.account_text_input
+  assert.equal! 2, $shim_text_input_starts
+end
+
 def test_settings_screen_has_a_pixel_perfect_toggle args, assert
   game = new_game
   game.tick args

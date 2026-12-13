@@ -91,6 +91,7 @@ module SnakeNestLocalization
     'ON' => 'ВКЛ', 'OFF' => 'ВЫКЛ', 'RENDER' => 'МАСШТАБ', 'TURN ON' => 'ВКЛЮЧИТЬ', 'TURN OFF' => 'ВЫКЛЮЧИТЬ',
     'WINDOW TOO SMALL FOR PIXEL PERFECT' => 'ОКНО МАЛО ДЛЯ ПИКСЕЛЬ-ПЕРФЕКТА', 'LAST 14 DAYS' => 'ПОСЛЕДНИЕ 14 ДНЕЙ', 'LOADING RANKING...' => 'ЗАГРУЗКА РЕЙТИНГА...',
     'RANKING UNAVAILABLE' => 'РЕЙТИНГ НЕДОСТУПЕН', 'NO VOUCHERS YET' => 'ВАУЧЕРОВ ПОКА НЕТ',
+    'PLAYER NAME' => 'ИМЯ ИГРОКА', 'EARNED VOUCHERS' => 'ЗАРАБОТАНО ВАУЧЕРОВ',
     'ONLINE DUEL' => 'ОНЛАЙН-ДУЭЛЬ', 'MATCHMAKING' => 'ПОИСК СОПЕРНИКА', 'MATCH COMPLETE' => 'ДУЭЛЬ ЗАВЕРШЕНА',
     'Each player brings their selected deck.' => 'Каждый игрок берёт выбранную колоду.',
     'RETRY' => 'ПОВТОРИТЬ', 'CANCEL' => 'ОТМЕНА', 'CANCELLING...' => 'ОТМЕНА...',
