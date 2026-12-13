@@ -1377,6 +1377,79 @@ def test_menu_lists_play_first args, assert
     buttons.sort_by { |y, _text| -y }.map { |_y, text| text }
 end
 
+def test_password_eye_toggles_the_mask args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :account_password)
+  game.instance_variable_set(:@account_focus, :password)
+  game.instance_variable_get(:@account_fields)[:password] = 'retro'
+  # The eye starts crossed, so the field shows asterisks instead of the text.
+  args.outputs[:nest_editor_password].primitives.clear
+  game.auth_inline_field(420, 'Password:', :password, 460)
+  glyphs = args.outputs[:nest_editor_password].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.equal! 5, glyphs.length
+  assert.equal! [game.card_glyph_position('*')[0]], glyphs.map { |p| p[:source_x] }.uniq
+  # Clicking the eye reveals the characters as typed, without losing focus.
+  args.inputs.mouse.x = 884
+  args.inputs.mouse.y = 448
+  game.instance_variable_set(:@click, TestClick.new(884, 448))
+  args.outputs[:nest_scene].primitives.clear
+  game.password_eye_toggle(878, 434)
+  game.instance_variable_set(:@click, nil)
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :solid }
+  assert.equal! true, game.instance_variable_get(:@password_visible)
+  assert.equal! :password, game.instance_variable_get(:@account_focus)
+  args.outputs[:nest_editor_password].primitives.clear
+  game.auth_inline_field(420, 'Password:', :password, 460)
+  glyphs = args.outputs[:nest_editor_password].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.equal! game.editor_chars('retro').map { |c| game.card_glyph_position(c)[0] }, glyphs.map { |p| p[:source_x] }
+  # A second click crosses the eye again, and reopening the screen resets it.
+  game.instance_variable_set(:@click, TestClick.new(884, 448))
+  game.password_eye_toggle(878, 434)
+  game.instance_variable_set(:@click, nil)
+  assert.equal! false, game.instance_variable_get(:@password_visible)
+  game.instance_variable_set(:@password_visible, true)
+  game.account_open(:account_password)
+  assert.equal! nil, game.instance_variable_get(:@password_visible)
+end
+
+def test_tooltip_holds_only_its_own_card args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@render_enemy_card, true)
+  game.instance_variable_set(:@tip_rect, [900, 400, 430, 300])
+  game.instance_variable_set(:@tip_key, 'battle:1005:680')
+  game.instance_variable_set(:@tip_mouse, [950, 450])
+  game.instance_variable_set(:@card_flips, {})
+  args.inputs.mouse.x = 950
+  args.inputs.mouse.y = 450
+  # The opponent's MOUSE card is a different slot, so my tooltip leaves it alone.
+  value, held = game.card_fx('mouse', 'battle:1180:60', false)
+  assert.equal! false, held
+  assert.equal! 0.0, value
+  # The card the tooltip belongs to still holds its flip while the pointer is inside.
+  value, held = game.card_fx('mouse', 'battle:1005:680', false)
+  assert.equal! true, held
+  assert.true! value > 0
+  # Through the real drawing path: hovering my hand copy leaves the other flat.
+  game.instance_variable_set(:@card_flips, {})
+  game.instance_variable_set(:@tooltip, nil)
+  args.inputs.mouse.x = 120
+  args.inputs.mouse.y = 120
+  game.card(100, 100, 'mouse', false, false, 101, 141)
+  assert.equal! 'battle:100:100', game.instance_variable_get(:@tooltip)[:key]
+  game.render_card_tooltip
+  assert.equal! 'battle:100:100', game.instance_variable_get(:@tip_key)
+  8.times { game.enemy_card(1180, 60, 'mouse', false, false, 101, 241) }
+  assert.equal! 0.0, game.instance_variable_get(:@card_flips)['battle:1180:60']
+  # Its own hover still turns it towards the player.
+  args.inputs.mouse.x = 1200
+  args.inputs.mouse.y = 80
+  8.times { game.enemy_card(1180, 60, 'mouse', false, false, 101, 241) }
+  assert.true! game.instance_variable_get(:@card_flips)['battle:1180:60'] > 0.5
+end
+
 def test_account_entry_and_json args, assert
   game = new_game
   game.tick args

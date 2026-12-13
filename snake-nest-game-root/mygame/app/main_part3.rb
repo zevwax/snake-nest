@@ -218,8 +218,14 @@ module Main
       card_pixel_text(p, value, vx, vy, 18, 1, [0, 255, 255])
     end
     mouse = @args.inputs.mouse
-    @tooltip = { id: id, x: mouse.x, y: mouse.y, immortal: immortal } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
+    @tooltip = { id: id, key: card_slot_key(x, y), x: mouse.x, y: mouse.y, immortal: immortal } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
     scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, scale_quality_enum: 0 }
+  end
+
+  # A tooltip belongs to one card slot, not to a card id: the same card can sit
+  # in the hand and in the opponent's deck, and only the hovered copy may react.
+  def card_slot_key(x, y)
+    "#{@screen}:#{x}:#{y}"
   end
 
   # Composite each card to a texture so art, frame and live stats tilt together.
@@ -262,13 +268,13 @@ module Main
     p << { x: 0, y: 0, w: 43, h: 67, r: 255, g: 0, b: 0, primitive_marker: :border } if selected
 
     @card_tilts ||= {}
-    key = "#{@screen}:#{x}:#{y}" if hoverable
+    key = card_slot_key(x, y)
     tilt = hoverable ? (@card_tilts[key] ||= [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0]
     mouse = @args.inputs.mouse
     hovered = hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h
-    flip, held, tip_x, tip_y = card_fx(id, x, hovered)
+    flip, held, tip_x, tip_y = card_fx(id, key, hovered)
     if (hovered || held) && !@drag && !hacker_notice_mouse_in_panel?
-      @tooltip = { id: id, x: held ? tip_x : mouse.x, y: held ? tip_y : mouse.y, entry: entry || board_unit }
+      @tooltip = { id: id, key: key, x: held ? tip_x : mouse.x, y: held ? tip_y : mouse.y, entry: entry || board_unit }
       if id == 'hacker' && y >= ENEMY_ROW_Y && [:battle, :online_battle].include?(@screen) && @account_id && (@account_confirmed_email || '').empty?
         @hacker_notice_open = true
         @hacker_notice_card = { x: x, y: y, w: w, h: h, screen: @screen }

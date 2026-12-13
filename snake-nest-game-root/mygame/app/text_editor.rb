@@ -155,7 +155,8 @@ module SnakeNestTextEditor
   end
 
   # Horizontal scrolling keeps the caret visible without dropping text.
-  def editor_draw(field, x, y, width, height, size)
+  # A masked field draws asterisks; the caller decides who wants that.
+  def editor_draw(field, x, y, width, height, size, mask = false)
     y += (height - 10 * 2.0) / 2
     height = 10 * 2.0
     value = @account_fields[field] || ''
@@ -223,7 +224,9 @@ module SnakeNestTextEditor
         rect(sel_x, y + 2, sel_w, height - 4, [0, 95, 95])
       end
     end
-    visible = chars[start...finish].map { |char| card_glyph_position(char) ? char : '?' }.join
+    shown = chars[start...finish]
+    shown = shown.map { '*' } if mask
+    visible = shown.map { |char| card_glyph_position(char) ? char : '?' }.join
     if @editor_pixel_mode
       target = "nest_editor_#{field}".to_sym
       pixel_grid_text(target, visible, x + 2 + editor_width(visible, size) / 2.0,

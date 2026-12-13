@@ -312,6 +312,8 @@ module SnakeNestAccount
     @account_message = ''
     @account_message_error = false
     @account_focus = screen == :account_password ? :password : :username
+    # Every visit starts with the password hidden behind the crossed eye.
+    @password_visible = nil if screen == :account_password
     @editor_field = nil
     DR.start_text_input if screen == :account_login || screen == :account_password || screen == :account_register || screen == :account_settings
     DR.stop_text_input if screen == :auth_choice
@@ -330,13 +332,49 @@ module SnakeNestAccount
   end
 
   # Authentication forms intentionally contain only the requested fields and actions.
-  def auth_inline_field(y, name, field)
+  def auth_inline_field(y, name, field, box_width = 500)
     caption = translate(name)
     width = editor_chars(caption).length * 6 * 2.0
     unless pixel_grid_text(:nest_auth_text, caption, 380 - width / 2, y + 18, 360, [0, 190, 190])
       label(380, y + 50, name, 13, [0, 190, 190], 2)
     end
-    editor_draw(field, 410, y, 500, 56, 36)
+    editor_draw(field, 410, y, box_width, 56, 36, field == :password && !@password_visible)
+  end
+
+  # A crossed eye hides the password, an open eye shows it. The box sits between
+  # the password field and CHECK, and clicking it leaves the field focused.
+  EYE_PIXELS = [
+    '....######....',
+    '..##......##..',
+    '.#..........#.',
+    '#.....##.....#',
+    '#....####....#',
+    '#.....##.....#',
+    '.#..........#.',
+    '..##......##..',
+    '....######....'
+  ].freeze
+  EYE_BOX = 28
+
+  def password_eye_toggle(x, y)
+    if hit?(x, y, EYE_BOX, EYE_BOX)
+      @password_visible = !@password_visible
+      play_card_sound
+    end
+    hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + EYE_BOX &&
+      @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + EYE_BOX
+    color = hover ? [0, 255, 255] : [0, 145, 145]
+    eye = @password_visible ? color : [0, 110, 110]
+    EYE_PIXELS.each_with_index do |row, row_index|
+      row.each_char.with_index do |pixel, column_index|
+        next unless pixel == '#'
+        rect(x + column_index * 2, y + (EYE_PIXELS.length - 1 - row_index) * 2, 2, 2, eye)
+      end
+    end
+    # The slash is what makes the unchecked state read as "hidden".
+    unless @password_visible
+      EYE_PIXELS.length.times { |i| rect(x + i * 3, y + i * 2, 4, 2, color) }
+    end
   end
 
   def auth_submit_button(x, y, w, h, text, enabled, target = :nest_auth_text)
@@ -396,7 +434,8 @@ module SnakeNestAccount
     unless (@password_sent_email || '').empty?
       paragraph(180, 510, translate('We sent your password to: %{email}').gsub('%{email}', @password_sent_email), 9, 920)
     end
-    auth_inline_field(420, 'Password:', :password)
+    auth_inline_field(420, 'Password:', :password, 460)
+    password_eye_toggle(878, 434)
     account_send(:name_login) if account_field_submit?(:password, auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request), !@account_request)
     account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")
     paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty? || @account_message_error

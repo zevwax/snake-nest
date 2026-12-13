@@ -89,6 +89,7 @@ module SnakeNestResourceCards
     # Remember the plate so the pointer can travel into it without dropping the
     # tooltip (and the opposing card flip) on the way.
     @tip_id = tip[:id]
+    @tip_key = tip[:key]
     @tip_mouse = [tip[:x], tip[:y]]
     sigils = resource_tooltip_sigils(tip)
     paragraphs = sigils.map do |sigil|

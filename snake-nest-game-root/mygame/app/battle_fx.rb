@@ -29,13 +29,14 @@ module SnakeNestBattleFx
   end
 
   # The cursor may travel from the card into its tooltip; both keep the flip.
-  def card_fx(id, x, hovered)
+  # The tooltip names the exact slot, so an identical card elsewhere on screen
+  # (the opponent's copy of the same unit) keeps its own state.
+  def card_fx(id, key, hovered)
     return [0.0, false, 0, 0] unless @render_enemy_card
     mouse = @args.inputs.mouse
-    hold = @tip_rect && @tip_id == id &&
+    hold = @tip_rect && @tip_key == key &&
       point_in?(mouse, @tip_rect[0], @tip_rect[1], @tip_rect[2], @tip_rect[3])
     @card_flips ||= {}
-    key = "#{@screen}:#{id}:#{x}"
     target = (hovered || hold) ? 1.0 : 0.0
     value = @card_flips[key] || 0.0
     value += (target - value) * 0.22
