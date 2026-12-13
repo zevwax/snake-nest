@@ -2929,6 +2929,35 @@ def test_click_without_moving_draws_one_last_frame args, assert
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_voucher_1 && p[:x] == 300 && p[:y] == 105 }
 end
 
+def test_menu_puts_continue_above_play_only_with_a_save args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  def game.ui_button_background(x, y, w, h, text, color, raw = false)
+    actual = super
+    (@menu_audit ||= []) << [text, y, w]
+    actual
+  end
+  labels = ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT', 'CONTINUE']
+  game.instance_variable_set(:@resume_screen, nil)
+  game.instance_variable_set(:@menu_audit, [])
+  game.menu
+  audit = game.instance_variable_get(:@menu_audit).select { |entry| labels.include?(entry[0]) }
+  # No save: PLAY is the first button and CONTINUE does not exist at all.
+  assert.equal! ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT'], audit.map(&:first)
+  assert.equal! [305, 250, 195, 140, 85, 30], audit.map { |entry| entry[1] }
+  rest = audit.map { |entry| [entry[0], entry[1], entry[2]] }
+  # A saved run adds CONTINUE above PLAY; PLAY and the buttons below stay put.
+  game.instance_variable_set(:@resume_screen, :map)
+  game.instance_variable_set(:@menu_audit, [])
+  game.menu
+  audit = game.instance_variable_get(:@menu_audit).select { |entry| labels.include?(entry[0]) }
+  assert.equal! ['CONTINUE', 'PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT'], audit.map(&:first)
+  assert.equal! 360, audit[0][1]
+  assert.equal! rest, audit[1..-1].map { |entry| [entry[0], entry[1], entry[2]] }
+  assert.equal! 1, audit.map { |entry| entry[2] }.uniq.length
+end
+
 def test_main_menu_buttons_match_longest_label_in_both_languages args, assert
   game = new_game
   game.tick args

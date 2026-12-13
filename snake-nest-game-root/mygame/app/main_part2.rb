@@ -138,19 +138,21 @@ module Main
 
   def menu
     items = ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT']
-    items << 'CONTINUE' if @resume_screen
+    # A saved run puts CONTINUE on top of PLAY; nothing else moves down, and
+    # without a save the list is just PLAY and the rest.
+    items.unshift('CONTINUE') if @resume_screen
     with_button_group(items) do
+      if @resume_screen && menu_nav_button(520, 360, 240, 46, 'CONTINUE')
+        destination = @resume_screen
+        @resume_screen = nil
+        switch_screen(destination)
+      end
       switch_screen(:play) if menu_nav_button(520, 305, 240, 46, 'PLAY')
       switch_screen(:glossary) if menu_nav_button(520, 250, 240, 46, 'GLOSSARY')
       switch_screen(:deck) if menu_nav_button(520, 195, 240, 46, 'DECK')
       switch_screen(:settings) if menu_nav_button(520, 140, 240, 46, 'SETTINGS')
       voucher_top_open if menu_nav_button(520, 85, 240, 46, 'LEADERBOARD', !!@account_token)
       switch_screen(:quit) if menu_nav_button(520, 30, 240, 46, 'EXIT')
-      if @resume_screen && menu_nav_button(520, 360, 240, 46, 'CONTINUE')
-        destination = @resume_screen
-        @resume_screen = nil
-        switch_screen(destination)
-      end
     end
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
     profile_menu
