@@ -1368,7 +1368,7 @@ def test_password_eye_toggles_the_mask args, assert
   args.inputs.mouse.y = 448
   game.instance_variable_set(:@click, TestClick.new(884, 448))
   args.outputs[:nest_scene].primitives.clear
-  game.password_eye_toggle(878, 434)
+  game.password_eye_toggle(878, 420)
   game.instance_variable_set(:@click, nil)
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('/checkboxes/eye/checked') }
   assert.equal! true, game.instance_variable_get(:@password_visible)
@@ -1379,7 +1379,7 @@ def test_password_eye_toggles_the_mask args, assert
   assert.equal! game.editor_chars('retro').map { |c| game.card_glyph_position(c)[0] }, glyphs.map { |p| p[:source_x] }
   # A second click crosses the eye again, and reopening the screen resets it.
   game.instance_variable_set(:@click, TestClick.new(884, 448))
-  game.password_eye_toggle(878, 434)
+  game.password_eye_toggle(878, 420)
   game.instance_variable_set(:@click, nil)
   assert.equal! false, game.instance_variable_get(:@password_visible)
   game.instance_variable_set(:@password_visible, true)

@@ -370,16 +370,20 @@ module SnakeNestAccount
   # A crossed eye hides the password, an open eye shows it. The box sits between
   # the password field and CHECK, and clicking it leaves the field focused.
   EYE_BOX = SnakeNestUiCheckbox::CHECKBOX_PX * 2
+  AUTH_FIELD_H = 56
 
-  def password_eye_toggle(x, y)
-    if hit?(x - 2, y - 6, EYE_BOX + 4, EYE_BOX)
+  # The eye is centered on the field it belongs to, so it stands in the same row
+  # as the caption, the text and the CHECK button.
+  def password_eye_toggle(x, field_y)
+    y = field_y + (AUTH_FIELD_H - EYE_BOX) / 2
+    if hit?(x - 2, y, EYE_BOX + 4, EYE_BOX)
       @password_visible = !@password_visible
       play_card_sound
     end
-    hover = checkbox_hovered?(x - 2, y - 6)
+    hover = checkbox_hovered?(x - 2, y)
     folder = 'sprites/nest/ui/checkboxes/eye/'
     art = @password_visible ? (hover ? 'checked_hover' : 'checked') : (hover ? 'unchecked_hover' : 'unchecked')
-    scene_primitives << { x: x - 2, y: y - 6, w: EYE_BOX, h: EYE_BOX, path: "#{folder}#{art}.png",
+    scene_primitives << { x: x - 2, y: y, w: EYE_BOX, h: EYE_BOX, path: "#{folder}#{art}.png",
                           scale_quality_enum: 0 }
   end
 
@@ -442,7 +446,7 @@ module SnakeNestAccount
       paragraph(180, 510, translate('We sent your password to: %{email}').gsub('%{email}', @password_sent_email), 9, 920)
     end
     auth_inline_field(420, 'Password:', :password, 460)
-    password_eye_toggle(878, 434)
+    password_eye_toggle(878, 420)
     account_send(:name_login) if account_field_submit?(:password, auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request), !@account_request)
     account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")
     paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty? || @account_message_error
