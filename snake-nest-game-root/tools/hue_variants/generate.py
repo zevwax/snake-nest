@@ -104,6 +104,8 @@ def main():
         for name in sorted(names):
             if not name.endswith('.png'):
                 continue
+            if name == 'map_blueprint.png':
+                continue  # reference sheet of the map, never drawn
             path = os.path.join(root, name)
             rel = os.path.relpath(path, SPRITES)
             counts = families(path)

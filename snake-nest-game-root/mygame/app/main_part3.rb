@@ -392,18 +392,22 @@ module Main
   BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this run.', sacrifice: "Transfer one card's sigils to another.", river: 'End the run and save found vouchers.', duplicate: 'Choose a card to duplicate.', treasure: 'Choose one of two vouchers.' }
   SHOP_PRICES = { cards: 2, merge: 4, remove: 2, sacrifice: 4, river: 3, duplicate: 3, treasure: 8 }
 
-  # The drop has four node kinds on the map: the campfire the player starts on,
+  # The drop has four node kinds on the map: the door the location starts on,
   # the two battle skulls, the boss and the two changing bonus encounters. The
-  # shop is not a node any more - it opens right after a won round, and the shop
-  # of the boss closes the location.
+  # right door is the only way out of the location, and the shop follows a won
+  # round instead of being a node of its own.
   def enter_map_node(node)
     case node
     when :skull1, :skull2, :boss
       @encounter += 1
       @boss_battle = node == :boss
+      # Every boss round draws its track again.
+      @music_boss_track = nil if @boss_battle
       start_battle
     when :bonus1, :bonus2
       begin_bonus(@map[:bonuses][node == :bonus1 ? 0 : 1], :map)
+    when :door_out
+      leave_location
     end
   end
 
@@ -415,10 +419,10 @@ module Main
     switch_screen(:shop)
   end
 
+  # The shop of a battle opens right after the round and always hands the map
+  # back: even the boss shop, because the right door is what closes a location.
   def leave_shop
-    boss_shop = @boss_battle
     @boss_battle = false
-    return leave_location if boss_shop
     switch_screen(:map)
   end
 

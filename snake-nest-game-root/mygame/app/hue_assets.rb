@@ -43,7 +43,7 @@ module SnakeNestHueAssets
     'resources_b3e8b69/card_slots/frames/unavailable_03.png' => true,
     'resources_b3e8b69/card_slots/frames/unavailable_04.png' => true,
     'resources_b3e8b69/card_slots/frames/unavailable_05.png' => true,
-    'screens/map/node/box/art_blood_trail.png' => true,
+    'screens/map/node/bg/box/art_blood_trail.png' => true,
   }
   TINTABLE = {
     'grid_2x/map_bg.png' => true,
@@ -125,9 +125,9 @@ module SnakeNestHueAssets
     'resources_b3e8b69/card_slots/frames/available_03.png' => true,
     'resources_b3e8b69/card_slots/frames/available_04.png' => true,
     'resources_b3e8b69/card_slots/frames/available_05.png' => true,
-    'screens/map/node/color/can_be_chosen.png' => true,
-    'screens/map/node/color/cant_be_chosen.png' => true,
-    'screens/map/node/color/hover.png' => true,
+    'screens/map/node/fg/color/can_be_chosen.png' => true,
+    'screens/map/node/fg/color/cant_be_chosen.png' => true,
+    'screens/map/node/fg/color/hover.png' => true,
     'screens/map/other/line/active/00.png' => true,
     'screens/map/other/line/active/01.png' => true,
     'screens/map/other/line/active/02.png' => true,

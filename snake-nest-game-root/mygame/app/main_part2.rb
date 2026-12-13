@@ -1337,9 +1337,9 @@ module Main
     # The standard pool has enough alternatives for every valid previous pair.
     pair = candidates.sample
     @encounter = 0
-    # Every location starts on its campfire; the blood trail of the box plate
+    # Every location starts on its left door; the blood trail of the box plate
     # follows the nodes the pawn has already entered.
-    @map = { node: :camp, bonuses: pair, motion: nil, arrived: nil, visited: [:camp], angles: {} }
+    @map = { node: :door_in, bonuses: pair, motion: nil, arrived: nil, visited: [:door_in] }
   end
 
   def map_available

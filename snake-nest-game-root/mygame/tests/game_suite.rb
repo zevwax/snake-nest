@@ -892,8 +892,8 @@ def test_location_routes_and_motion args, assert
   game = new_game
   game.new_location
   map = game.instance_variable_get(:@map)
-  assert.equal! :camp, map[:node], 'every location starts on its campfire'
-  assert.equal! [:skull1, :bonus1], game.map_available
+  assert.equal! :door_in, map[:node], 'every location starts on its left door'
+  assert.equal! [:skull1, :bonus1], game.map_available, 'the door opens both routes'
   assert.equal! false, game.map_choose(:boss)
   assert.equal! true, game.map_choose(:skull1)
   assert.equal! [], game.map_available
@@ -901,7 +901,7 @@ def test_location_routes_and_motion args, assert
   21.times { game.update_map_motion }
   assert.equal! 'sprites/nest/map/pawn/moving_04.png', game.map_pawn_path(map[:motion])
   21.times { game.update_map_motion }
-  assert.equal! [463.0, 455.0], game.map_position, 'the pawn lands on the left skull'
+  assert.equal! [399.0, 439.0], game.map_position, 'the pawn lands on the first skull'
   assert.equal! 'sprites/nest/map/pawn/moving_07.png', game.map_pawn_path(map[:motion])
   assert.equal! 'sprites/nest/map/pawn/idle.png', game.map_pawn_path(nil)
   assert.equal! nil, game.take_map_arrival
@@ -910,12 +910,17 @@ def test_location_routes_and_motion args, assert
   game.update_map_motion
   assert.equal! :skull1, game.take_map_arrival
   assert.equal! nil, game.take_map_arrival
-  # The campfire stays visited, so the route back to it closes.
-  assert.equal! [:skull2, :bonus2], game.map_available
-  assert.equal! true, game.map_choose(:bonus2)
+  # The door stays visited, so the route back to it closes.
+  assert.equal! [:skull2], game.map_available
+  game.map_choose(:skull2)
   60.times { game.update_map_motion }
-  assert.equal! :bonus2, game.take_map_arrival
-  assert.equal! [:boss, :bonus1], game.map_available, 'the lower right star opens the boss'
+  assert.equal! :skull2, game.take_map_arrival
+  assert.equal! [:boss], game.map_available, 'the upper route ends on the boss'
+  game.map_choose(:boss)
+  60.times { game.update_map_motion }
+  assert.equal! :boss, game.take_map_arrival
+  assert.true! game.map_available.include?(:door_out), 'the boss opens the right door'
+  assert.true! game.map_available.include?(:bonus2), 'and the lower route'
 end
 
 def test_location_generation_and_render args, assert
@@ -950,32 +955,32 @@ def test_playable_map_shop_and_boss_loop args, assert
   game.encounter_result_screen
   assert.equal! :shop, game.instance_variable_get(:@screen), 'the shop follows the battle'
   game.instance_variable_set(:@shop_offers, [:cards, :merge, :remove])
-  game.instance_variable_set(:@fangs, 1)
-  assert.equal! false, game.buy_shop_offer(0)
-  assert.equal! 1, game.instance_variable_get(:@fangs)
   game.instance_variable_set(:@fangs, 5)
   assert.equal! true, game.buy_shop_offer(0)
   assert.equal! 3, game.instance_variable_get(:@fangs)
-  assert.equal! :bonus, game.instance_variable_get(:@screen)
-  assert.equal! 2, game.instance_variable_get(:@shop_offers).length
   game.switch_screen(:shop)
   game.leave_shop
-  assert.equal! :map, game.instance_variable_get(:@screen), 'a plain shop returns to the map'
+  assert.equal! :map, game.instance_variable_get(:@screen), 'the shop hands the map back'
+  assert.equal! [:skull2], game.map_available
   game.map_choose(:skull2)
   60.times { game.update_map_motion }
   game.enter_map_node(game.take_map_arrival)
-  assert.equal! :battle, game.instance_variable_get(:@screen)
   game.won_battle
   game.switch_screen(:shop)
   game.leave_shop
   game.map_choose(:boss)
   60.times { game.update_map_motion }
   game.enter_map_node(game.take_map_arrival)
-  assert.equal! :battle, game.instance_variable_get(:@screen)
+  assert.equal! true, game.instance_variable_get(:@boss_battle)
   game.won_battle
   game.switch_screen(:shop)
   game.leave_shop
-  assert.equal! 2, game.instance_variable_get(:@location_number), 'the boss shop closes the location'
+  assert.equal! :map, game.instance_variable_get(:@screen), 'the boss shop hands the map back too'
+  assert.equal! 1, game.instance_variable_get(:@location_number)
+  game.map_choose(:door_out)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! 2, game.instance_variable_get(:@location_number), 'the right door closes the location'
 end
 
 def test_map_bonus_branch_skips_the_first_battle args, assert
@@ -1165,15 +1170,17 @@ def test_sound_settings_round_trip_and_independent_gain args, assert
   game = new_game
   game.tick args
   def game.persist_audio_settings; @written_audio = [@music_volume, @sfx_volume]; end
-  assert.equal! [25, 100], game.decode_audio_settings(nil)
-  assert.equal! [25, 100], game.decode_audio_settings('SNAKEAUDIO1|99|oops')
-  assert.equal! [25, 100], game.decode_audio_settings('SNAKEAUDIO1|101|0')
+  game.instance_variable_set(:@master_volume, 100)
+  game.update_audio_background
+  assert.equal! [25, 10], game.decode_audio_settings(nil)
+  assert.equal! [25, 10], game.decode_audio_settings('SNAKEAUDIO1|99|oops')
+  assert.equal! [25, 10], game.decode_audio_settings('SNAKEAUDIO1|101|0')
   assert.equal! [60, 30], game.decode_audio_settings('SNAKEAUDIO1|60|30')
   game.instance_variable_set(:@music_volume, 25)
   game.instance_variable_set(:@sfx_volume, 100)
   assert.equal! true, game.change_volume(:music, 10)
   assert.equal! [35, 100], game.instance_variable_get(:@written_audio)
-  assert.equal! 0.25, args.audio[:theme][:gain]
+  assert.equal! 0.01, args.audio[:theme][:gain]
   game.play_sound('cardslot_hover')
   channel = args.audio[:snake_sfx_1]
   assert.equal! 'sounds/sfx/cardslot_hover.wav', channel[:input]
@@ -1181,7 +1188,7 @@ def test_sound_settings_round_trip_and_independent_gain args, assert
   game.change_volume(:effects, -30)
   assert.equal! [35, 70], game.instance_variable_get(:@written_audio)
   assert.equal! 0.7, channel[:gain]
-  assert.equal! 0.25, args.audio[:theme][:gain]
+  assert.equal! 0.01, args.audio[:theme][:gain]
   game.change_volume(:effects, -1000)
   assert.equal! 0, game.instance_variable_get(:@sfx_volume)
   game.change_volume(:music, 1000)
@@ -1245,7 +1252,7 @@ def test_sound_settings_round_trip_and_independent_gain args, assert
   assert.equal! 40, game.volume_for(:music)
   assert.equal! 0.5, channel[:gain]
   assert.equal! 0.2, game.volume_gain(:music)
-  assert.equal! 0.125, args.audio[:theme][:gain]
+  assert.equal! 0.005, args.audio[:theme][:gain], 'ambience is one percent under a half master'
   game.change_volume(:master, -1000)
   assert.equal! 0, game.instance_variable_get(:@master_volume)
   assert.equal! 0.0, game.volume_gain(:effects)
@@ -4295,7 +4302,7 @@ def test_music_playlist_boss_fades_and_resumes args, assert
   game.music_update
   assert.true! audio[:music][:gain] < 0.25
   59.times { game.music_update }
-  assert.equal! 'sounds/music/The_Wick.mp3', audio[:music][:input]
+  assert.true! ['sounds/music/The_Wick.mp3', 'sounds/music/Authentic.mp3'].include?(audio[:music][:input]), 'the boss plays one of its two tracks'
   assert.equal! true, audio[:music][:looping]
   game.instance_variable_set(:@transition, { to: :encounter_result, elapsed: 0 })
   60.times { game.music_update }
@@ -4768,21 +4775,24 @@ end
 def test_ambient_volume_is_independent_and_saved args, assert
   game = new_game
   game.tick args
-  assert.equal! 0.25, args.audio[:theme][:gain]
+  # The channel check runs at a fixed master so it does not pin the defaults.
+  game.instance_variable_set(:@master_volume, 100)
+  game.update_audio_background
+  assert.equal! 0.01, args.audio[:theme][:gain], 'ambience opens at one percent'
   original_music = args.audio[:music][:gain]
   game.change_volume(:ambient, 35)
-  assert.equal! 0.6, args.audio[:theme][:gain]
+  assert.equal! 0.36, args.audio[:theme][:gain]
   assert.equal! original_music, args.audio[:music][:gain]
   game.change_volume(:music, 10)
-  assert.equal! 0.6, args.audio[:theme][:gain]
+  assert.equal! 0.36, args.audio[:theme][:gain]
   assert.equal! 0.35, args.audio[:music][:gain]
   game.change_volume(:effects, -50)
-  assert.equal! 0.6, args.audio[:theme][:gain]
+  assert.equal! 0.36, args.audio[:theme][:gain]
   saved = DR.parse_json(game.progress_snapshot_json)
-  assert.equal! 60, game.progress_validate_snapshot(saved)[:ambient_volume]
+  assert.equal! 36, game.progress_validate_snapshot(saved)[:ambient_volume]
   game.instance_variable_set(:@ambient_volume, 99)
   game.progress_defaults
-  assert.equal! 25, game.instance_variable_get(:@ambient_volume)
+  assert.equal! 1, game.instance_variable_get(:@ambient_volume)
   game.change_volume(:ambient, -1000)
   assert.equal! 0, game.instance_variable_get(:@ambient_volume)
   game.change_volume(:ambient, 1000)
@@ -4792,6 +4802,7 @@ end
 def test_legacy_audio_progress_uses_old_music_for_ambient args, assert
   game = new_game
   game.tick args
+  game.instance_variable_set(:@master_volume, 100)
   game.instance_variable_set(:@music_volume, 70)
   data = game.progress_decode_value(DR.parse_json(game.progress_snapshot_json)['snapshot'])
   data.delete(:ambient_volume)

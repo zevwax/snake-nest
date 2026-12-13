@@ -48,37 +48,33 @@ module Main
   HAND_RIGHT = 916
   ENEMY_HAND_LEFT = 360
   ENEMY_HAND_RIGHT = 806
+  # The mixer opens on these levels: master half, music a quarter, effects a
+  # tenth and the ambience barely there.
+  DEFAULT_VOLUMES = { master: 50, music: 25, effects: 10, ambient: 1 }.freeze
   SAVE = 'snake_nest_save.txt'
   ONLINE_URL = 'https://ieypkiicvvnmvnvkxlea.supabase.co/rest/v1/rpc/snake_nest_duel_v2'
   # Supabase anon key is intentionally public; it cannot access match rows.
   ONLINE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleXBraWljdnZubXZudmt4bGVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzNTYxOTAsImV4cCI6MjExMDkzMjE5MH0.iyECQR4H2Al_oPG0xgdiGGzulRgcT5L0c9Xh8ZIQaAs'
 
-  # The map from the resources drop is one hexagram of six stars: the campfire
-  # lower left, the two battle skulls on the left and the top, the boss upper
-  # right, and the two changing bonus encounters lower right. A battle opens its
-  # shop as soon as the round is won, so the map itself holds no shop node.
-  # The sky of screens/map/bg.png is 960x720, so it is centred in the 1280 wide
-  # scene and the blueprint coordinates are shifted by MAP_BG_X.
-  MAP_BG_X = 160
-  MAP_BG_W = 960
-  MAP_BG_H = 720
+  # The map of the drop is one lens between two doors: the left door is where
+  # the location starts, the right door ends it. The upper route holds the two
+  # battle skulls and the lower one the two changing bonus encounters; both meet
+  # again on the boss, whose shop is the last thing before the right door.
   MAP_NODES = {
-    camp: { x: 460, y: 255, art: 'Campfire', description: 'Campfire: start of the location.' },
-    skull1: { x: 463, y: 455, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
-    skull2: { x: 647, y: 565, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
-    boss: { x: 820, y: 470, art: 'Bossbattle', description: 'Boss: battle, then a shop.' },
-    bonus2: { x: 820, y: 260, art: nil, description: 'A bonus encounter.' },
-    bonus1: { x: 640, y: 165, art: nil, description: 'A bonus encounter.' }
+    door_in: { x: 206, y: 340, art: 'Door', description: 'Door: the way into this location.' },
+    skull1: { x: 399, y: 439, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
+    skull2: { x: 640, y: 435, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
+    boss: { x: 870, y: 347, art: 'Bossbattle', description: 'Boss: battle, then a shop.' },
+    door_out: { x: 1126, y: 343, art: 'Door', description: 'Door: leaves the location.' },
+    bonus1: { x: 410, y: 249, art: nil, description: 'A bonus encounter.' },
+    bonus2: { x: 667, y: 246, art: nil, description: 'A bonus encounter.' }
   }
-  # The six stars form a ring; the line from the left skull to the lower right
-  # bonus is the shortcut of the blueprint.
-  MAP_EDGES = { camp: [:skull1, :bonus1], skull1: [:camp, :skull2, :bonus2], skull2: [:skull1, :boss],
-                boss: [:skull2, :bonus2], bonus2: [:boss, :bonus1, :skull1], bonus1: [:bonus2, :camp] }
-  # Only the four fixed nodes have art of their own; the two bonus nodes show
-  # the encounter that was drawn for this location.
-  MAP_NODE_ART = { camp: 'Campfire', skull1: 'Cardbattle', skull2: 'Cardbattle', boss: 'Bossbattle' }
-  # Every symbol of the drop is drawn at its own size inside the star: 49x49
-  # for the single glyphs, wider for the skull and the boss badges.
+  # A lens: the two routes leave the left door together and meet on the boss.
+  MAP_EDGES = { door_in: [:skull1, :bonus1], skull1: [:door_in, :skull2], skull2: [:skull1, :boss],
+                boss: [:skull2, :bonus2, :door_out], bonus1: [:door_in, :bonus2],
+                bonus2: [:bonus1, :boss], door_out: [:boss] }
+  # Every symbol of the drop is drawn at its own size: 49x49 for the single
+  # glyphs, wider for the skull and the boss with their shop badge.
   MAP_ART_SIZE = { 'Cardbattle' => [73, 49], 'Bossbattle' => [83, 49] }
   MAP_ART_SIZE_DEFAULT = [49, 49]
   MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :duplicate, :treasure]
@@ -428,8 +424,10 @@ module Main
     @immortal_voucher_indices = [0, 1, 2, 3]
     @equipped = [0, 1, 2, 3]
     @suspended_foils = []
-    @music_volume, @sfx_volume, @ambient_volume = [25, 100, 25]
-    @master_volume = 100
+    @master_volume = DEFAULT_VOLUMES[:master]
+    @music_volume = DEFAULT_VOLUMES[:music]
+    @sfx_volume = DEFAULT_VOLUMES[:effects]
+    @ambient_volume = DEFAULT_VOLUMES[:ambient]
     display_setup
     @sfx_seq = 0
     # Legacy shared files are deliberately not imported into an arbitrary account.
@@ -468,12 +466,14 @@ module Main
     @progress_dirty = true
   end
 
+  LEGACY_AUDIO_DEFAULTS = [DEFAULT_VOLUMES[:music], DEFAULT_VOLUMES[:effects]].freeze
+
   def decode_audio_settings(raw)
-    return [25, 100] unless raw && raw.start_with?('SNAKEAUDIO1|')
+    return LEGACY_AUDIO_DEFAULTS.dup unless raw && raw.start_with?('SNAKEAUDIO1|')
     fields = raw.split('|')
-    return [25, 100] unless fields.length == 3 && [fields[1], fields[2]].all? { |value| value.length.between?(1, 3) && value.chars.all? { |c| c >= '0' && c <= '9' } }
+    return LEGACY_AUDIO_DEFAULTS.dup unless fields.length == 3 && [fields[1], fields[2]].all? { |value| value.length.between?(1, 3) && value.chars.all? { |c| c >= '0' && c <= '9' } }
     music, effects = fields[1].to_i, fields[2].to_i
-    return [25, 100] unless music <= 100 && effects <= 100
+    return LEGACY_AUDIO_DEFAULTS.dup unless music <= 100 && effects <= 100
     [music, effects]
   end
 

@@ -130,10 +130,10 @@ module SnakeNestProgressCloud
     @counted_match_token = nil
     @difficulty = :normal
     @master_unlocked = false
-    @music_volume = 25
-    @sfx_volume = 100
-    @ambient_volume = 25
-    @master_volume = 100
+    @master_volume = Main::DEFAULT_VOLUMES[:master]
+    @music_volume = Main::DEFAULT_VOLUMES[:music]
+    @sfx_volume = Main::DEFAULT_VOLUMES[:effects]
+    @ambient_volume = Main::DEFAULT_VOLUMES[:ambient]
     @language = 'en'
     @screen = :menu
     @drag = nil

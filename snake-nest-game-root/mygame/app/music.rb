@@ -5,7 +5,7 @@ module SnakeNestMusic
   MUSIC_TRACKS = ['sounds/music/Campfire.mp3', 'sounds/music/Rattlesnake.mp3',
                   'sounds/music/Jesse_Gallagher_Maestro_Tlakaelel.mp3']
   AFTER_BOSS_TRACK = 2
-  BOSS_MUSIC = 'sounds/music/The_Wick.mp3'
+  BOSS_MUSIC = ['sounds/music/The_Wick.mp3', 'sounds/music/Authentic.mp3']
   MUSIC_FADE_TICKS = 60
 
   def update_audio_background
@@ -16,13 +16,13 @@ module SnakeNestMusic
 
   def volume_for(channel)
     if channel == :master
-      @master_volume || 100
+      @master_volume || Main::DEFAULT_VOLUMES[:master]
     elsif channel == :music
-      @music_volume || 0
+      @music_volume || Main::DEFAULT_VOLUMES[:music]
     elsif channel == :ambient
-      @ambient_volume || 25
+      @ambient_volume || Main::DEFAULT_VOLUMES[:ambient]
     else
-      @sfx_volume || 100
+      @sfx_volume || Main::DEFAULT_VOLUMES[:effects]
     end
   end
 
@@ -170,9 +170,15 @@ module SnakeNestMusic
     @screen == :battle
   end
 
+  # The boss round picks one of its two tracks - The Wick or Authentic - with an
+  # even chance, and keeps it for the whole round.
+  def music_boss_track
+    @music_boss_track ||= BOSS_MUSIC.sample
+  end
+
   def music_start_track(index, boss)
     @music_track_index = index unless boss
-    @args.audio[:music] = { input: boss ? BOSS_MUSIC : MUSIC_TRACKS[index],
+    @args.audio[:music] = { input: boss ? music_boss_track : MUSIC_TRACKS[index],
       looping: boss, gain: volume_gain(:music) }
   end
 
