@@ -177,6 +177,7 @@ module Main
     when :account_devices then device_screen
     when :account_loading then progress_loading_screen
     when :menu then menu
+    when :sn_menu then sn_menu_screen
     when :glossary then glossary_screen
     when :play then play_menu
     when :voucher_top then voucher_top_screen
@@ -256,8 +257,9 @@ module Main
       return
     end
     if destination == :auth_choice && @account_id && @progress_loaded
-      @progress_pending_action = :go_root
-      @progress_dirty = true
+      # The SN crumb is the account hub for a signed-in player, so the session
+      # stays open and nothing has to be flushed first.
+      switch_screen(:sn_menu)
       return
     end
     if @screen == :account_loading && destination == :auth_choice

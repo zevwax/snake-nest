@@ -5865,6 +5865,67 @@ def test_leaderboard_screen_shows_the_renamed_title args, assert
   end
 end
 
+def test_sn_crumb_opens_the_account_hub_for_a_signed_in_player args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@account_id, '12345678-1234-1234-1234-123456789abc')
+  game.instance_variable_set(:@progress_loaded, true)
+  game.breadcrumb_navigate(:auth_choice)
+  assert.equal! :sn_menu, game.instance_variable_get(:@screen)
+  assert.equal! nil, game.instance_variable_get(:@progress_pending_action)
+  assert.equal! '12345678-1234-1234-1234-123456789abc', game.instance_variable_get(:@account_id)
+  # Without a signed-in account the crumb still leads to the sign-in screen.
+  guest = new_game
+  guest.tick args
+  guest.instance_variable_set(:@screen, :menu)
+  guest.instance_variable_set(:@transition, nil)
+  guest.breadcrumb_navigate(:auth_choice)
+  assert.equal! :auth_choice, guest.instance_variable_get(:@screen)
+end
+
+def test_sn_menu_lists_play_then_the_profile_actions args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :sn_menu)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@account_id, '12345678-1234-1234-1234-123456789abc')
+  drawn = []
+  def game.menu_nav_button(x, y, w, h, text, enabled = true)
+    (@drawn_buttons ||= []) << [text, y, w, h]
+    false
+  end
+  game.sn_menu_screen
+  assert.equal! [['PLAY', 430, 240, 46], ['MY PROFILE', 375, 240, 46],
+    ['SWITCH PROFILE', 320, 240, 46], ['SIGN OUT', 250, 240, 46]], game.instance_variable_get(:@drawn_buttons)
+
+  # A second instance keeps the drawing audit above out of the click checks.
+  clicker = new_game
+  clicker.tick args
+  clicker.instance_variable_set(:@screen, :sn_menu)
+  clicker.instance_variable_set(:@transition, nil)
+  clicker.instance_variable_set(:@account_id, '12345678-1234-1234-1234-123456789abc')
+  click = lambda do |y|
+    clicker.instance_variable_set(:@click, TestClick.new(640, y))
+    clicker.sn_menu_screen
+    clicker.instance_variable_set(:@click, nil)
+  end
+  click.call(450)
+  assert.equal! :play, clicker.instance_variable_get(:@screen)
+  clicker.instance_variable_set(:@screen, :sn_menu)
+  click.call(395)
+  assert.equal! :account_settings, clicker.instance_variable_get(:@screen)
+  clicker.instance_variable_set(:@screen, :sn_menu)
+  click.call(340)
+  assert.equal! :switch_account, clicker.instance_variable_get(:@progress_pending_action)
+  clicker.instance_variable_set(:@progress_pending_action, nil)
+  clicker.instance_variable_set(:@progress_dirty, false)
+  click.call(270)
+  assert.equal! :sign_out, clicker.instance_variable_get(:@progress_pending_action)
+  assert.equal! true, clicker.instance_variable_get(:@progress_dirty)
+end
+
 def test_leaderboard_header_names_the_columns args, assert
   game = new_game
   game.tick args

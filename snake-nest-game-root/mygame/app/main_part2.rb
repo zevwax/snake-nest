@@ -160,6 +160,28 @@ module Main
     release_banner
   end
 
+  # A signed-in player who clicks the SN crumb lands here instead of the sign-in
+  # screen: play plus the three profile actions, in that order.
+  def sn_menu_screen
+    with_button_group(['PLAY', 'MY PROFILE', 'SWITCH PROFILE', 'SIGN OUT']) do
+      switch_screen(:play) if menu_nav_button(520, 430, 240, 46, 'PLAY')
+      if menu_nav_button(520, 375, 240, 46, 'MY PROFILE')
+        @profile_return = :menu
+        account_open(:account_settings)
+      end
+      if menu_nav_button(520, 320, 240, 46, 'SWITCH PROFILE')
+        @progress_pending_action = :switch_account
+        @progress_dirty = true
+      end
+      # Signing out ends the session, so it sits apart from the profile actions.
+      if menu_nav_button(520, 250, 240, 46, 'SIGN OUT')
+        @progress_pending_action = :sign_out
+        @progress_dirty = true
+      end
+    end
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
+  end
+
   # This is account progress, not a trusted anti-cheat counter. Existing saves
   # did not record battles, so their earlier total cannot be reconstructed.
   def count_started_battle(match_token = nil)
