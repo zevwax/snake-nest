@@ -288,6 +288,7 @@ module Main
       @account_focus = nil
       @editor_field = nil
     end
+    volume_edit_stop if @volume_edit
     unless @in_tick
       @drag = nil
       @return_drag = nil

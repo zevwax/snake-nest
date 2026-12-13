@@ -64,11 +64,12 @@ module SnakeNestResourceCards
   def card_vertical_name(primitives, text, color = [0, 255, 255])
     chars = editor_chars(text.to_s)[0, 6].to_a
     return primitives if chars.empty?
-    # The reference cards anchor the top of the column to the plate (ink rows
-    # 14..48): a five letter name starts at y 18 and a six letter name at y 12,
-    # which is exactly what card_example_en/ru.png show.
-    base = 18 - (chars.length - 5) * 6
-    base = 0 if base < 0
+    # The blueprint (resources_01ed866/card/card_content_containers_variant_1)
+    # marks six five-pixel name slots in the plate at sprite y 18, 24, 30, 36,
+    # 42 and 48. Names read bottom-to-top from the lowest slot, so every length
+    # starts at y 18 and a sixth letter fills the top slot instead of pushing
+    # the whole column one slot down.
+    base = 18
     chars.each_with_index do |char, index|
       source = vertical_glyph_source(char) || vertical_glyph_source('?')
       primitives << { x: 0, y: base + index * 6, w: 8, h: 6, path: VERTICAL_FONT,

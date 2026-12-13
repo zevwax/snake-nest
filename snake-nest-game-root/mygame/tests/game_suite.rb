@@ -447,8 +447,10 @@ def test_six_card_name_glyphs_follow_template_slots args, assert
   assert.equal! 6, glyphs.length
   assert.equal! game.editor_chars('ДУПЛЕТ').map { |c| game.vertical_glyph_source(c)[0] }, glyphs.map { |p| p[:source_x] }
   assert.true! glyphs.each_cons(2).all? { |a, b| b[:y] > a[:y] }
-  assert.equal! 12, glyphs[0][:y]
-  assert.true! glyphs.all? { |p| p[:y] >= 12 && p[:y] + p[:h] <= 49 }
+  # The blueprint marks six slots in the plate; a sixth letter fills the top one
+  # instead of pushing the column down a slot.
+  assert.equal! [18, 24, 30, 36, 42, 48], glyphs.map { |p| p[:y] }
+  assert.true! glyphs.all? { |p| p[:y] >= 18 && p[:y] + p[:h] <= 54 }
 end
 
 def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
@@ -1289,6 +1291,90 @@ def test_sound_settings_round_trip_and_independent_gain args, assert
   def game.volume_slider(x, y, w, h, channel, title); (@slider_channels ||= []) << channel; end
   game.tick args
   assert.equal! [:master, :music, :effects, :ambient], game.instance_variable_get(:@slider_channels)
+end
+
+def test_volume_percent_field_moves_the_handle args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@master_volume, 50)
+  box_x, box_y = game.volume_field_box(245)
+  args.inputs.mouse.x = box_x + 4
+  args.inputs.mouse.y = box_y + 4
+  args.inputs.mouse.buttons.left.click = TestClick.new(box_x + 4, box_y + 4)
+  assert.equal! true, game.volume_edit_update
+  args.inputs.mouse.buttons.left.click = nil
+  assert.equal! :master, game.instance_variable_get(:@volume_edit)
+  assert.equal! '50', game.instance_variable_get(:@volume_edit_text)
+  # Typing replaces the prefilled value and the handle follows it.
+  ['7', '5', '0'].each do |digit|
+    args.inputs.text << digit
+    game.volume_edit_update
+    args.inputs.text.clear
+  end
+  assert.equal! 100, game.volume_for(:master)
+  assert.equal! '750', game.instance_variable_get(:@volume_edit_text)
+  # A fourth digit is ignored and backspace edits the number again.
+  args.inputs.text << '9'
+  game.volume_edit_update
+  args.inputs.text.clear
+  assert.equal! '750', game.instance_variable_get(:@volume_edit_text)
+  args.inputs.keyboard.key_down.backspace = true
+  game.volume_edit_update
+  args.inputs.keyboard.key_down.backspace = false
+  assert.equal! '75', game.instance_variable_get(:@volume_edit_text)
+  assert.equal! 75, game.volume_for(:master)
+  # Enter commits the value and drops the focus.
+  args.inputs.keyboard.key_down.enter = true
+  game.volume_edit_update
+  args.inputs.keyboard.key_down.enter = false
+  assert.equal! nil, game.instance_variable_get(:@volume_edit)
+  assert.equal! 75, game.volume_for(:master)
+  # A click on a track drops the focus, and the track drags as usual.
+  args.inputs.mouse.x = 273
+  args.inputs.mouse.y = 200
+  args.inputs.mouse.buttons.left.click = TestClick.new(273, 200)
+  args.inputs.mouse.buttons.left.down = TestClick.new(273, 200)
+  game.volume_edit_update
+  assert.equal! nil, game.instance_variable_get(:@volume_edit)
+  game.volume_slider(245, 200, 56, 260, :master, 'MASTER')
+  args.inputs.mouse.buttons.left.click = nil
+  args.inputs.mouse.buttons.left.down = nil
+  assert.equal! 0, game.volume_for(:master)
+end
+
+def test_sound_screen_stacks_track_field_and_title args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :sound_settings)
+  game.instance_variable_set(:@transition, nil)
+  args.outputs.clear
+  game.tick args
+  texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }
+  title = texts.find { |p| p[:semantic_text] == 'MASTER' }
+  field = texts.find { |p| p[:semantic_text] == game.volume_for(:master).to_s + '%' }
+  assert.true! !!title && !!field
+  # Top to bottom: track, then the percentage field, then the channel name.
+  assert.true! field[:y] + 16 <= SnakeNestMusic::VOLUME_TRACK_Y - 12
+  assert.true! title[:y] + 16 <= field[:y]
+  titles = texts.map { |p| p[:semantic_text] }.select { |text| ['MASTER', 'MUSIC', 'SOUND EFFECTS', 'AMBIENT'].include?(text) }
+  assert.equal! ['MASTER', 'MUSIC', 'SOUND EFFECTS', 'AMBIENT'], titles
+  assert.equal! [:master, :music, :effects, :ambient], SnakeNestMusic::VOLUME_COLUMNS.map { |column| column[0] }
+end
+
+def test_menu_lists_play_first args, assert
+  game = new_game
+  game.tick args
+  def game.menu_nav_button(x, y, w, h, text, enabled = true)
+    (@menu_buttons ||= []) << [y, text]
+    false
+  end
+  game.instance_variable_set(:@screen, :menu)
+  game.tick args
+  buttons = game.instance_variable_get(:@menu_buttons)
+  assert.equal! 6, buttons.length
+  assert.equal! 'PLAY', buttons.max_by { |y, _text| y }[1]
+  assert.equal! ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT'],
+    buttons.sort_by { |y, _text| -y }.map { |_y, text| text }
 end
 
 def test_account_entry_and_json args, assert
@@ -5426,14 +5512,15 @@ def test_card_names_match_reference_plate_and_never_overflow args, assert
   assert.equal! 18, glyphs[0][:y]
   assert.equal! 6, glyphs[1][:y] - glyphs[0][:y]
   assert.true! glyphs.all? { |v| v[:x] == 0 && v[:y] >= 14 && v[:y] + v[:h] <= 49 }
-  # Six letter names tighten by one pixel so the column stays on the plate.
+  # Six letter names keep the same bottom slot and grow into the top one.
   args.outputs[:nest_card_1].primitives.clear
   game.card(100, 100, 'double', false, false, Main::CARD_W, Main::CARD_H, nil, false)
   glyphs = args.outputs[:nest_card_1].primitives.select { |v| v.is_a?(Hash) && v[:path] == SnakeNestResourceCards::VERTICAL_FONT }
   assert.equal! 6, glyphs.length
-  assert.equal! 12, glyphs[0][:y]
+  assert.equal! 18, glyphs[0][:y]
+  assert.equal! 48, glyphs[5][:y]
   assert.equal! 6, glyphs[1][:y] - glyphs[0][:y]
-  assert.true! glyphs.all? { |v| v[:y] >= 12 && v[:y] + v[:h] <= 49 }
+  assert.true! glyphs.all? { |v| v[:y] >= 18 && v[:y] + v[:h] <= 54 }
   # Unknown characters still fall back to a glyph instead of a gap.
   assert.true! game.vertical_glyph_source('?').is_a?(Array)
   assert.equal! nil, game.vertical_glyph_source(nil)

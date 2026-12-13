@@ -32,6 +32,22 @@ module SnakeNestMusic
     change_volume(channel, value.to_i - volume_for(channel))
   end
 
+  # Sound screen geometry: one column per channel, the track on top and the
+  # editable percentage under it, with the channel name below the field.
+  VOLUME_COLUMNS = [[:master, 245, 'MASTER'], [:music, 505, 'MUSIC'],
+    [:effects, 765, 'SOUND EFFECTS'], [:ambient, 1025, 'AMBIENT']]
+  VOLUME_TRACK_Y = 200
+  VOLUME_TRACK_W = 56
+  VOLUME_TRACK_H = 260
+  VOLUME_FIELD_W = 76
+  VOLUME_FIELD_H = 34
+  VOLUME_FIELD_GAP = 50
+  VOLUME_TITLE_GAP = 33
+
+  def volume_field_box(x, track_y = VOLUME_TRACK_Y)
+    [x + VOLUME_TRACK_W / 2 - VOLUME_FIELD_W / 2, track_y - VOLUME_FIELD_GAP]
+  end
+
   # Vertical mixer: the top of the track is 100%, the bottom is silence.
   # Pressing anywhere on the track snaps the handle under the cursor, and the
   # handle keeps following the cursor while the button stays down, even when the
@@ -60,8 +76,6 @@ module SnakeNestMusic
       end
       @volume_grab = nil unless left.held
     end
-    label(x + w / 2, y + h + 48, title, 17, [0, 220, 220], 1)
-    label(x + w / 2, y + h + 22, "#{value}%", 20, [0, 220, 220], 1)
     rect(x, y, w, h, [0, 26, 26])
     border(x, y, w, h, [0, 120, 120])
     fill = (h * value / 100.0).round
@@ -73,6 +87,76 @@ module SnakeNestMusic
     thumb = [[y + fill, y + 6].max, y + h - 6].min
     rect(x - 10, thumb - 4, w + 20, 9, [0, 255, 255])
     rect(x - 10, thumb - 4, w + 20, 9, [255, 255, 255], 60)
+    box_x, box_y = volume_field_box(x, y)
+    volume_percent_field(channel, box_x, box_y)
+    label(x + w / 2, box_y - VOLUME_TITLE_GAP, title, 17, [0, 220, 220], 1)
+  end
+
+  # The percentage is a field, not a caption: it shows the handle position, and
+  # a typed number moves the handle. Focus comes from a click on the box.
+  def volume_percent_field(channel, x, y)
+    focused = @volume_edit == channel
+    text = focused ? (@volume_edit_text || '') : volume_for(channel).to_s
+    rect(x, y, VOLUME_FIELD_W, VOLUME_FIELD_H, focused ? [0, 44, 44] : [0, 26, 26])
+    border(x, y, VOLUME_FIELD_W, VOLUME_FIELD_H, focused ? [0, 255, 255] : [0, 120, 120])
+    label(x + VOLUME_FIELD_W / 2, y + VOLUME_FIELD_H - 4, text.to_s + '%', 20, [0, 255, 255], 1)
+  end
+
+  # Keyboard and focus for the percentage fields. Runs before the sliders so a
+  # click outside the focused box commits it and still reaches the track.
+  def volume_edit_update
+    mouse = @args.inputs.mouse
+    if mouse.click
+      hit = nil
+      VOLUME_COLUMNS.each do |channel, column_x, _title|
+        x, y = volume_field_box(column_x)
+        hit = channel if mouse.x >= x && mouse.x <= x + VOLUME_FIELD_W && mouse.y >= y && mouse.y <= y + VOLUME_FIELD_H
+      end
+      if hit
+        @volume_edit = hit
+        @volume_edit_text = volume_for(hit).to_s
+        @volume_edit_fresh = true
+        DR.start_text_input
+      else
+        volume_edit_stop
+      end
+      return true
+    end
+    return false unless @volume_edit
+    down = @args.inputs.keyboard.key_down
+    text = (@volume_edit_text || '').to_s
+    text = text[0...-1].to_s if down.backspace && !text.empty?
+    @volume_edit_fresh = false if down.backspace
+    @args.inputs.text.each do |chunk|
+      editor_chars(chunk).each do |char|
+        next unless char >= '0' && char <= '9'
+        if @volume_edit_fresh
+          text = ''
+          @volume_edit_fresh = false
+        end
+        text += char if text.length < 3
+      end
+    end
+    @volume_edit_text = text
+    unless text.empty?
+      level = [[text.to_i, 0].max, 100].min
+      volume_set(@volume_edit, level) if level != volume_for(@volume_edit)
+    end
+    volume_edit_stop if down.enter || down.kp_enter || down.escape
+    true
+  end
+
+  def volume_edit_stop
+    DR.stop_text_input
+    @volume_edit = nil
+    @volume_edit_text = nil
+    @volume_edit_fresh = false
+  end
+
+  def volume_mixer_columns
+    VOLUME_COLUMNS.each do |channel, x, title|
+      volume_slider(x, VOLUME_TRACK_Y, VOLUME_TRACK_W, VOLUME_TRACK_H, channel, title)
+    end
   end
 
   def music_boss_active?

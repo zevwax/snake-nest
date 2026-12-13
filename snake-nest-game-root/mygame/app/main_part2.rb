@@ -137,11 +137,11 @@ module Main
   end
 
   def menu
-    items = ['PLAY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT', 'GLOSSARY']
+    items = ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT']
     items << 'CONTINUE' if @resume_screen
     with_button_group(items) do
-      switch_screen(:glossary) if menu_nav_button(520, 305, 240, 46, 'GLOSSARY')
-      switch_screen(:play) if menu_nav_button(520, 250, 240, 46, 'PLAY')
+      switch_screen(:play) if menu_nav_button(520, 305, 240, 46, 'PLAY')
+      switch_screen(:glossary) if menu_nav_button(520, 250, 240, 46, 'GLOSSARY')
       switch_screen(:deck) if menu_nav_button(520, 195, 240, 46, 'DECK')
       switch_screen(:settings) if menu_nav_button(520, 140, 240, 46, 'SETTINGS')
       voucher_top_open if menu_nav_button(520, 85, 240, 46, 'LEADERBOARD', !!@account_token)
@@ -192,10 +192,8 @@ module Main
 
   def sound_settings_screen
     frame('SOUND', 'MASTER, MUSIC, SOUND EFFECTS AND AMBIENT')
-    volume_slider(245, 200, 56, 260, :master, 'MASTER')
-    volume_slider(505, 200, 56, 260, :music, 'MUSIC')
-    volume_slider(765, 200, 56, 260, :effects, 'SOUND EFFECTS')
-    volume_slider(1025, 200, 56, 260, :ambient, 'AMBIENT')
+    volume_edit_update
+    volume_mixer_columns
   end
 
   def play_menu
