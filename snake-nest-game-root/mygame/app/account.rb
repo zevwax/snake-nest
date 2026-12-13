@@ -27,9 +27,14 @@ module SnakeNestAccount
     !dot.nil? && dot > 0 && dot < domain.bytesize - 1
   end
 
+  # The reminder covers the top of the menu, where the wordmark sits.
+  def password_reminder_active?
+    !@account_id.nil? && (@account_confirmed_email || '').empty? && (playtime_total || 0) >= 420
+  end
+
   # Email reminder artwork is interactive, but is not a card tooltip target.
   def password_reminder
-    return unless @account_id && (@account_confirmed_email || '').empty? && (playtime_total || 0) >= 420
+    return unless password_reminder_active?
     rect(90, 510, 1000, 170, [0, 15, 15])
     border(90, 510, 1000, 170, [0, 190, 190])
     menu_pixel_text('LINK YOUR EMAIL TO YOUR ACCOUNT', 645, 650, 840, [0, 220, 220])
@@ -428,6 +433,7 @@ module SnakeNestAccount
   end
 
   def auth_choice_screen
+    menu_logo
     with_button_group(['SIGN UP', 'SIGN IN']) do
       account_open(:account_register) if auth_submit_button(400, 420, 480, 56, 'SIGN UP', !@account_request && !@device_request)
       account_open(:account_login) if auth_submit_button(400, 335, 480, 56, 'SIGN IN', !@account_request && !@device_request)

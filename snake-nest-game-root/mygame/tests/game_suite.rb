@@ -5865,6 +5865,41 @@ def test_leaderboard_screen_shows_the_renamed_title args, assert
   end
 end
 
+def test_menu_screens_show_the_snake_nest_wordmark args, assert
+  ['menu', 'sn_menu', 'auth_choice'].each do |screen|
+    game = new_game
+    game.tick args
+    game.instance_variable_set(:@screen, screen.to_sym)
+    game.instance_variable_set(:@transition, nil)
+    args.outputs[:nest_scene].primitives.clear
+    case screen
+    when 'menu' then game.menu
+    when 'sn_menu' then game.sn_menu_screen
+    else game.auth_choice_screen
+    end
+    logo = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/menu_logo.png' }
+    assert.true! logo, screen
+    assert.equal! [479, 530, 322, 160], [logo[:x], logo[:y], logo[:w], logo[:h]], screen
+  end
+end
+
+def test_the_email_reminder_hides_the_wordmark args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@account_id, '12345678-1234-1234-1234-123456789abc')
+  game.instance_variable_set(:@account_confirmed_email, '')
+  game.instance_variable_set(:@playtime_server_total, 500)
+  game.instance_variable_set(:@playtime_rows, [])
+  game.instance_variable_set(:@account_focus, nil)
+  assert.equal! true, game.password_reminder_active?
+  args.outputs[:nest_scene].primitives.clear
+  game.menu
+  logo = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/menu_logo.png' }
+  assert.nil! logo
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:w] == 1000 && p[:h] == 170 }
+end
+
 def test_sn_crumb_opens_the_account_hub_for_a_signed_in_player args, assert
   game = new_game
   game.tick args

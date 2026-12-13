@@ -136,7 +136,16 @@ module Main
     enabled && hit?(hit_x, y, hit_width, h)
   end
 
+  # The wordmark is cut from the supplied menu artwork with its black backdrop
+  # removed, so it reads over the animated background. The 161x80 source is
+  # drawn on the game's 2x pixel grid.
+  def menu_logo(bottom_y = 530)
+    scene_primitives << { x: 640 - 161, y: bottom_y, w: 322, h: 160,
+      path: 'sprites/nest/menu_logo.png', scale_quality_enum: 0 }
+  end
+
   def menu
+    menu_logo unless password_reminder_active?
     items = ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT']
     # A saved run puts CONTINUE on top of PLAY; nothing else moves down, and
     # without a save the list is just PLAY and the rest.
@@ -163,6 +172,7 @@ module Main
   # A signed-in player who clicks the SN crumb lands here instead of the sign-in
   # screen: play plus the three profile actions, in that order.
   def sn_menu_screen
+    menu_logo
     with_button_group(['PLAY', 'MY PROFILE', 'SWITCH PROFILE', 'SIGN OUT']) do
       switch_screen(:play) if menu_nav_button(520, 430, 240, 46, 'PLAY')
       if menu_nav_button(520, 375, 240, 46, 'MY PROFILE')
