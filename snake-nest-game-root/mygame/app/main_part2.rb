@@ -1327,7 +1327,7 @@ module Main
     # The standard pool has enough alternatives for every valid previous pair.
     pair = candidates.sample
     @encounter = 0
-    @map = { node: :door_in, bonuses: pair, motion: nil, arrived: nil }
+    @map = { node: :door_in, bonuses: pair, motion: nil, arrived: nil, visited: [:door_in] }
   end
 
   def map_available
@@ -1349,6 +1349,8 @@ module Main
     @map[:node] = motion[:to]
     @map[:arrived] = motion[:to]
     @map[:motion] = nil
+    visited = (@map[:visited] ||= [])
+    visited << motion[:to] unless visited.include?(motion[:to])
   end
 
   # The event controller consumes an arrival exactly once after the hold.
@@ -1378,6 +1380,8 @@ module Main
     @location_number = 1
     @run_endless = false
     @run_staked_indices = @equipped.dup
+    # Every location of this run gets its own shift out of the documented list.
+    run_hue_shifts
     @run_deck = @equipped.map { |i| { id: @foils[i], foil: true } }
     @encounter = 0
     @boss_battle = false

@@ -177,6 +177,7 @@ module Main
   end
 
   def card_pixel_text(primitives, text, center_x, y, max_width, max_scale, color)
+    color = hue_shift_color(color)
     chars = editor_chars(text)
     return false unless chars.all? { |c| card_glyph_position(c) }
     return true if chars.empty?
@@ -219,6 +220,7 @@ module Main
     end
     mouse = @args.inputs.mouse
     @tooltip = { id: id, key: card_slot_key(x, y), x: mouse.x, y: mouse.y, immortal: immortal } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
+    p.each { |primitive| hue_shift_sprite_tint!(primitive) }
     scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, scale_quality_enum: 0 }
   end
 
@@ -265,7 +267,10 @@ module Main
     end
     card_wound_tokens(p, die_unit)
     glossary_new_badge(p) if new_badge || ((board_unit || die_unit) && ((board_unit || die_unit)[:glossary_new] || (board_unit || die_unit)['glossary_new']))
-    p << { x: 0, y: 0, w: 43, h: 67, r: 255, g: 0, b: 0, primitive_marker: :border } if selected
+    if selected
+      border_rgb = hue_shift_color([255, 0, 0])
+      p << { x: 0, y: 0, w: 43, h: 67, r: border_rgb[0], g: border_rgb[1], b: border_rgb[2], primitive_marker: :border }
+    end
 
     @card_tilts ||= {}
     key = card_slot_key(x, y)
@@ -288,6 +293,7 @@ module Main
     # Project a planar card in three dimensions. Subdividing the texture keeps
     # perspective interpolation smooth instead of folding along one diagonal.
     # Vouchers generate ordinary cards; the legacy foil flag is retained only for save compatibility.
+    p.each { |primitive| hue_shift_sprite_tint!(primitive) }
     tint = [255, 255, 255]
     card_draw(target_name, x + (@render_enemy_card ? 2 : 0),
               y + (@render_enemy_card ? 6 : 0) + 6 * tilt[2], w, h, tilt, tint, flip)

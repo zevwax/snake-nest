@@ -59,25 +59,31 @@ module Main
   MAP_NODES = {
     door_in: { x: 70, y: 360, description: 'Door: the way into this location.' },
     camp: { x: 180, y: 360, description: 'Campfire: start of the location.' },
-    skull1: { x: 290, y: 360, description: 'Skull: battle, then a shop.' },
-    shop1: { x: 400, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
-    bonus1: { x: 510, y: 360, description: 'A bonus encounter.' },
-    skull2: { x: 620, y: 360, description: 'Skull: battle, then a shop.' },
-    shop2: { x: 730, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
-    bonus2: { x: 840, y: 360, description: 'A bonus encounter.' },
-    boss: { x: 950, y: 360, description: 'Boss: battle, then a shop.' },
-    shop3: { x: 1060, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
-    door_out: { x: 1170, y: 360, description: 'Door: leaves the location.' }
+    skull1: { x: 330, y: 480, description: 'Skull: battle, then a shop.' },
+    bonus1: { x: 330, y: 240, description: 'A bonus encounter.' },
+    shop1: { x: 470, y: 480, description: 'Shop: spend rubies on bonus encounters.' },
+    bonus2: { x: 470, y: 240, description: 'A bonus encounter.' },
+    skull2: { x: 610, y: 360, description: 'Skull: battle, then a shop.' },
+    shop2: { x: 740, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
+    boss: { x: 870, y: 360, description: 'Boss: battle, then a shop.' },
+    shop3: { x: 1000, y: 360, description: 'Shop: spend rubies on bonus encounters.' },
+    door_out: { x: 1140, y: 360, description: 'Door: leaves the location.' }
   }
-  MAP_EDGES = { door_in: [:camp], camp: [:skull1], skull1: [:shop1], shop1: [:bonus1], bonus1: [:skull2],
-                skull2: [:shop2], shop2: [:bonus2], bonus2: [:boss], boss: [:shop3], shop3: [:door_out], door_out: [] }
+  # Two routes leave the campfire and meet again at the second skull: the upper
+  # one holds both battles, the lower one both bonus encounters.
+  MAP_EDGES = { door_in: [:camp], camp: [:skull1, :bonus1], skull1: [:shop1], shop1: [:skull2],
+                bonus1: [:bonus2], bonus2: [:skull2], skull2: [:shop2], shop2: [:boss],
+                boss: [:shop3], shop3: [:door_out], door_out: [] }
   # The 331c410 drop supplies the door and shop nodes; every battle node is
   # followed by its own shop node.
-  MAP_NODE_ART = { door_in: 'resources_331c410/nodes/Door', door_out: 'resources_331c410/nodes/Door',
-                   shop1: 'resources_331c410/nodes/Shop', shop2: 'resources_331c410/nodes/Shop',
-                   shop3: 'resources_331c410/nodes/Shop', camp: 'resources_13830/nodes/Campfire/art',
-                   skull1: 'resources_13830/nodes/Cardbattle/art', skull2: 'resources_13830/nodes/Cardbattle/art',
-                   boss: 'resources_13830/nodes/Bossbattle/art' }
+  # The resource silhouettes are black, so the map draws cyan recolours of them
+  # (sprites/nest/map/nodes) that read on the dark background and follow the
+  # hue shift like every other sprite.
+  MAP_NODE_ART = { door_in: 'map/nodes/Door', door_out: 'map/nodes/Door',
+                   shop1: 'map/nodes/Shop', shop2: 'map/nodes/Shop',
+                   shop3: 'map/nodes/Shop', camp: 'map/nodes/Campfire',
+                   skull1: 'map/nodes/Cardbattle', skull2: 'map/nodes/Cardbattle',
+                   boss: 'map/nodes/Bossbattle' }
   MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :duplicate, :treasure]
   BONUS_ART = { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Removecard', sacrifice: 'Cardmerge', river: 'Egress', duplicate: 'Duplicatecard', treasure: 'Backpack' }
   MAP_MOVE_TICKS = 42
@@ -211,6 +217,8 @@ module Main
   def snap_scene_primitives(primitives)
     primitives.each do |p|
       next unless p.is_a?(Hash)
+      # One pass recolours the whole scene for the active hue shift.
+      hue_shift_primitive!(p)
       [:x, :y, :x2, :y2, :x3, :y3, :w, :h].each do |key|
         p[key] = p[key].round if p[key].is_a?(Numeric)
       end
@@ -370,6 +378,7 @@ module Main
     @background_previous_path = background
     @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: background, scale_quality_enum: 0 }
     @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
+    render_snow
     alpha = transition_alpha
     if alpha > 0
       @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: background, a: alpha, scale_quality_enum: 0 }

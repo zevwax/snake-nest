@@ -911,7 +911,7 @@ def test_location_routes_and_motion args, assert
   game.update_map_motion
   assert.equal! :camp, game.take_map_arrival
   assert.equal! nil, game.take_map_arrival
-  assert.equal! [:skull1], game.map_available
+  assert.equal! [:skull1, :bonus1], game.map_available, 'the campfire opens both routes'
   assert.equal! true, game.map_choose(:skull1)
   60.times { game.update_map_motion }
   assert.equal! :skull1, game.take_map_arrival
@@ -919,7 +919,7 @@ def test_location_routes_and_motion args, assert
   assert.equal! true, game.map_choose(:shop1)
   60.times { game.update_map_motion }
   assert.equal! :shop1, game.take_map_arrival
-  assert.equal! [:bonus1], game.map_available
+  assert.equal! [:skull2], game.map_available, 'the upper route rejoins at the second skull'
 end
 
 def test_location_generation_and_render args, assert
@@ -974,11 +974,6 @@ def test_playable_map_shop_and_boss_loop args, assert
   game.leave_shop
   assert.equal! :map, game.instance_variable_get(:@screen)
   assert.equal! 1, game.instance_variable_get(:@location_number), 'leaving the shop stays in the location'
-  game.map_choose(:bonus1)
-  60.times { game.update_map_motion }
-  game.enter_map_node(game.take_map_arrival)
-  assert.equal! :bonus, game.instance_variable_get(:@screen)
-  game.complete_bonus
   assert.equal! [:skull2], game.map_available
   game.map_choose(:skull2)
   60.times { game.update_map_motion }
@@ -987,16 +982,12 @@ def test_playable_map_shop_and_boss_loop args, assert
   assert.equal! 2, game.instance_variable_get(:@encounter)
   game.won_battle
   game.switch_screen(:map)
+  assert.equal! [:shop2], game.map_available
   game.map_choose(:shop2)
   60.times { game.update_map_motion }
   game.enter_map_node(game.take_map_arrival)
   assert.equal! :shop, game.instance_variable_get(:@screen)
   game.leave_shop
-  game.map_choose(:bonus2)
-  60.times { game.update_map_motion }
-  game.enter_map_node(game.take_map_arrival)
-  assert.equal! :bonus, game.instance_variable_get(:@screen)
-  game.complete_bonus
   assert.equal! [:boss], game.map_available
   game.map_choose(:boss)
   60.times { game.update_map_motion }
@@ -1020,6 +1011,116 @@ def test_playable_map_shop_and_boss_loop args, assert
   assert.equal! 2, game.instance_variable_get(:@location_number)
   assert.equal! :door_in, game.instance_variable_get(:@map)[:node]
   assert.equal! [], old_pair & game.instance_variable_get(:@map)[:bonuses]
+end
+
+def test_map_bonus_branch_skips_the_first_battle args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.map_choose(:camp)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! [:skull1, :bonus1], game.map_available, 'the campfire opens two routes'
+  game.map_choose(:bonus1)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! :bonus, game.instance_variable_get(:@screen)
+  game.complete_bonus
+  assert.equal! [:bonus2], game.map_available
+  game.map_choose(:bonus2)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! :bonus, game.instance_variable_get(:@screen)
+  game.complete_bonus
+  assert.equal! [:skull2], game.map_available, 'both routes meet at the second skull'
+end
+
+def test_map_boxes_dashes_and_blood_are_drawn args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.map_choose(:camp)
+  60.times { game.update_map_motion }
+  game.enter_map_node(game.take_map_arrival)
+  assert.equal! [:door_in, :camp], game.instance_variable_get(:@map)[:visited]
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
+  args.outputs[:nest_scene].primitives.clear
+  game.map_screen
+  game.snap_scene_primitives(args.outputs[:nest_scene].primitives)
+  items = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+  boxes = items.select { |p| p[:path].is_a?(String) && p[:path].include?('card_slots/frames/') }
+  assert.equal! 11, boxes.length, 'every node carries the slot box'
+  assert.true! boxes.any? { |p| p[:path].include?('available_') }
+  assert.true! boxes.any? { |p| p[:path].include?('unavailable_') }
+  blood = items.select { |p| p[:no_hue] }
+  assert.equal! 44, blood.length, 'twenty-two drops on each visited node'
+  assert.true! blood.all? { |p| [p[:r], p[:g], p[:b]] == [85, 0, 0] }, 'blood keeps RGB 85 0 0'
+  beads = items.select { |p| p[:path] == :solid && p[:w] == 4 && p[:h] == 4 }
+  assert.true! beads.length > 40, 'routes are dashed'
+end
+
+def test_hue_shift_moves_both_documented_hues args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  assert.equal! 20, game.hue_shift_degrees, 'the game is painted with shift 20'
+  assert.equal! [255, 85, 0], game.hue_shift_color([255, 0, 0]), 'red 0 becomes 20'
+  assert.equal! [0, 170, 255], game.hue_shift_color([0, 255, 255]), 'cyan 180 becomes 200'
+  assert.equal! [90, 90, 90], game.hue_shift_color([90, 90, 90]), 'greys stay grey'
+  assert.equal! [25, 100, 25], game.hue_shift_color([25, 100, 25]), 'other hues stay put'
+  game.instance_variable_set(:@map, { node: :camp, bonuses: [:treasure, :merge], visited: [] })
+  game.instance_variable_set(:@location_number, 1)
+  game.instance_variable_set(:@run_hue_shifts, [-25, -10, 5, 20])
+  game.instance_variable_set(:@screen, :map)
+  assert.equal! -25, game.hue_shift_degrees
+  assert.equal! [255, 0, 106], game.hue_shift_color([255, 0, 0]), 'shift -25 paints red magenta'
+  assert.equal! [0, 255, 149], game.hue_shift_color([0, 255, 255]), 'shift -25 paints cyan green'
+end
+
+def test_hue_shift_repaints_the_scene_and_snow_falls args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  args.outputs[:nest_scene].primitives.clear
+  game.label(10, 10, 'SHIFT', 14, [0, 255, 255], 0)
+  game.snap_scene_primitives(args.outputs[:nest_scene].primitives)
+  scene = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+  assert.true! scene.any? { |p| [p[:r], p[:g], p[:b]] == [0, 170, 255] }, 'cyan 180 is painted as 200'
+  assert.true! scene.none? { |p| [p[:r], p[:g], p[:b]] == [0, 255, 255] }, 'no documented cyan survives the shift'
+  snow = game.snow_flakes
+  assert.equal! 70, snow.length, 'snow falls with the default shift'
+  assert.true! snow.all? { |p| p[:w] == 2 && p[:h] == 2 && p[:path] == :solid }
+end
+
+def test_run_hue_shifts_and_online_shift_are_shared args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  shifts = game.instance_variable_get(:@run_hue_shifts)
+  assert.equal! [-25, -10, 5, 20], shifts.sort, 'each location gets one unique shift'
+  first = new_game
+  second = new_game
+  [first, second].each do |client|
+    client.instance_variable_set(:@net_token, 'duel-771')
+    client.instance_variable_set(:@screen, :online_battle)
+  end
+  assert.equal! first.hue_shift_degrees, second.hue_shift_degrees, 'both duellists share the shift'
+  assert.true! [-25, -10, 5, 20].include?(first.hue_shift_degrees)
+end
+
+def test_snow_only_falls_with_shift_twenty args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  flakes = game.snow_flakes
+  assert.equal! 70, flakes.length
+  assert.true! flakes.all? { |p| p[:w] == 2 && p[:h] == 2 && p[:path] == :solid }
+  game.instance_variable_set(:@map, { node: :camp, bonuses: [:treasure, :merge], visited: [] })
+  game.instance_variable_set(:@location_number, 1)
+  game.instance_variable_set(:@run_hue_shifts, [5, -10, -25, 20])
+  game.instance_variable_set(:@screen, :map)
+  assert.equal! nil, game.snow_flakes, 'snow belongs to shift 20 alone'
 end
 
 def test_bonus_foils_only_persist_at_river args, assert
@@ -2754,9 +2855,9 @@ def test_all_scene_sprites_share_menu_grid args, assert
   icons = items.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/nodes/') }
   assert.equal! 11, icons.length, 'entry, camp, two battles, three shops, two bonuses, boss, exit'
   assert.true! icons.all? { |p| p[:w] == 98 && p[:h] == 98 }
-  assert.true! icons.all? { |p| p[:y] == 311 }, 'the whole row sits on one height'
-  assert.true! items.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('resources_331c410/nodes/Shop.png') }
-  assert.true! items.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('resources_331c410/nodes/Door.png') }
+  assert.equal! [191, 311, 431], icons.map { |p| p[:y] }.uniq.sort, 'the diamond keeps three node rows'
+  assert.true! items.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('map/nodes/Shop.png') }
+  assert.true! items.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('map/nodes/Door.png') }
   pawn = items.find { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/map/pawn/') }
   assert.equal! [68, 32], [pawn[:w], pawn[:h]]
   assert.equal! nil, pawn[:angle], 'the pawn never rotates'
