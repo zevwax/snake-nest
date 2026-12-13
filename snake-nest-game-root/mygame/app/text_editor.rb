@@ -63,6 +63,10 @@ module SnakeNestTextEditor
     clean = []
     editor_chars(text.to_s).each do |char|
       next if char.ord < 32 || char.ord == 127
+      # Account names and passwords never carry a space: typing one leaves an underscore.
+      if (@editor_field == :username || @editor_field == :password) && (char == ' ' || char.bytes == [194, 160])
+        char = '_'
+      end
       if @editor_field == :username
         byte = char.bytes
         next unless byte.length == 1

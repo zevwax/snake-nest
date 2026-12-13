@@ -91,6 +91,16 @@ module SnakeNestAccount
     result + '"'
   end
 
+  # Guards every request that ships the password field to the server.
+  def account_password_carries_space?(action)
+    return false unless [:name_login, :login, :password].include?(action)
+    value = @account_fields.is_a?(Hash) ? (@account_fields[:password] || '') : ''
+    bytes = value.bytes
+    return true if bytes.include?(32)
+    # A no-break space (UTF-8 0xC2 0xA0) is a space too.
+    bytes.each_with_index.any? { |byte, i| byte == 194 && bytes[i + 1] == 160 }
+  end
+
   def account_headers(token = nil)
     headers = ["Content-Type: application/json", "apikey: #{Main::ONLINE_KEY}", "Authorization: Bearer #{token || Main::ONLINE_KEY}"]
     headers << "x-snake-lease: #{@device_lease}" if @device_lease && token
@@ -100,6 +110,13 @@ module SnakeNestAccount
   def account_send(action, value = nil)
     return if @account_request
     return if action == :password && (@account_confirmed_email || '').empty?
+    if account_password_carries_space?(action)
+      # The field turns a typed space into an underscore, so only a stale value can land here.
+      @account_message = 'Spaces are not allowed in the password. Use _ instead.'
+      @account_message_error = true
+      error_notify(@account_message)
+      return
+    end
     if [:name_register, :name_check, :name_login].include?(action)
       url = "#{AUTH_ROOT}/functions/v1/snake-nest-name-auth"
       kind = action == :name_register ? 'register' : (action == :name_check ? 'check' : 'login')

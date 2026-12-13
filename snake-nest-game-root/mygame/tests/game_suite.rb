@@ -2130,12 +2130,43 @@ def test_username_input_and_paste_are_lowercase_ascii_only args, assert
   game = new_game
   game.account_setup
   game.editor_begin(:username)
-  assert.equal! 'user_1234', game.editor_replace('', 'User_1234 !Ж💠', 32)
+  # A space turns into an underscore instead of vanishing.
+  assert.equal! 'user_1234_', game.editor_replace('', 'User_1234 !Ж💠', 32)
   game.editor_command('user_1234', :select_all, 32)
   def game.editor_clipboard_read; 'NEW_Name-5'; end
   assert.equal! 'new_name5', game.editor_command('user_1234', :paste, 32)
   game.editor_begin(:password)
   assert.equal! 'Ab!Ж', game.editor_replace('', 'Ab!Ж', 128)
+end
+
+def test_space_typed_in_a_password_leaves_an_underscore args, assert
+  game = new_game
+  game.account_setup
+  game.editor_begin(:password)
+  assert.equal! 'retro_hat_2', game.editor_replace('', 'retro hat 2', 128)
+  game.editor_begin(:password)
+  # A no-break space is a space too.
+  assert.equal! 'a_b', game.editor_replace('', 'a' + 194.chr + 160.chr + 'b', 128)
+  game.editor_begin(:username)
+  assert.equal! 'user_1234', game.editor_replace('', 'user 1234', 32)
+  game.editor_begin(:username)
+  assert.equal! 'a_b', game.editor_replace('', 'a' + 194.chr + 160.chr + 'b', 32)
+  game.instance_variable_set(:@editor_field, :email)
+  assert.equal! 'a b@x.test', game.editor_replace('', 'a b@x.test', 254)
+end
+
+def test_password_with_a_space_is_never_sent args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_fields, { email: '', password: 'has space', username: 'snake' })
+  game.account_send(:name_login)
+  assert.equal! nil, game.instance_variable_get(:@account_request)
+  assert.equal! true, game.instance_variable_get(:@account_message_error)
+  assert.equal! 'Spaces are not allowed in the password. Use _ instead.', game.instance_variable_get(:@account_message)
+  game.instance_variable_set(:@account_message_error, false)
+  game.instance_variable_set(:@account_fields, { email: '', password: 'retro_hat', username: 'snake' })
+  assert.equal! false, game.account_password_carries_space?(:name_login)
+  assert.equal! false, game.account_password_carries_space?(:name_check)
 end
 
 def test_background_match_preserves_vouchers_during_transition args, assert
