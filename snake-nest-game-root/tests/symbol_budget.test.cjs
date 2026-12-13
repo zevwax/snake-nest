@@ -3,81 +3,138 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-// DragonRuby compiles every class/module body (and every file body) into an
-// mruby irep. A single irep addresses its symbols with an 8 bit operand, so a
-// body that touches 256 distinct symbols is the last one that compiles and
-// 257+ dies with "codegen error". The game shipped broken that way once:
+// DragonRuby compiles every class/module body and every method body into its
+// own mruby irep, and an irep addresses its symbols with an 8 bit operand. A
+// body that touches 256 distinct symbols is the last one that compiles; 257+
+// dies with "codegen error" before the game draws a frame. The game shipped
+// broken that way once:
 //
 //   * WARNING: app/main.rb has a class or module using 256 distinct symbols
 //     (method names, ivars, constants, symbol literals). The limit is 256.
 //   mruby raises "too big operand" past 256. Split this class or module.
 //   * ERROR: Exception while requiring app/main.rb. (codegen error)
 //
-// Nothing else in the toolchain models that limit (mruby-wasm and CRuby both
-// compile the file happily), so it is pinned here. The count below mirrors the
-// engine's: method names defined in the body, constants defined or referenced
-// there, symbol literals and @ivars in the body text; method bodies live in
-// their own ireps and are skipped.
 // Measured with DragonRuby's own compiler (mruby 3.0.0 plus the ten official
-// dragonruby-mruby patches): every irep of every app file tops out at 113
-// symbols today (main_part2.rb), against a hard 256. The pre-split main.rb
-// reproduces the player-visible failure there: "codegen error: ...: too big
-// operand". The measured history is in docs/codegen-budget.md.
+// dragonruby-mruby patches): the largest irep in the app is 113 symbols today
+// (a method in main_part2.rb) against 256. The pre-split main.rb reproduces the
+// player-visible failure there: "codegen error: ...: too big operand". The
+// measured history per version is in docs/codegen-budget.md.
+//
+// Nothing in this repository can raise that ceiling: it is the engine's own
+// bytecode format. What this file does is keep every irep far away from it and
+// fail on the commit instead of on a player's machine. The counter below is a
+// close approximation of the engine's (it reads ~10% high on module bodies), so
+// the guard trips at BUDGET, well before the real 256.
 const ENGINE_LIMIT = 256;
-// The counter is a close approximation, not the engine itself (it measured 253
-// on the file the engine reported as 256), so the guard trips well before 256.
 const BUDGET = 210;
 
 const appDir = path.join(__dirname, '..', 'mygame', 'app');
-// mygame/tests is not compiled by the engine (nothing there matches *tests.rb);
-// it would blow the budget on its own and that is fine while it stays cold.
-
-
-const stripMethodBodies = (source) => {
-  const kept = [];
-  let inDef = false;
-  for (const line of source.split('\n')) {
-    if (!inDef && /^ {2}def\s/.test(line)) {
-      inDef = true;
-      kept.push(line.replace(/^ {2}def\s+([^\s(]+).*/, '  def $1'));
-      continue;
-    }
-    if (inDef) {
-      if (/^ {2}end\s*$/.test(line)) inDef = false;
-      continue;
-    }
-    kept.push(line);
-  }
-  return kept.join('\n');
-};
-
-const collect = (pattern, text) => new Set([...text.matchAll(pattern)].map((m) => m[1]));
-
-const bodySymbols = (file) => {
-  const body = stripMethodBodies(fs.readFileSync(file, 'utf8'));
-  const symbols = new Set();
-  for (const name of collect(/^\s*def\s+([A-Za-z_][\w?!=[\]]*)/gm, body)) symbols.add(`def:${name}`);
-  for (const name of collect(/^\s*([A-Z][A-Z0-9_]*)\s*=/gm, body)) symbols.add(`const:${name}`);
-  for (const name of collect(/(?<![\w:])([A-Z][A-Z0-9_]{2,})\b/g, body)) symbols.add(`const:${name}`);
-  for (const name of collect(/(?<![:\w]):([a-z_][a-z_0-9]*[?!]?)/g, body)) symbols.add(`sym:${name}`);
-  for (const name of collect(/(?<![\w:])@([a-z_][a-z_0-9]*)/g, body)) symbols.add(`ivar:${name}`);
-  return symbols.size;
-};
+const KEYWORDS = new Set(
+  ('if unless while until case when then else elsif end do begin rescue ensure return yield and or not ' +
+    'nil true false self super def class module next break redo retry lambda proc puts raise loop')
+    .split(' '),
+);
 
 const rubyFiles = (dir) => fs.readdirSync(dir).filter((name) => name.endsWith('.rb')).map((name) => path.join(dir, name));
 
-const budgetOf = (file) => ({ file: path.basename(file), symbols: bodySymbols(file) });
+// Strings are pool literals in mruby, not symbols, so they are wiped before
+// counting; comments too.
+const scrub = (text) =>
+  text
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .join('\n')
+    .replace(/'(\\.|[^'\\])*'/g, "''")
+    .replace(/"(\\.|[^"\\])*"/g, '""')
+    .replace(/#.*$/gm, '');
 
-test('no Ruby body is close to the engine 256 symbol codegen limit', () => {
-  const files = rubyFiles(appDir);
-  const measured = files.map(budgetOf).sort((a, b) => b.symbols - a.symbols);
-  const over = measured.filter((entry) => entry.symbols >= BUDGET);
+const collect = (pattern, text) => [...new Set([...text.matchAll(pattern)].map((match) => match[1]))];
+
+const addAll = (target, prefix, names) => {
+  for (const name of names) target.add(`${prefix}${name}`);
+};
+
+// Symbols an irep has to intern: constants, @ivars, :literals, names it calls
+// (including operators, which mruby interns like any other method name).
+const countSymbols = (rawText, extra = []) => {
+  const text = scrub(rawText);
+  const symbols = new Set(extra);
+  addAll(symbols, 'C:', collect(/(?<![\w:])([A-Z][A-Za-z0-9_]{2,})\b/g, text));
+  addAll(symbols, '@:', collect(/(?<![\w:])@([a-z_][a-z_0-9]*)/g, text));
+  addAll(symbols, ':', collect(/(?<![:\w]):([a-z_][a-z_0-9]*[?!]?)/g, text));
+
+  const assigned = new Set(collect(/^\s*([a-z_][a-z_0-9]*)\s*(?:=(?!=)|\+=|-=|\|\|=|&&=|\*=|\/=)/gm, text));
+  for (const params of collect(/def\s+[A-Za-z_][\w?!=]*\s*\(([^)]*)\)/g, text)) {
+    for (const param of params.split(',')) assigned.add(param.trim().replace(/[=*&:].*/s, '').trim());
+  }
+  const calls = new Set([
+    ...collect(/\.([a-z_][a-z_0-9]*[?!]?)/g, text),
+    ...collect(/(?<![\w.:$@])([a-z_][a-z_0-9]*[?!]?)\s*\(/g, text),
+    ...collect(/(?<![\w.:$@])([a-z_][a-z_0-9]*[?!]?)(?=[\s,)\]}]|$)/gm, text),
+  ]);
+  for (const name of calls) {
+    if (!assigned.has(name) && !KEYWORDS.has(name) && name.length > 0) symbols.add(`m:${name}`);
+  }
+  for (const op of ['<=>', '===', '==', '!=', '<=', '>=', '<<', '>>', '**', '=~', '[]=', '[]', '+', '-', '*', '/', '%', '<', '>', '&', '|', '^', '~', '!']) {
+    if (text.includes(op)) symbols.add(`op:${op}`);
+  }
+  return symbols.size;
+};
+
+// Every unit the engine compiles on its own: class/module bodies (they hold the
+// method names) and each method body.
+const unitsOf = (file) => {
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  const units = [];
+  const body = [];
+  let i = 0;
+  while (i < lines.length) {
+    const def = /^ {2}def\s+([A-Za-z_][\w?!=[\]]*)/.exec(lines[i]);
+    if (!def) {
+      body.push(lines[i]);
+      i += 1;
+      continue;
+    }
+    body.push(`  def ${def[1]}`);
+    const start = i;
+    i += 1;
+    while (i < lines.length && lines[i] !== '  end') i += 1;
+    const methodText = lines.slice(start, i + 1).join('\n');
+    units.push({ unit: `${path.basename(file)}#${def[1]}`, symbols: countSymbols(methodText, [`def:${def[1]}`]) });
+    i += 1;
+  }
+  // A def line keeps its name, so the body counter sees every method name the
+  // body has to intern (that is what the engine counts for a class/module).
+  units.push({ unit: `${path.basename(file)} (body)`, symbols: countSymbols(body.join('\n')) });
+  return units;
+};
+
+const measured = () => {
+  const all = [];
+  for (const file of rubyFiles(appDir)) all.push(...unitsOf(file));
+  return all.sort((a, b) => b.symbols - a.symbols);
+};
+
+test('no irep is close to the engine 256 symbol codegen limit', () => {
+  const all = measured();
+  assert.ok(all.length > 100, 'the app has many compilable units');
+  const over = all.filter((entry) => entry.symbols >= BUDGET);
   assert.deepEqual(
     over,
     [],
-    `split these bodies before the engine refuses to compile them (limit ${ENGINE_LIMIT}): ${JSON.stringify(measured.slice(0, 5))}`,
+    `split these before the engine refuses to compile them (real limit ${ENGINE_LIMIT}): ${JSON.stringify(all.slice(0, 5))}`,
   );
-  assert.ok(measured.length > 0, 'the game has Ruby files to measure');
+  const mainBody = all.find((entry) => entry.unit === 'main.rb (body)');
+  assert.ok(mainBody && mainBody.symbols < 40, `main.rb stays a thin file of requires (${mainBody && mainBody.symbols})`);
+});
+
+test('the biggest units are far from the limit, and the split keeps Main small', () => {
+  const all = measured();
+  const worst = all[0];
+  assert.ok(worst.symbols < BUDGET, `worst unit is ${worst.unit} at ${worst.symbols}`);
+  const mainParts = all.filter((entry) => /^main_part\d\.rb \(body\)/.test(entry.unit));
+  assert.equal(mainParts.length, 3, 'Main is spread over three part files');
+  for (const part of mainParts) assert.ok(part.symbols < BUDGET / 2, `${part.unit} at ${part.symbols}`);
 });
 
 test('helpers that were split keep every method in one place', () => {
@@ -102,6 +159,7 @@ test('main.rb keeps the boot contract while its body stays small', () => {
   assert.match(main, /require 'app\/main_part1\.rb'/, 'main.rb requires the first Main part');
   assert.match(main, /include SnakeNestEngineGuard/, 'the engine guard is still mixed in');
   assert.match(main, /^Main::CARDS\['glitch_hacker'\]/m, 'the hacker card is still patched in');
+  assert.match(main, /SNAKE NEST BOOT/, 'the boot marker names the build in the log');
 });
 
 test('every Main part the game requires exists and is loaded by main.rb', () => {
@@ -112,4 +170,3 @@ test('every Main part the game requires exists and is loaded by main.rb', () => 
     assert.ok(fs.existsSync(path.join(appDir, part)), `main.rb requires app/${part}`);
   }
 });
-

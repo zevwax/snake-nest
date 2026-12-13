@@ -44,7 +44,29 @@ the last rebuild crossed the cliff.
 `main_part2.rb` and `main_part3.rb`. Every body is now a separate irep, the
 largest one at 113 symbols.
 
-`../tests/symbol_budget.test.cjs` re-counts every `mygame/app` body on each
-`node --test` run and fails at 210, so a body cannot creep back to the ceiling.
+## What the ceiling gives and what it doesn't
+
+The limit cannot be raised from inside the game: it is the engine's own bytecode
+format (8 bit symbol operand), there is no cvar or metadata flag for it, and
+Pro's `compile_ruby` only precompiles the same codegen. So the budget always
+exists; what can be changed is how far from it the code lives and who notices
+first.
+
+Measured with the engine's compiler on the split tree:
+
+| unit | symbols |
+|---|---|
+| `main_part2.rb#update_battle_animation` (largest method) | 113 |
+| `main_part2.rb` body (largest class/module body) | 106 |
+| `main_part3.rb` body | 52 |
+| `main.rb` body (requires + includes) | 23 |
+
+`../tests/symbol_budget.test.cjs` re-counts every class/module body **and every
+method body** on each `node --test` run, because both go into their own irep,
+and fails at 210 proxy symbols (it reads about 14% high, so ~185 by the engine's
+own count). A feature that pushes any single irep near the ceiling therefore
+fails the test suite, not the player's launch.
+
 When a file starts feeling heavy, split it the same way: a new file that opens
-`module Main` and defines part of it, plus one `require` in `main.rb`.
+`module Main` and defines part of it, plus one `require` in `main.rb`. A single
+method that grows past ~150 symbols should be split into helpers.
