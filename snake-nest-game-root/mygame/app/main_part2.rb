@@ -729,7 +729,11 @@ module Main
   end
 
   def battle_table(enemy_hp, player_hp, enemy_energy, player_energy, enemy_hand_count, enemy_deck_count, enemy_discard_id, player_deck_count, player_discard_id, player_discard_foil = false, enemy_name = nil, enemy_rubies = nil, player_rubies = nil, enemy_max_hp = 9, player_max_hp = 9)
-    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/resources_5299979/battle_table_overlay.png', scale_quality_enum: 0 }
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: SnakeNestBlood::SPRITE, scale_quality_enum: 0 }
+    # The blood is part of the table surface: it stains the art itself, so it is
+    # drawn straight after it and under the boxes, the tokens and every card.
+    update_blood
+    render_blood
     # The drop boxes belong to the table surface: on top of the table art, and
     # under every slot marker, pile and card this screen draws afterwards, so
     # nothing of the table or a card is ever crossed by a dash.
@@ -1209,6 +1213,19 @@ module Main
     else
       damage.times { @net_wounds << { lane: target_lane, target: other == 'me' ? :me : :enemy } }
     end
+    if damage > 0
+      seat = @net_view && @net_view['player']
+      blood_from_slots(online_visual_lane(seat, lane), side == 'me' ? PLAYER_ROW_Y : ENEMY_ROW_Y,
+                       online_visual_lane(seat, target_lane), side == 'me' ? ENEMY_ROW_Y : PLAYER_ROW_Y)
+    end
+  end
+
+  # A logical lane in the slot the local client actually draws it in.
+  def online_visual_lane(seat, lane)
+    return lane if lane.nil?
+    flipped = seat == 1
+    return flipped ? (lane == 4 ? 5 : (lane == 5 ? 4 : lane)) : lane if lane >= LANES
+    flipped ? LANES - 1 - lane : lane
   end
 
   def online_attack_offset(owner, lane)
@@ -1293,6 +1310,11 @@ module Main
   end
 
   def online_battle_screen
+    # A new duel starts on a clean table, like an offline fight.
+    if @net_token != @blood_match_token
+      clear_blood
+      @blood_match_token = @net_token
+    end
     waiting_for_history = @net_history_due || (@net_request && @net_op == 'history')
     view = @net_visual || (waiting_for_history ? nil : @net_view)
     return unless view
@@ -1558,6 +1580,7 @@ module Main
   end
 
   def start_battle
+    clear_blood
     @phase_draw_choice = false
     @phase_attack_enemy = false
     @phase_hold = nil
@@ -1684,6 +1707,10 @@ module Main
       @player_hp -= damage
     else
       @enemy_hp -= damage
+    end
+    if damage > 0
+      blood_from_slots(lane, enemy_side ? ENEMY_ROW_Y : PLAYER_ROW_Y,
+                       target_lane, enemy_side ? PLAYER_ROW_Y : ENEMY_ROW_Y)
     end
   end
 

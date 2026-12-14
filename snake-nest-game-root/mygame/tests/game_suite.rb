@@ -788,7 +788,7 @@ def test_drop_boxes_sit_above_the_table_and_under_every_card args, assert
       game.online_battle_screen
     end
     prims = args.outputs[:nest_scene].primitives
-    table = prims.index { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('battle_table_overlay.png') }
+    table = prims.index { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('table_sprite.png') }
     boxes = (0...prims.length).select { |i| prims[i].is_a?(Hash) && prims[i][:path].to_s.include?('/card_slots/frames/') }
     cards = (0...prims.length).select { |i| prims[i].is_a?(Hash) && prims[i][:path].to_s.start_with?('nest_card_') }
     assert.true! !!table && !boxes.empty? && !cards.empty?, "empty scene on #{screen}"
@@ -4228,7 +4228,7 @@ def test_new_battle_blueprint_uses_player_names_and_saved_rubies args, assert
   assert.true! !texts.include?('4')
   assert.true! texts.include?('САЙД КОЛОДА')
   assert.true! texts.include?('СБРОС')
-  table = parts.find { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/battle_table_overlay.png') }
+  table = parts.find { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/table_sprite.png') }
   assert.equal! [0, 0, 1280, 720], [table[:x], table[:y], table[:w], table[:h]]
   wounds = parts.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('/wound_token.png') }
   assert.equal! [[500, 496], [756, 194], [724, 194]], wounds.map { |p| [p[:x], p[:y]] }
@@ -6510,3 +6510,136 @@ def test_settings_screen_has_a_pixel_perfect_toggle args, assert
 end
 
 
+
+# The blood is part of the table: it may only stain the art itself, never the
+# background behind it, so the mask of the art is what clips every drop.
+def test_blood_stains_only_the_opaque_pixels_of_the_table args, assert
+  game = new_game
+  mask = game.table_blood_mask
+  assert.equal! SnakeNestBlood::SPRITE_H, mask.length
+  assert.equal! [], mask[0], 'the first row of the art is empty'
+  opaque = mask.inject(0) { |sum, row| sum + row.inject(0) { |row_sum, run| row_sum + run[1] } }
+  assert.equal! 106_239, opaque, 'the mask is the art and nothing else'
+  assert.true! mask[52].any? { |start, length| start <= 186 && 186 < start + length }, 'the art is solid in its middle band'
+  assert.equal! [], game.blood_drop_rects(5, 5, 2, 4), 'a drop over the empty corner leaves nothing'
+  rects = game.blood_drop_rects(200, 60, 2, 4)
+  assert.true! !rects.empty?, 'a drop over the art leaves a stain'
+  rects.each do |x, y, width|
+    inside = mask[y].any? { |start, length| x >= start && x + width <= start + length }
+    assert.true! inside, "a drop leaves the art at #{x},#{y}"
+  end
+end
+
+def test_blood_drops_are_small_vertical_ellipses args, assert
+  game = new_game
+  rects = game.blood_drop_rects(200, 60, SnakeNestBlood::DOT_RX, SnakeNestBlood::DOT_RY)
+  rows = rects.map { |_x, y, _width| y }.uniq
+  assert.true! rows.length >= 7, "the drop spans #{rows.length} rows"
+  assert.true! rows.length > rects.map { |_x, _y, width| width }.max, 'the drop is taller than it is wide'
+end
+
+def test_blood_splashes_four_times_further_past_the_victim args, assert
+  game = new_game
+  game.clear_blood
+  queued = game.blood_from_slots(1, Main::PLAYER_ROW_Y, 1, Main::ENEMY_ROW_Y, 100)
+  assert.equal! SnakeNestBlood::SPLASHES, queued.length
+  assert.equal! [100, 107, 114, 121], queued.map { |splash| splash[:at] }
+  centre_x, centre_y = game.blood_slot_centre(1, Main::ENEMY_ROW_Y)
+  distances = queued.map { |splash| Math.sqrt((((splash[:x] - centre_x) ** 2) + ((splash[:y] - centre_y) ** 2)).to_f) }
+  assert.true! distances.each_cons(2).all? { |a, b| b > a }, 'each splash lands further than the previous one'
+  assert.true! distances.first > Main::CARD_H / 4.0, 'the first splash clears the slot'
+  # A head-on blow throws them straight up the board, past the victim.
+  assert.true! queued.all? { |splash| (splash[:x] - centre_x).abs < 1.0 && splash[:y] < centre_y }
+  # They land one beat apart, and none of them before its own beat.
+  assert.equal! 0, game.update_blood(99).length
+  game.update_blood(100)
+  assert.equal! 1, game.instance_variable_get(:@blood_stains).length
+  game.update_blood(121)
+  assert.equal! SnakeNestBlood::SPLASHES, game.instance_variable_get(:@blood_stains).length
+end
+
+def test_a_blow_leaves_blood_past_the_slot_it_hits args, assert
+  game = new_game
+  game.clear_blood
+  player = [nil, game.make_unit('snake'), nil, nil]
+  enemy = [nil, game.make_unit('snake'), nil, nil]
+  game.instance_variable_set(:@player, player)
+  game.instance_variable_set(:@enemy, enemy)
+  game.instance_variable_set(:@discard, [])
+  game.instance_variable_set(:@enemy_discard, [])
+  game.attack_one(player, enemy, false, 1, 1)
+  queued = game.instance_variable_get(:@blood_pending)
+  assert.equal! SnakeNestBlood::SPLASHES, queued.length
+  centre_x, centre_y = game.blood_slot_centre(1, Main::ENEMY_ROW_Y)
+  assert.true! queued.all? { |splash| splash[:y] < centre_y && (splash[:x] - centre_x).abs < 1.0 },
+              'the blood flies past the slot that was hit'
+end
+
+def test_blood_starts_clean_with_every_match args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.blood_from_slots(1, Main::PLAYER_ROW_Y, 1, Main::ENEMY_ROW_Y, 0)
+  game.update_blood(0)
+  assert.true! !game.instance_variable_get(:@blood_stains).empty?
+  assert.true! !game.instance_variable_get(:@blood_pending).empty?
+  game.start_battle
+  assert.equal! [], game.instance_variable_get(:@blood_stains)
+  assert.equal! [], game.instance_variable_get(:@blood_pending)
+  # An online duel starts clean too, and only a new match wipes the table.
+  view = { 'status' => 'playing', 'player' => 1, 'turn' => 1,
+    'me' => { 'hp' => 9, 'energy' => 2, 'hand' => [], 'deck' => [], 'discard' => [], 'board' => [nil, nil, nil, nil] },
+    'enemy' => { 'hp' => 9, 'energy' => 2, 'hand_count' => 0, 'deck_count' => 0, 'discard_top' => nil, 'board' => [nil, nil, nil, nil] } }
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@args, args)
+  game.instance_variable_set(:@net_token, 'duel-one')
+  game.instance_variable_set(:@net_view, view)
+  game.instance_variable_set(:@net_visual, view)
+  args.outputs[:nest_scene].primitives.clear
+  game.online_battle_screen
+  game.blood_from_slots(1, Main::PLAYER_ROW_Y, 1, Main::ENEMY_ROW_Y, 0)
+  game.update_blood(0)
+  args.outputs[:nest_scene].primitives.clear
+  game.online_battle_screen
+  assert.true! !game.instance_variable_get(:@blood_stains).empty?, 'a running duel keeps its stains'
+  game.instance_variable_set(:@net_token, 'duel-two')
+  args.outputs[:nest_scene].primitives.clear
+  game.online_battle_screen
+  assert.equal! [], game.instance_variable_get(:@blood_stains), 'a new duel wipes the table'
+end
+
+def test_blood_is_on_the_table_under_the_boxes_and_the_cards args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  game.blood_from_slots(1, Main::PLAYER_ROW_Y, 1, Main::ENEMY_ROW_Y, 0)
+  game.update_blood(0)
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@args, args)
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_screen
+  prims = args.outputs[:nest_scene].primitives
+  table = prims.index { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('table_sprite.png') }
+  blood = (0...prims.length).select { |i| p = prims[i]; p.is_a?(Hash) && p[:path] == :solid && p[:r] == 85 && p[:g] == 0 && p[:b] == 0 }
+  cards = (0...prims.length).select { |i| prims[i].is_a?(Hash) && prims[i][:path].to_s.start_with?('nest_card_') }
+  tokens = (0...prims.length).select { |i| prims[i].is_a?(Hash) && prims[i][:path].to_s.include?('screens/battle/') }
+  assert.true! !!table && !blood.empty?, 'the table wears the blood of the last blow'
+  assert.true! blood.min > table, 'the blood is drawn on the table art'
+  assert.true! blood.max < cards.min, 'the blood is under the cards'
+  assert.true! blood.max < tokens.min, 'the blood is under the table tokens'
+end
+
+def test_blood_wears_the_documented_red_of_its_palette args, assert
+  game = new_game
+  # Documented as RGB(85,0,0); the hue pass turns it like every other colour.
+  assert.equal! [85, 0, 0], SnakeNestBlood::BLOOD_RGB
+  assert.equal! [85, 7, 0], game.hue_shift_color(SnakeNestBlood::BLOOD_RGB), 'palette #1'
+  game.instance_variable_set(:@map, {})
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@location_number, 3)
+  assert.equal! [85, 28, 0], game.hue_shift_color(SnakeNestBlood::BLOOD_RGB), 'palette #3'
+end

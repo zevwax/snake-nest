@@ -78,7 +78,6 @@ module SnakeNestHueAssets
     'resources_0e32418/finish_frame.png' => true,
     'resources_0e32418/phase1.png' => true,
     'resources_0e32418/phase2.png' => true,
-    'resources_5299979/battle_table_overlay.png' => true,
     'resources_5299979/phase_braces.png' => true,
     'resources_5299979/scale_token.png' => true,
     'resources_5299979/table_english_example1.png' => true,
