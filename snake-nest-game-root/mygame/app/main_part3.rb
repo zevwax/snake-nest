@@ -63,11 +63,9 @@ module Main
     elsif event[:type] == :play
       target_x = board_lane_x(event[:lane])
       card(event[:from_x] + (target_x - event[:from_x]) * eased, event[:from_y] + (PLAYER_ROW_Y - event[:from_y]) * eased, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
-      render_plate_spend(event)
     elsif event[:type] == :enemy_play
       target_x = board_lane_x(event[:lane])
       enemy_card(640 + (target_x - 640) * eased, ENEMY_HAND_Y + (ENEMY_ROW_Y - ENEMY_HAND_Y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, event[:glossary_new])
-      render_plate_spend(event, true)
     elsif event[:type] == :enemy_draw
       source_x = event[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
       target_x = enemy_hand_card_x((@enemy_hand || []).length, (@enemy_hand || []).length)
@@ -257,7 +255,7 @@ module Main
       card_pixel_text(p, value, vx, vy, 18, 1, [0, 255, 255])
     end
     mouse = @args.inputs.mouse
-    @tooltip = { id: id, key: card_slot_key(x, y), x: mouse.x, y: mouse.y, immortal: immortal } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
+    @tooltip = { id: id, key: card_slot_key(x, y), x: mouse.x, y: mouse.y, immortal: immortal, rect: [x, y, w, h] } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
     p.each { |primitive| hue_shift_sprite!(primitive) }
     scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, scale_quality_enum: 0 }
   end
@@ -313,7 +311,8 @@ module Main
     hovered = hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h
     flip, held, tip_x, tip_y = card_fx(id, key, hovered)
     if (hovered || held) && !@drag && !hacker_notice_mouse_in_panel?
-      @tooltip = { id: id, key: key, x: held ? tip_x : mouse.x, y: held ? tip_y : mouse.y, entry: entry || board_unit }
+      @tooltip = { id: id, key: key, x: held ? tip_x : mouse.x, y: held ? tip_y : mouse.y,
+                   entry: entry || board_unit, rect: [x, y, w, h] }
       if id == 'hacker' && y >= ENEMY_ROW_Y && [:battle, :online_battle].include?(@screen) && @account_id && (@account_confirmed_email || '').empty?
         @hacker_notice_open = true
         @hacker_notice_card = { x: x, y: y, w: w, h: h, screen: @screen }
@@ -414,6 +413,9 @@ module Main
     end
     render_battle_drop_targets
     finish_card_drag
+    # The scales of a spent plate fly over the cards of the board; the card being
+    # played is drawn after them, so only that card covers them.
+    render_scale_flights
     render_battle_animation
     render_alpha_buff(false)
     render_dying_cards

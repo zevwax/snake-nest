@@ -8,23 +8,52 @@ module SnakeNestBattleFx
 
   # Scales leave their slots, arc into the lane and fade out exactly where the
   # card is placed, so the cost is visible instead of silently disappearing.
-  def render_plate_spend(event, enemy = false)
+  # Scales leave the plate when a card is played. Their flight is its own state
+  # instead of a part of the queue step: it outlives the step, it never fades and
+  # never shrinks (a flying scale keeps its alpha and its size), and it ends the
+  # instant the token reaches the centre of the slot the card went to. The battle
+  # screen draws the flights over the cards of the board but under the card that
+  # is being played, so that card alone covers them.
+  SCALE_FLIGHT_TICKS = 100   # four times the old 0.70 * 36 tick flight
+  SCALE_FLIGHT_STAGGER = 17  # the scales leave the plate one after another
+  SCALE_TOKEN_W = 30
+  SCALE_TOKEN_H = 24
+
+  def start_scale_flight(event, enemy = false)
     spent = (event[:cost] || 0).to_i
-    return if spent <= 0
-    progress = [event[:elapsed].to_f / event[:duration], 1.0].min
-    target_x = board_lane_x(event[:lane] || 0) + Main::CARD_W / 2
+    return false if spent <= 0
+    lane = event[:lane] || 0
+    target_x = board_lane_x(lane) + Main::CARD_W / 2
     target_y = (enemy ? Main::ENEMY_ROW_Y : Main::PLAYER_ROW_Y) + Main::CARD_H / 2
+    @scale_flights ||= []
     spent.times do |i|
-      step = [[(progress - i * 0.12) / 0.70, 0.0].max, 1.0].min
-      eased = 1.0 - (1.0 - step) ** 2
       x, y = battle_scale_destination(enemy, (event[:energy] || spent).to_i - 1 - i)
-      x += (target_x - x) * eased
-      y += (target_y - y) * eased + Math.sin(Math::PI * eased) * 26
-      fade = [[(eased - 0.55) / 0.45, 0.0].max, 1.0].min
-      scene_primitives << { x: x.round, y: y.round, w: 30 - (10 * eased).round,
-        h: 24 - (8 * eased).round, a: (255 * (1.0 - fade)).round,
-        path: 'sprites/nest/resources_6b3a0f5/screens/battle/scale_token.png',
-        angle: enemy ? 180 : 0, scale_quality_enum: 0 }
+      @scale_flights << { from_x: x + SCALE_TOKEN_W / 2, from_y: y + SCALE_TOKEN_H / 2,
+                          to_x: target_x, to_y: target_y, enemy: enemy,
+                          elapsed: -(i * SCALE_FLIGHT_STAGGER) }
+    end
+    true
+  end
+
+  def update_scale_flights
+    return unless @scale_flights
+    @scale_flights.each { |flight| flight[:elapsed] += 1 }
+    @scale_flights.reject! { |flight| flight[:elapsed] >= SCALE_FLIGHT_TICKS }
+    @scale_flights = nil if @scale_flights.empty?
+  end
+
+  def render_scale_flights
+    return unless @scale_flights
+    @scale_flights.each do |flight|
+      next if flight[:elapsed].negative?
+      t = [flight[:elapsed].to_f / SCALE_FLIGHT_TICKS, 1.0].min
+      eased = 1.0 - (1.0 - t) ** 2
+      x = flight[:from_x] + (flight[:to_x] - flight[:from_x]) * eased
+      y = flight[:from_y] + (flight[:to_y] - flight[:from_y]) * eased + Math.sin(Math::PI * eased) * 26
+      scene_primitives << { x: (x - SCALE_TOKEN_W / 2).round, y: (y - SCALE_TOKEN_H / 2).round,
+                            w: SCALE_TOKEN_W, h: SCALE_TOKEN_H,
+                            path: 'sprites/nest/resources_6b3a0f5/screens/battle/scale_token.png',
+                            angle: flight[:enemy] ? 180 : 0, scale_quality_enum: 0 }
     end
   end
 

@@ -84,6 +84,30 @@ module SnakeNestResourceCards
     card_sigils(entry).reject { |sigil| sigil == 'BALLAST' }
   end
 
+  TOOLTIP_GAP = 6
+
+  # A tooltip hangs off the object it belongs to: above the object while the
+  # object sits in the lower half of the screen and below it in the upper half,
+  # centred on the object along X, and pressed against the screen edge it would
+  # otherwise cross. Returns the top of the plate, which is what the callers draw
+  # downwards from.
+  def tooltip_position(object_rect, width, height)
+    x0, y0, w, h = object_rect
+    centre_x = x0 + w / 2.0
+    centre_y = y0 + h / 2.0
+    x = (centre_x - width / 2.0).round
+    x = 0 if x < 0
+    x = Main::LOGICAL_W - width if x + width > Main::LOGICAL_W
+    y = if centre_y < Main::LOGICAL_H / 2.0
+          y0 + h + TOOLTIP_GAP + height
+        else
+          y0 - TOOLTIP_GAP
+        end
+    y = Main::LOGICAL_H - 8 if y > Main::LOGICAL_H - 8
+    y = height + 8 if y - height < 8
+    [x, y]
+  end
+
   def resource_render_tooltip(tip)
     x = [[tip[:x] + 16, 0].max, 840].min
     # Remember the plate so the pointer can travel into it without dropping the
@@ -100,7 +124,11 @@ module SnakeNestResourceCards
     height += 28 if sigils.empty?
     height += 28 if tip[:immortal]
     height = [[height, 110].max, 690].min
-    y = [[tip[:y] + height, height + 10].max, 710].min
+    if tip[:rect]
+      x, y = tooltip_position(tip[:rect], 430, height)
+    else
+      y = [[tip[:y] + height, height + 10].max, 710].min
+    end
     @tip_rect = [x, y - height, 430, height]
     rect(x, y - height, 430, height, [0, 12, 12], 245)
     border(x, y - height, 430, height, [0, 200, 200])

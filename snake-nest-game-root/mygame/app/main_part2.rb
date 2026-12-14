@@ -1553,6 +1553,7 @@ module Main
     switch_screen(:battle)
     @animation_queue = []
     @animation = nil
+    @scale_flights = nil
     @battle_outcome = nil
     @battle_rubies_paid = false
     @wounds = []
@@ -1710,6 +1711,7 @@ module Main
   end
 
   def update_battle_animation
+    update_scale_flights
     @hp_pulse -= 1 if @hp_pulse && @hp_pulse > 0
     if @dying
       @dying.dup.each do |death|
@@ -1734,6 +1736,11 @@ module Main
     if !@animation && !@animation_queue.empty?
       @animation = @animation_queue.shift
       @animation[:elapsed] = 0
+      if @animation[:type] == :play
+        start_scale_flight(@animation, false)
+      elsif @animation[:type] == :enemy_play
+        start_scale_flight(@animation, true)
+      end
       @phase_attack_enemy = @animation[:side] == :enemy if [:attack, :collect_wounds].include?(@animation[:type])
       if @animation[:type] == :enemy_draw
         @animation[:id] = @enemy_draw.shift

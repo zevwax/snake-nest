@@ -222,9 +222,8 @@ module SnakeNestMapScreen
     return if title.empty? || text.empty?
     lines = wrap_text(translate(text), 13 * Main::TEXT_SCALE, TOOLTIP_W - 28)
     height = 34 + (lines.length * 26)
-    mouse = @args.inputs.mouse
-    x = [[mouse.x + 20, 12].max, 1280 - TOOLTIP_W - 12].min
-    top = [[mouse.y + 24 + height, 12].max, 702].min
+    node = Main::MAP_NODES[key]
+    x, top = tooltip_position([node[:x] - (BOX_W / 2), node[:y] - (BOX_H / 2), BOX_W, BOX_H], TOOLTIP_W, height)
     rect(x, top - height, TOOLTIP_W, height, [0, 12, 12], 245)
     border(x, top - height, TOOLTIP_W, height, [0, 200, 200])
     label(x + 14, top + 11, title, 17, [0, 255, 255])
