@@ -419,9 +419,11 @@ module SnakeNestAccount
 
   def auth_choice_screen
     menu_logo
+    # The list of the start menu sits in the middle of the lower half: its own
+    # centre is halfway between the bottom edge of the screen and its centre.
     with_button_group(['SIGN UP', 'SIGN IN']) do
-      account_open(:account_register) if auth_submit_button(400, 420, 480, 56, 'SIGN UP', !@account_request && !@device_request)
-      account_open(:account_login) if auth_submit_button(400, 335, 480, 56, 'SIGN IN', !@account_request && !@device_request)
+      account_open(:account_register) if auth_submit_button(400, 195, 480, 56, 'SIGN UP', !@account_request && !@device_request)
+      account_open(:account_login) if auth_submit_button(400, 110, 480, 56, 'SIGN IN', !@account_request && !@device_request)
     end
     auth_present_text
   end
