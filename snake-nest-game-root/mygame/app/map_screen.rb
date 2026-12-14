@@ -176,12 +176,19 @@ module SnakeNestMapScreen
     span = length - start - finish
     return if span < TILE_DRAW_W
     state = map_route_active?(from, to) ? 'active' : 'inactive'
-    frame = ((Kernel.tick_count / LINE_FRAME_TICKS) % LINE_FRAMES).to_s.rjust(2, '0')
+    frame = map_route_frame
     path = "#{MAP_ART}other/line/#{state}/#{frame}.png"
     (span / TILE_DRAW_W).floor.times do |index|
       distance = start + ((index + 0.5) * TILE_DRAW_W)
       map_line_tile(a[:x] + (ux * distance), a[:y] + (uy * distance), ux, uy, path)
     end
+  end
+
+  # tick_count is a Float in the player build, so the frame index is cut to a
+  # whole number before it becomes a file name: 5.0 would ask for "5.0.png"
+  # and draw a missing texture.
+  def map_route_frame(tick = Kernel.tick_count)
+    ((tick / LINE_FRAME_TICKS).to_i % LINE_FRAMES).to_s.rjust(2, '0')
   end
 
   # How far the symbol of a node reaches from its centre towards a direction:

@@ -299,8 +299,10 @@ module SnakeNestBattlePhases
     @draw_deny_at && Kernel.tick_count - @draw_deny_at < DRAW_DENY_BLINKS * DRAW_DENY_HALF_TICKS * 2
   end
 
+  # DragonRuby hands out tick_count as a Float, so the elapsed ticks are cut to
+  # whole numbers before the division: Float has no even?.
   def draw_deny_flash?
-    draw_deny_active? && ((Kernel.tick_count - @draw_deny_at) / DRAW_DENY_HALF_TICKS).even?
+    draw_deny_active? && ((Kernel.tick_count - @draw_deny_at).to_i / DRAW_DENY_HALF_TICKS).even?
   end
 
   # Cards cannot leave the hand while the deck waits to be drawn from.

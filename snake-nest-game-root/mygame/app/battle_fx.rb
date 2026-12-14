@@ -99,7 +99,10 @@ module SnakeNestBattleFx
     play_sound('card_death')
   end
 
+  # The caller feeds ticks, and tick_count is a Float in the player build: the
+  # seed is cut to a whole number because Float has no bitwise &.
   def glitch_noise(seed)
+    seed = seed.to_i
     ((seed + 1) * 1103515245 + 12345) & 0x3fffffff
   end
 

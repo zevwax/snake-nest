@@ -4,7 +4,7 @@ module SnakeNestRelease
   # gate, so it may go up, down or skip (V 0005, V 0100, ...). Keep it equal to
   # public.snake_nest_release.latest_version: a build may start an online match
   # only when its number is not below that row.
-  CLIENT_VERSION = 25
+  CLIENT_VERSION = 26
 
   def release_setup
     @release_latest = nil

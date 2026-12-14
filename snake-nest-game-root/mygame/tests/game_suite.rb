@@ -983,6 +983,22 @@ def test_playable_map_shop_and_boss_loop args, assert
   assert.equal! 2, game.instance_variable_get(:@location_number), 'the right door closes the location'
 end
 
+def test_map_route_frame_stays_whole_with_a_float_tick args, assert
+  game = new_game
+  game.tick args
+  step = SnakeNestMapScreen::LINE_FRAME_TICKS
+  frames = SnakeNestMapScreen::LINE_FRAMES
+  assert.equal! '05', game.map_route_frame(step * 5 + 0.7)
+  assert.equal! '23', game.map_route_frame(step * 23 + 0.99)
+  assert.equal! '00', game.map_route_frame(step * frames + 0.5)
+  # No floating tail may leak into the file name of an animated route tile.
+  6.times do |index|
+    name = game.map_route_frame((step * index) + 0.25)
+    assert.equal! 2, name.length
+    assert.true! name.match?(/\A\d\d\z/)
+  end
+end
+
 def test_map_bonus_branch_skips_the_first_battle args, assert
   game = new_game
   game.tick args
@@ -4398,6 +4414,16 @@ def test_email_banner_preview_uses_glitch_without_tooltip args, assert
   assert.equal! 'ПОЛУЧИТЬ ВАУЧЕР ХАКЕР', game.translate('GET HACKER VOUCHER') if game.instance_variable_get(:@language) == 'ru'
 end
 
+def test_glitch_noise_takes_a_float_seed args, assert
+  game = new_game
+  game.tick args
+  # render_glitch_death derives the seed from a Float tick; & is integer only.
+  assert.equal! game.glitch_noise(12), game.glitch_noise(12.5)
+  assert.equal! game.glitch_noise(13), game.glitch_noise(13.99)
+  assert.true! game.glitch_noise(7.5).is_a?(Integer)
+  assert.true! game.glitch_noise(7.5) >= 0
+end
+
 def test_glitch_offline_two_extra_slots_and_direct_attacks args, assert
   game = new_game
   game.tick args
@@ -4705,6 +4731,12 @@ def test_draw_phase_hand_drag_blinks_the_deck_slot_red args, assert
   assert.equal! SnakeNestBattlePhases::DRAW_DENY_BLINKS, flashes
   game.instance_variable_set(:@draw_deny_at,
     Kernel.tick_count - 2 * SnakeNestBattlePhases::DRAW_DENY_BLINKS * SnakeNestBattlePhases::DRAW_DENY_HALF_TICKS)
+  assert.equal! false, game.draw_deny_flash?
+  # The player build hands out tick_count as a Float: 4.5 ticks in, the flash
+  # is on; a Float must not reach even? and stop the frame.
+  game.instance_variable_set(:@draw_deny_at, Kernel.tick_count - 4.5)
+  assert.equal! true, game.draw_deny_flash?
+  game.instance_variable_set(:@draw_deny_at, Kernel.tick_count - (4.5 + SnakeNestBattlePhases::DRAW_DENY_HALF_TICKS))
   assert.equal! false, game.draw_deny_flash?
   # The slot frame and its caption turn red while the flash is on.
   args.outputs[:nest_scene].primitives.clear
