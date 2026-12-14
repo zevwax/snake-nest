@@ -76,6 +76,7 @@ module SnakeNestMapScreen
   end
 
   def map_screen
+    @map_tooltip_key = nil
     return unless @map
     map_warm_sprites
     # Bottom to top: the conduit, the plates of the nodes, the animated lines,
@@ -99,7 +100,8 @@ module SnakeNestMapScreen
       map_choose(key) if hover && @click && open
     end
     render_map_pawn(map_position, @map[:motion])
-    map_node_tooltip(hovered) if hovered
+    # Drawn later, above the breadcrumb strip: see map_tooltip_overlay.
+    @map_tooltip_key = hovered
   end
 
   # DragonRuby caches a sprite lookup, including one that failed: a game that was
@@ -192,6 +194,16 @@ module SnakeNestMapScreen
     ((tick / LINE_FRAME_TICKS).to_i % LINE_FRAMES).to_s.rjust(2, '0')
   end
 
+  # The dash is drawn horizontally in the drop and only ever turned within a
+  # quarter turn: a tile past 90 degrees comes out upside down, which reads as a
+  # mirrored and flipped dash. Folding the angle keeps the tile itself upright.
+  def map_route_angle(ux, uy)
+    angle = Math.atan2(uy, ux) * 180.0 / Math::PI
+    angle -= 180 if angle > 90
+    angle += 180 if angle <= -90
+    angle
+  end
+
   # How far the symbol of a node reaches from its centre towards a direction:
   # the rectangle of its own art, not the plate of the box.
   def map_symbol_reach(key, ux, uy)
@@ -201,7 +213,7 @@ module SnakeNestMapScreen
   end
 
   def map_line_tile(cx, cy, ux, uy, path)
-    angle = Math.atan2(uy, ux) * 180.0 / Math::PI
+    angle = map_route_angle(ux, uy)
     scene_primitives << { x: cx - (TILE_DRAW_W / 2.0), y: cy - (TILE_DRAW_H / 2.0),
                           w: TILE_DRAW_W, h: TILE_DRAW_H, angle: angle,
                           angle_anchor_x: 0.5, angle_anchor_y: 0.5,
@@ -243,13 +255,15 @@ module SnakeNestMapScreen
     text = NODE_TEXTS[map_node_art(key)].to_s
     return if title.empty? || text.empty?
     lines = wrap_text(translate(text), 13 * Main::TEXT_SCALE, TOOLTIP_W - 28)
-    height = 34 + (lines.length * 26)
+    # The glyph block of a label is 16 pixels tall and starts 21 above its y, so
+    # the title is set 11 below the top edge and the text starts under it.
+    height = 70 + ((lines.length - 1) * 26)
     node = Main::MAP_NODES[key]
     x, top = tooltip_position([node[:x] - (BOX_W / 2), node[:y] - (BOX_H / 2), BOX_W, BOX_H], TOOLTIP_W, height)
     rect(x, top - height, TOOLTIP_W, height, [0, 12, 12], 245)
     border(x, top - height, TOOLTIP_W, height, [0, 200, 200])
-    label(x + 14, top + 11, title, 17, [0, 255, 255])
-    lines.each_with_index { |line, index| label(x + 14, top - 13 - (index * 26), line, 13, [0, 190, 190]) }
+    label(x + 14, top - 11, title, 17, [0, 255, 255])
+    lines.each_with_index { |line, index| label(x + 14, top - 41 - (index * 26), line, 13, [0, 190, 190]) }
   end
 
   def map_route_active?(from, to)

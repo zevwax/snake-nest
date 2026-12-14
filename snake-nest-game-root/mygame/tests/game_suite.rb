@@ -999,6 +999,89 @@ def test_map_route_frame_stays_whole_with_a_float_tick args, assert
   end
 end
 
+def test_map_route_tiles_never_turn_past_a_quarter args, assert
+  game = new_game
+  game.tick args
+  # The dash tile is drawn horizontally in the drop: a tile past 90 degrees is
+  # its own upside-down mirror. Every edge, in both directions, stays upright.
+  checked = 0
+  Main::MAP_EDGES.each do |from, destinations|
+    destinations.each do |to|
+      a = Main::MAP_NODES[from]
+      b = Main::MAP_NODES[to]
+      [[a, b], [b, a]].each do |one, two|
+        dx = two[:x] - one[:x]
+        dy = two[:y] - one[:y]
+        length = Math.sqrt((dx * dx) + (dy * dy))
+        angle = game.map_route_angle(dx / length, dy / length)
+        assert.true! angle <= 90.0001
+        assert.true! angle > -90.0001
+        checked += 1
+      end
+    end
+  end
+  assert.true! checked >= 14
+  # Straight right is level, straight left is folded back to level as well.
+  assert.equal! 0.0, game.map_route_angle(1.0, 0.0)
+  assert.equal! 0.0, game.map_route_angle(-1.0, 0.0)
+  # A line going left and up is the same tile as one going right and down, and
+  # both keep the dash of the drop pointing the same way.
+  assert.true! (game.map_route_angle(-0.8, 0.6) + 36.87).abs < 0.1
+  assert.true! (game.map_route_angle(0.8, -0.6) - game.map_route_angle(-0.8, 0.6)).abs < 0.001
+  # Every tile of the drawn map obeys the same rule.
+  game.new_location
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@map_sprites_warm, true)
+  args.outputs[:nest_scene].primitives.clear
+  game.render_scene(false)
+  tiles = args.outputs[:nest_scene].primitives.select do |p|
+    p.is_a?(Hash) && p[:path].to_s.include?('other/line/')
+  end
+  assert.true! tiles.length > 5
+  tiles.each do |tile|
+    assert.true! tile[:angle] <= 90.0001
+    assert.true! tile[:angle] > -90.0001
+  end
+end
+
+def test_map_tooltip_stays_inside_its_plate_and_over_the_breadcrumbs args, assert
+  game = new_game
+  game.tick args
+  game.new_location
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@map_sprites_warm, true)
+  door = Main::MAP_NODES[:door_in]
+  args.inputs.mouse.x = door[:x]
+  args.inputs.mouse.y = door[:y]
+  args.outputs[:nest_scene].primitives.clear
+  game.render_scene(false)
+  overlay = game.instance_variable_get(:@tooltip_overlay_primitives)
+  assert.true! !!overlay && overlay.length > 4
+  # The plate and its frame come first, and the title sits inside them.
+  plate = overlay.find { |p| p.is_a?(Hash) && p[:path] == :solid }
+  assert.true! !!plate
+  top = plate[:y] + plate[:h]
+  title = overlay.find { |p| p.is_a?(Hash) && p[:semantic_text].to_s == 'DOOR' }
+  assert.true! !!title
+  assert.true! title[:y] + title[:h] <= top, "title top #{title[:y] + title[:h]} over plate top #{top}"
+  assert.true! title[:y] >= plate[:y]
+  # The text under the title stays inside the plate too.
+  body = overlay.select { |p| p.is_a?(Hash) && p[:semantic_text].to_s.start_with?('The way') }
+  assert.true! body.any?
+  body.each { |glyph| assert.true! glyph[:y] >= plate[:y] }
+  # Nothing of the tooltip is left in the scene under the breadcrumbs.
+  scene = args.outputs[:nest_scene].primitives
+  assert.equal! 0, scene.count { |p| p.is_a?(Hash) && p[:semantic_text].to_s == 'DOOR' }
+  # And it is composited after the strip, not before it.
+  args.outputs.primitives.clear
+  game.present_scene
+  out = args.outputs.primitives
+  strip = out.index { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') && p[:angle] == 90 }
+  tip = out.index { |p| p.is_a?(Hash) && p[:semantic_text].to_s == 'DOOR' }
+  assert.true! !!strip && !!tip
+  assert.true! tip > strip
+end
+
 def test_map_conduit_is_a_thick_band_under_the_boxes args, assert
   game = new_game
   game.tick args

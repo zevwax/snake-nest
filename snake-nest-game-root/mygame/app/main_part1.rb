@@ -202,6 +202,7 @@ module Main
     render_hacker_notice if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
     online_search_panel if @net_searching && interactive
     @breadcrumb_primitives = breadcrumb_overlay(interactive)
+    @tooltip_overlay_primitives = tooltip_overlay
     snap_scene_primitives(target.primitives)
   end
 
@@ -218,6 +219,18 @@ module Main
       p[:w] = 1 if p[:w].is_a?(Numeric) && p[:w] < 1
       p[:h] = 1 if p[:h].is_a?(Numeric) && p[:h] < 1
     end
+  end
+
+  # A tooltip that has to sit above the breadcrumb strip is collected into its
+  # own list, the way the strip itself is, and composited right after it.
+  def tooltip_overlay
+    return nil unless @screen == :map && @map_tooltip_key && !@transition
+    @scene_primitive_target = []
+    map_node_tooltip(@map_tooltip_key)
+    primitives = @scene_primitive_target
+    @scene_primitive_target = nil
+    snap_scene_primitives(primitives)
+    primitives
   end
 
   def breadcrumb_path
@@ -406,6 +419,11 @@ module Main
     # Breadcrumbs are a HUD: they stay readable while the rest of the screen fades.
     if @breadcrumb_primitives
       @breadcrumb_primitives.each { |primitive| @args.outputs.primitives << primitive }
+    end
+    # The node tooltip of the map names what is under the cursor, so it is
+    # composited after the strip instead of disappearing under it.
+    if @tooltip_overlay_primitives
+      @tooltip_overlay_primitives.each { |primitive| @args.outputs.primitives << primitive }
     end
     error_present
   end
