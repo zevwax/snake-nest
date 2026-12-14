@@ -5671,29 +5671,30 @@ def test_slot_captions_use_black_glyph_cells args, assert
   args.outputs[:nest_scene].primitives.clear
   game.glyph_cell_text(400, 200, 'Draw card', [0, 220, 220])
   prims = args.outputs[:nest_scene].primitives
-  # One key per glyph: a one-pixel frame, a black fill inside it, then the glyph.
-  frames = prims.select { |p| p.is_a?(Hash) && p[:path] == :solid && p[:w] == 12 && p[:h] == 16 }
-  fills = prims.select { |p| p.is_a?(Hash) && p[:path] == :solid && p[:w] == 10 && p[:h] == 14 && p[:g] == 0 }
-  assert.equal! 8, frames.length
-  assert.equal! 8, fills.length
-  assert.equal! [12, 16], [frames[0][:w], frames[0][:h]]
-  assert.equal! [10, 14], [fills[0][:w], fills[0][:h]]
-  assert.equal! [1, 1], [fills[0][:x] - frames[0][:x], fills[0][:y] - frames[0][:y]]
-  # The frame is a dimmed copy of the text colour, the fill is fully black.
-  assert.true! frames[0][:g] > 0 && frames[0][:g] < 220
-  assert.equal! 255, fills[0][:a]
-  # No translucent panel behind the whole line any more.
-  assert.equal! 0, prims.count { |p| p.is_a?(Hash) && p[:path] == :solid && p[:a] != 255 }
+  # One black plate behind the whole line, not one box per glyph: boxes leave
+  # the frame colour between the letters, which reads as a broken background.
+  plates = prims.select { |p| p.is_a?(Hash) && p[:path] == :solid }
+  assert.equal! 1, plates.length
+  plate = plates[0]
+  assert.equal! [346, 179, 108, 16], [plate[:x], plate[:y], plate[:w], plate[:h]]
+  # Fully black and fully opaque, so nothing of the slot frame shows through.
+  assert.equal! [0, 0, 0, 255], [plate[:r], plate[:g], plate[:b], plate[:a]]
   glyphs = prims.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') }
   assert.equal! 8, glyphs.length
   assert.equal! 'Draw card', glyphs[0][:semantic_text]
-  # A space keeps the grid going without drawing an empty key.
+  # Every glyph sits on the plate, and the plate is laid down before them.
+  assert.true! glyphs.all? { |g| g[:x] >= plate[:x] && g[:x] + g[:w] <= plate[:x] + plate[:w] && g[:y] == plate[:y] }
+  assert.equal! plate[:y], glyphs[0][:y]
+  # A space keeps the grid going inside one plate instead of splitting it.
   args.outputs[:nest_scene].primitives.clear
   game.glyph_cell_text(400, 200, 'a b', [255, 0, 0])
-  keys = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == :solid && p[:w] == 12 }
-  assert.equal! 2, keys.length
-  assert.equal! 24, keys[1][:x] - keys[0][:x]
-  assert.true! keys[0][:r] > keys[0][:g]
+  spaces = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == :solid }
+  assert.equal! 1, spaces.length
+  assert.equal! 36, spaces[0][:w]
+  text = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') }
+  assert.equal! 2, text.length
+  assert.equal! 24, text[1][:x] - text[0][:x]
+  assert.true! text[0][:r] > text[0][:g]
 end
 
 def test_battle_phase_labels_and_finish_fit_blueprint_frames args, assert
