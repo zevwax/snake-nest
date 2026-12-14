@@ -633,6 +633,24 @@ module Main
     @args.audio["snake_sfx_#{@sfx_seq}".to_sym] = { input: "sounds/sfx/#{name}.#{name == 'sfx_scale_token_is_burning' ? 'mp3' : 'wav'}", gain: volume_gain(:effects) }
   end
 
+  # A tooltip announces itself once, wherever it comes from: the plate of a
+  # card, a voucher, a glossary entry or a map node. Only a new tooltip plays,
+  # so travelling along one tooltip stays quiet.
+  def tooltip_appearance_key
+    return nil if @transition
+    if @screen == :map && @map_tooltip_key
+      "map:#{@map_tooltip_key}"
+    elsif @tooltip && !@drag && !@hacker_notice_open
+      "tip:#{@tooltip[:key] || @tooltip[:id]}"
+    end
+  end
+
+  def tooltip_appearance_sound
+    key = tooltip_appearance_key
+    play_sound('tooltip_appeared') if key && key != @tooltip_sound_key
+    @tooltip_sound_key = key
+  end
+
   def play_card_sound
     play_sound("card_#{rand(10) + 1}")
   end
@@ -726,17 +744,6 @@ module Main
     pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil)
     battle_blueprint_captions(enemy_name, enemy_rubies, player_rubies)
     battle_blueprint_tokens(enemy_hp, player_hp, enemy_energy, player_energy, enemy_max_hp, player_max_hp)
-  end
-
-  def slot_hover_sound
-    mouse = @args.inputs.mouse
-    hovered = nil
-    LANES.times do |i|
-      x = board_lane_x(i)
-      hovered = i if mouse.x >= x && mouse.x < x + CARD_W && mouse.y >= PLAYER_ROW_Y && mouse.y < PLAYER_ROW_Y + CARD_H
-    end
-    play_sound('cardslot_hover') if hovered && hovered != @hovered_lane
-    @hovered_lane = hovered
   end
 
   def point_in?(point, x, y, w, h)
@@ -1336,7 +1343,6 @@ module Main
     end
     render_online_animation(view)
     render_alpha_buff(true, view)
-    slot_hover_sound
     if my_turn && !@net_request && !@net_leaving
       begin_card_drag(:online_main_deck, 0, me['deck'][0], LEFT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H) if me['deck'] && !me['deck'].empty?
       begin_card_drag(:online_side_deck, 0, 'mouse', SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)

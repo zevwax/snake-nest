@@ -1186,18 +1186,21 @@ def test_map_tooltip_stays_inside_its_plate_and_over_the_breadcrumbs args, asser
   game.render_scene(false)
   overlay = game.instance_variable_get(:@tooltip_overlay_primitives)
   assert.true! !!overlay && overlay.length > 4
-  # The plate and its frame come first, and the title sits inside them.
-  plate = overlay.find { |p| p.is_a?(Hash) && p[:path] == :solid }
-  assert.true! !!plate
-  top = plate[:y] + plate[:h]
+  # The plate is the nine-slice of the drop, and the title sits in its head.
+  slices = overlay.select { |p| p.is_a?(Hash) && p[:path] == SnakeNestResourceCards::TOOLTIP_SHEET }
+  assert.equal! 9, slices.length
+  top = slices.map { |p| p[:y] + p[:h] }.max
+  bottom = slices.map { |p| p[:y] }.min
   title = overlay.find { |p| p.is_a?(Hash) && p[:semantic_text].to_s == 'DOOR' }
   assert.true! !!title
   assert.true! title[:y] + title[:h] <= top, "title top #{title[:y] + title[:h]} over plate top #{top}"
-  assert.true! title[:y] >= plate[:y]
+  # Inside the title box of the plate, above the separator line.
+  assert.true! title[:y] + title[:h] <= top - 6
+  assert.true! title[:y] >= top - 28
   # The text under the title stays inside the plate too.
   body = overlay.select { |p| p.is_a?(Hash) && p[:semantic_text].to_s.start_with?('The way') }
   assert.true! body.any?
-  body.each { |glyph| assert.true! glyph[:y] >= plate[:y] }
+  body.each { |glyph| assert.true! glyph[:y] >= bottom }
   # Nothing of the tooltip is left in the scene under the breadcrumbs.
   scene = args.outputs[:nest_scene].primitives
   assert.equal! 0, scene.count { |p| p.is_a?(Hash) && p[:semantic_text].to_s == 'DOOR' }
@@ -1506,9 +1509,9 @@ def test_sound_settings_round_trip_and_independent_gain args, assert
   assert.equal! true, game.change_volume(:music, 10)
   assert.equal! [35, 100], game.instance_variable_get(:@written_audio)
   assert.equal! 0.01, args.audio[:theme][:gain]
-  game.play_sound('cardslot_hover')
+  game.play_sound('tooltip_appeared')
   channel = args.audio[:snake_sfx_1]
-  assert.equal! 'sounds/sfx/cardslot_hover.wav', channel[:input]
+  assert.equal! 'sounds/sfx/tooltip_appeared.wav', channel[:input]
   assert.equal! 1.0, channel[:gain]
   game.change_volume(:effects, -30)
   assert.equal! [35, 70], game.instance_variable_get(:@written_audio)
@@ -4939,13 +4942,61 @@ def test_opponents_view_mirrors_all_board_lanes args, assert
   end
 end
 
+def test_tooltip_appearance_plays_the_tooltip_sound_once args, assert
+  game = new_game
+  game.tick args
+  def game.play_sound(name); (@tip_sounds ||= []) << name; end
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@tooltip, { id: 'snake', key: 'battle:1:2' })
+  game.tooltip_appearance_sound
+  # Staying on the same tooltip is silent.
+  game.tooltip_appearance_sound
+  assert.equal! ['tooltip_appeared'], game.instance_variable_get(:@tip_sounds)
+  # Another slot announces itself, even with the same card in it.
+  game.instance_variable_set(:@tooltip, { id: 'snake', key: 'battle:3:4' })
+  game.tooltip_appearance_sound
+  assert.equal! 2, game.instance_variable_get(:@tip_sounds).length
+  # Leaving and coming back is a new appearance.
+  game.instance_variable_set(:@tooltip, nil)
+  game.tooltip_appearance_sound
+  game.instance_variable_set(:@tooltip, { id: 'snake', key: 'battle:1:2' })
+  game.tooltip_appearance_sound
+  assert.equal! 3, game.instance_variable_get(:@tip_sounds).length
+  # A map node tooltip uses the same sound.
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@tooltip, nil)
+  game.instance_variable_set(:@map_tooltip_key, 'skull1')
+  game.tooltip_appearance_sound
+  assert.equal! 4, game.instance_variable_get(:@tip_sounds).length
+  game.tooltip_appearance_sound
+  assert.equal! 4, game.instance_variable_get(:@tip_sounds).length
+  game.instance_variable_set(:@map_tooltip_key, 'skull2')
+  game.tooltip_appearance_sound
+  assert.equal! 5, game.instance_variable_get(:@tip_sounds).length
+  # A hidden tooltip is not on screen, so it makes no sound: a drag hides the
+  # card tooltip, and a transition hides everything.
+  game.instance_variable_set(:@map_tooltip_key, nil)
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@drag, { kind: :offline_hand })
+  game.instance_variable_set(:@tooltip, { id: 'alpha', key: 'battle:9:9' })
+  game.tooltip_appearance_sound
+  assert.equal! 5, game.instance_variable_get(:@tip_sounds).length
+  game.instance_variable_set(:@drag, nil)
+  game.instance_variable_set(:@transition, { to: :map })
+  game.tooltip_appearance_sound
+  assert.equal! 5, game.instance_variable_get(:@tip_sounds).length
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@tooltip, { id: 'alpha', key: 'battle:9:9' })
+  game.tooltip_appearance_sound
+  assert.equal! 6, game.instance_variable_get(:@tip_sounds).length
+end
+
 def test_online_enemy_render_uses_mirrored_lane_for_each_viewer args, assert
   game = new_game
   game.tick args
   def game.battle_table(*args); end
   def game.enemy_card(*args); (@seen_enemy ||= []) << args; end
   def game.card(*args); end
-  def game.slot_hover_sound; end
   def game.render_online_animation(view); end
   def game.finish_card_drag; end
   unit = { 'id' => 'alpha', 'hp' => 3, 'max_hp' => 3 }
@@ -6089,12 +6140,48 @@ def test_resource_eight_cards_and_selection_pool args, assert
   assert.equal! 8, game.instance_variable_get(:@card_index)
 end
 
+def test_tooltip_plate_is_the_nine_slice_of_the_drop args, assert
+  game = new_game
+  game.tick args
+  args.outputs[:nest_scene].primitives.clear
+  game.tooltip_plate(100, 500, 430, 300)
+  prims = args.outputs[:nest_scene].primitives
+  sheet = SnakeNestResourceCards::TOOLTIP_SHEET
+  assert.equal! 'sprites/nest/resources_c1f3ec3/ui/tooltips/box_spritesheet.png', sheet
+  slices = prims.select { |p| p[:path] == sheet }
+  assert.equal! 9, slices.length
+  # Three columns of 7, 5 and 7 sheet pixels: only the plain black middle
+  # stretches, the frame and its 1-pixel gaps keep their size.
+  assert.equal! [[0, 7], [7, 5], [12, 7]], slices.map { |p| [p[:source_x], p[:source_w]] }.uniq
+  assert.equal! [[100, 14], [114, 402], [516, 14]], slices.first(3).map { |p| [p[:x], p[:w]] }
+  # Three bands: head 17 rows, stretched middle 6, foot 6.
+  head = slices[0, 3]
+  body = slices[3, 3]
+  foot = slices[6, 3]
+  assert.equal! [[466, 34, 14, 17]], head.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
+  assert.equal! [[212, 254, 7, 6]], body.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
+  assert.equal! [[200, 12, 0, 6]], foot.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
+  # The sheet brings its own black fill, so the plate adds no rectangle of its
+  # own: the 1-pixel gaps of the art have to stay gaps.
+  assert.equal! 0, prims.count { |p| p[:path] == :solid }
+  # A plate is never thinner than its head and foot.
+  args.outputs[:nest_scene].primitives.clear
+  game.tooltip_plate(0, 100, 430, 10)
+  foot = args.outputs[:nest_scene].primitives.find { |p| p[:source_y] == 0 && p[:source_h] == 6 }
+  assert.equal! 38, foot[:y]
+  assert.equal! SnakeNestResourceCards::TOOLTIP_MIN_H - 34 - 12,
+                args.outputs[:nest_scene].primitives.find { |p| p[:source_y] == 7 }[:h]
+end
+
 def test_resource_tooltip_paragraphs_follow_effective_sigils args, assert
   game = new_game
   game.tick args
   args.outputs[:nest_scene].primitives.clear
   tip = { id: 'double', x: 30, y: 250, entry: { sigils: ['ALPHA', 'ALPHA', 'GLITCH', 'BALLAST'] } }
   game.resource_render_tooltip(tip)
+  plates = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == SnakeNestResourceCards::TOOLTIP_SHEET }
+  assert.equal! 9, plates.length
+  assert.equal! 0, args.outputs[:nest_scene].primitives.count { |p| p.is_a?(Hash) && p[:primitive_marker] == :border }
   paths = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/sigils/') }.map { |p| p[:path] }
   assert.equal! ['001.png', '001.png', '004.png'], paths.map { |path| path.split('/').last }
   assert.equal! ['GLITCH', 'HACKER'], game.resource_tooltip_sigils({ id: 'hacker' })
@@ -6421,4 +6508,5 @@ def test_settings_screen_has_a_pixel_perfect_toggle args, assert
     assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('/ui/checkboxes/regular/enabled_') }, language
   end
 end
+
 

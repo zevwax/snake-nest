@@ -260,9 +260,8 @@ module SnakeNestMapScreen
     height = 70 + ((lines.length - 1) * 26)
     node = Main::MAP_NODES[key]
     x, top = tooltip_position([node[:x] - (BOX_W / 2), node[:y] - (BOX_H / 2), BOX_W, BOX_H], TOOLTIP_W, height)
-    rect(x, top - height, TOOLTIP_W, height, [0, 12, 12], 245)
-    border(x, top - height, TOOLTIP_W, height, [0, 200, 200])
-    label(x + 14, top - 11, title, 17, [0, 255, 255])
+    tooltip_plate(x, top, TOOLTIP_W, height)
+    label(x + 14, top - 5, title, 17, [0, 255, 255])
     lines.each_with_index { |line, index| label(x + 14, top - 41 - (index * 26), line, 13, [0, 190, 190]) }
   end
 

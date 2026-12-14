@@ -86,6 +86,46 @@ module SnakeNestResourceCards
 
   TOOLTIP_GAP = 6
 
+  # The tooltip plate of the drop (ui/tooltips/box_spritesheet.png, 19×31). It is
+  # a nine-slice of 1-pixel art, so only the plain parts may stretch: three
+  # columns (0–6, 7–11, 12–18) and three bands split by the empty rows 0, 17, 24
+  # and 30 (head 0–16, stretch 18–23, foot 25–30). The head carries the title
+  # box, the stretched middle the text. The caps keep the teal frame, the 1-pixel
+  # gaps and the black fill at their own size; the middle strip is the plain
+  # black of the fill, so stretching it leaves no bands. A sheet pixel is two
+  # screen pixels, like every other sprite of the game.
+  TOOLTIP_SHEET = 'sprites/nest/resources_c1f3ec3/ui/tooltips/box_spritesheet.png'
+  TOOLTIP_SHEET_H = 31
+  TOOLTIP_SCALE = 2
+  TOOLTIP_PLATE_W = 430
+  # Head 34 + foot 12 leave this much for the stretched middle.
+  TOOLTIP_MIN_H = 62
+  TOOLTIP_COLUMNS = [[0, 7], [7, 5], [12, 7]].freeze
+  TOOLTIP_BANDS = [[14, 17], [7, 6], [0, 6]].freeze
+
+  def tooltip_plate(x, top, width = TOOLTIP_PLATE_W, height = nil)
+    height = [[height || TOOLTIP_MIN_H, TOOLTIP_MIN_H].max, 690].min
+    s = TOOLTIP_SCALE
+    caps = [7 * s, 7 * s]
+    head = 17 * s
+    foot = 6 * s
+    body = height - head - foot
+    widths = [caps[0], width - caps[0] - caps[1], caps[1]]
+    xs = [x, x + caps[0], x + width - caps[1]]
+    ys = [top - head, top - head - body, top - height]
+    heights = [head, body, foot]
+    ys.each_with_index do |band_y, band|
+      sy, sh = TOOLTIP_BANDS[band]
+      next if heights[band] <= 0
+      TOOLTIP_COLUMNS.each_with_index do |(sx, sw), column|
+        next if widths[column] <= 0
+        scene_primitives << { x: xs[column], y: band_y, w: widths[column], h: heights[band],
+          path: TOOLTIP_SHEET, source_x: sx, source_y: sy, source_w: sw, source_h: sh,
+          scale_quality_enum: 0 }
+      end
+    end
+  end
+
   # A tooltip hangs off the object it belongs to: above the object while the
   # object sits in the lower half of the screen and below it in the upper half,
   # centred on the object along X, and pressed against the screen edge it would
@@ -123,27 +163,26 @@ module SnakeNestResourceCards
     height = 55 + paragraphs.inject(0) { |h, pair| h + [pair[1].length * 28, 42].max + 12 }
     height += 28 if sigils.empty?
     height += 28 if tip[:immortal]
-    height = [[height, 110].max, 690].min
+    height = [[height, TOOLTIP_MIN_H].max, 690].min
     if tip[:rect]
-      x, y = tooltip_position(tip[:rect], 430, height)
+      x, y = tooltip_position(tip[:rect], TOOLTIP_PLATE_W, height)
     else
       y = [[tip[:y] + height, height + 10].max, 710].min
     end
-    @tip_rect = [x, y - height, 430, height]
-    rect(x, y - height, 430, height, [0, 12, 12], 245)
-    border(x, y - height, 430, height, [0, 200, 200])
-    label(x + 10, y - 5, Main::CARDS[tip[:id]][:name], 17, [0, 255, 255])
+    @tip_rect = [x, y - height, TOOLTIP_PLATE_W, height]
+    tooltip_plate(x, y, TOOLTIP_PLATE_W, height)
+    label(x + 14, y - 5, Main::CARDS[tip[:id]][:name], 17, [0, 255, 255])
     cursor = y - 48
     if tip[:immortal]
-      label(x + 10, cursor, 'IMMORTAL - Cannot be lost on defeat.', 13, [0, 190, 190])
+      label(x + 14, cursor, 'IMMORTAL - Cannot be lost on defeat.', 13, [0, 190, 190])
       cursor -= 28
     end
-    label(x + 10, cursor, 'NO SIGILS', 13, [0, 190, 190]) if sigils.empty?
+    label(x + 14, cursor, 'NO SIGILS', 13, [0, 190, 190]) if sigils.empty?
     paragraphs.each do |sigil, lines|
-      break if cursor < y - height + 30
+      break if cursor < y - height + 34
       icon = SIGIL_ICONS[sigil]
-      scene_primitives << { x: x + 10, y: cursor - 36, w: 38, h: 38, path: "sprites/nest/resources_68567c3/sigils/#{icon}.png", scale_quality_enum: 0 } if icon
-      lines.each_with_index { |line, index| label(x + 58, cursor - index * 28, line, 13, [0, 190, 190]) }
+      scene_primitives << { x: x + 14, y: cursor - 36, w: 38, h: 38, path: "sprites/nest/resources_68567c3/sigils/#{icon}.png", scale_quality_enum: 0 } if icon
+      lines.each_with_index { |line, index| label(x + 60, cursor - index * 28, line, 13, [0, 190, 190]) }
       cursor -= [lines.length * 28, 42].max + 12
     end
   end

@@ -198,6 +198,7 @@ module Main
     render_dragged_card if interactive && @drag
     render_returning_card if @return_drag && @return_drag[:screen] == @screen
     render_card_tooltip if @tooltip && !@drag && !@hacker_notice_open
+    tooltip_appearance_sound
     @click = panel_click if hacker_notice_mouse_in_panel? && panel_click
     render_hacker_notice if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
     online_search_panel if @net_searching && interactive
