@@ -309,6 +309,15 @@ class ShimState
 end
 
 class ShimGrid
+  # The engine reports the window's scale and the scale it actually renders at;
+  # the display code reads both back, so the shim has to answer.
+  attr_accessor :native_scale, :render_scale
+
+  def initialize
+    @native_scale = 1.0
+    @render_scale = 1.0
+  end
+
   def w
     1280
   end

@@ -317,16 +317,26 @@ module Main
     hard: { player_hp: 9, enemy_hp: 9 }, master: { player_hp: 9, enemy_hp: 9 }
   }
 
+  # The four levels stand in the same vertical list as every other menu, on the
+  # 60 px buttons of the PLAY screen this one is opened from.
+  DIFFICULTY_BUTTON_X = 470
+  DIFFICULTY_BUTTON_W = 340
+  DIFFICULTY_BUTTON_H = 60
+  DIFFICULTY_BUTTON_Y = [520, 440, 360, 280]
+
   def difficulty_screen
     frame('DIFFICULTY', 'CHOOSE YOUR CHALLENGE')
-    [:easy, :normal, :hard, :master].each_with_index do |level, index|
-      unlocked = level != :master || @master_unlocked
-      text = level.to_s.upcase
-      text += ' *' if level == (@difficulty || :normal)
-      @difficulty = level if button(195 + index * 225, 410, 210, 55, text, unlocked)
+    with_button_group(['EASY *', 'NORMAL *', 'HARD *', 'MASTER *']) do
+      [:easy, :normal, :hard, :master].each_with_index do |level, index|
+        unlocked = level != :master || @master_unlocked
+        text = level.to_s.upcase
+        text += ' *' if level == (@difficulty || :normal)
+        y = DIFFICULTY_BUTTON_Y[index]
+        @difficulty = level if button(DIFFICULTY_BUTTON_X, y, DIFFICULTY_BUTTON_W, DIFFICULTY_BUTTON_H, text, unlocked)
+      end
     end
-    label(640, 340, 'Win on HARD to unlock MASTER.', 13, [0, 180, 180], 1)
-    start_run if button(440, 230, 400, 55, 'BEGIN RUN', !@equipped.empty?)
+    label(640, 232, 'Win on HARD to unlock MASTER.', 13, [0, 180, 180], 1)
+    start_run if button(440, 140, 400, 55, 'BEGIN RUN', !@equipped.empty?)
   end
 
   def online_start

@@ -3201,7 +3201,7 @@ def test_odd_logical_origins_and_independent_asset_pixels args, assert
   assert.equal! true, scene[0][:x].odd?
 end
 
-def test_card_and_perspective_snap_only_to_logical_integers args, assert
+def test_card_and_perspective_snap_to_the_authoring_grid args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :battle)
@@ -3210,7 +3210,11 @@ def test_card_and_perspective_snap_only_to_logical_integers args, assert
   game.card(101, 103, 'snake', false, false, Main::CARD_W, Main::CARD_H, nil, false)
   flat = args.outputs[:nest_scene].primitives[-1]
   game.snap_scene_primitives(args.outputs[:nest_scene].primitives)
-  assert.equal! [101, 103, 86, 134], [flat[:x], flat[:y], flat[:w], flat[:h]]
+  # One authored texel is two logical pixels, so the corner of a card sits on an
+  # even pixel: 101/103 would put half a texel on the edge.
+  assert.equal! [102, 104, 86, 134], [flat[:x], flat[:y], flat[:w], flat[:h]]
+  assert.equal! 4, game.art_grid(3)
+  assert.equal! 102, game.art_grid(101.4)
   game.instance_variable_set(:@card_index, 0)
   game.instance_variable_set(:@card_tilts, { 'battle:101:103' => [0.5, 0.5, 1.0] })
   args.outputs[:nest_scene].primitives.clear
@@ -3219,6 +3223,26 @@ def test_card_and_perspective_snap_only_to_logical_integers args, assert
   triangles = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:x2] }
   assert.true! triangles.length > 0
   assert.true! triangles.all? { |p| [:x, :y, :x2, :y2, :x3, :y3].all? { |key| p[key] == p[key].round } }
+end
+
+def test_every_card_of_a_battle_lands_on_the_authoring_grid args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  40.times { game.update_battle_animation }
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@args, args)
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_screen
+  blits = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(Symbol) && p[:path].to_s.start_with?('nest_card_') }
+  assert.true! !blits.empty?
+  blits.each do |p|
+    assert.equal! 0, p[:x].round % 2, "card x #{p[:x]} is off the grid"
+    assert.equal! 0, p[:y].round % 2, "card y #{p[:y]} is off the grid"
+  end
 end
 
 def test_middle_voucher_drag_keeps_render_targets_stable args, assert
@@ -6642,4 +6666,60 @@ def test_blood_wears_the_documented_red_of_its_palette args, assert
   game.instance_variable_set(:@screen, :battle)
   game.instance_variable_set(:@location_number, 3)
   assert.equal! [85, 28, 0], game.hue_shift_color(SnakeNestBlood::BLOOD_RGB), 'palette #3'
+end
+
+def test_difficulty_levels_stand_in_one_vertical_list args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :difficulty)
+  game.instance_variable_set(:@master_unlocked, true)
+  game.instance_variable_set(:@equipped, ['snake'])
+  game.instance_variable_set(:@args, args)
+  args.outputs[:nest_scene].primitives.clear
+  game.difficulty_screen
+  prims = args.outputs[:nest_scene].primitives
+  labels = prims.select { |p| p.is_a?(Hash) && p[:semantic_text] }
+  %w[EASY NORMAL HARD MASTER].each do |name|
+    assert.true! labels.any? { |p| p[:semantic_text].to_s.start_with?(name) }, "no #{name} button"
+  end
+  # One column, like the other menus: the same x and width, and every button
+  # under the previous one.
+  xs = Main::DIFFICULTY_BUTTON_Y.each_with_index.map do |_y, index|
+    name = %w[EASY NORMAL HARD MASTER][index]
+    glyph = labels.find { |p| p[:semantic_text].to_s.start_with?(name) }
+    [glyph[:y], name]
+  end
+  tops = Main::DIFFICULTY_BUTTON_Y
+  assert.equal! 4, tops.length
+  assert.true! tops.each_cons(2).all? { |a, b| a > b }, 'the list runs downwards'
+  assert.equal! tops.uniq.length, tops.length
+  assert.true! xs.each_cons(2).all? { |a, b| a[0] > b[0] }, 'the labels follow the buttons'
+  # The menu beside it uses 340x60 buttons in the same column.
+  assert.equal! Main::DIFFICULTY_BUTTON_X, 470
+  assert.equal! Main::DIFFICULTY_BUTTON_W, 340
+  assert.equal! Main::DIFFICULTY_BUTTON_H, 60
+  assert.equal! 80, tops[0] - tops[1]
+end
+
+def test_pixel_perfect_never_claims_a_scale_the_engine_did_not_render args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@pixel_perfect, true)
+  game.instance_variable_set(:@args, args)
+  args.grid.native_scale = 1.5
+  # The engine picked 1.4977 for a 1917 px wide window: the 150 ceiling does not
+  # reach it, so the game lowers the ceiling itself instead of lying about it.
+  args.grid.render_scale = 1.4977
+  game.instance_variable_set(:@pixel_perfect_applied, nil)
+  game.display_update(args)
+  assert.equal! 100, game.instance_variable_get(:@pixel_perfect_cap)
+  assert.equal! '1.498x', game.pixel_perfect_scale_label(args)
+  # A window the ceiling does reach stays on its step.
+  args.grid.render_scale = 1.5
+  game.instance_variable_set(:@pixel_perfect_applied, nil)
+  game.display_update(args)
+  assert.equal! 150, game.instance_variable_get(:@pixel_perfect_cap)
+  assert.equal! '1.5x', game.pixel_perfect_scale_label(args)
+  assert.equal! 100, game.pixel_perfect_step_for(1.0)
+  assert.equal! nil, game.pixel_perfect_step_for(1.4977)
 end

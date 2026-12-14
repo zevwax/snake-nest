@@ -50,7 +50,7 @@ module SnakeNestBattleFx
       eased = 1.0 - (1.0 - t) ** 2
       x = flight[:from_x] + (flight[:to_x] - flight[:from_x]) * eased
       y = flight[:from_y] + (flight[:to_y] - flight[:from_y]) * eased + Math.sin(Math::PI * eased) * 26
-      scene_primitives << { x: (x - SCALE_TOKEN_W / 2).round, y: (y - SCALE_TOKEN_H / 2).round,
+      scene_primitives << { x: art_grid(x - SCALE_TOKEN_W / 2), y: art_grid(y - SCALE_TOKEN_H / 2),
                             w: SCALE_TOKEN_W, h: SCALE_TOKEN_H,
                             path: 'sprites/nest/resources_6b3a0f5/screens/battle/scale_token.png',
                             angle: flight[:enemy] ? 180 : 0, scale_quality_enum: 0 }
@@ -76,7 +76,21 @@ module SnakeNestBattleFx
   end
 
   # An opposing card turns clockwise so it faces the player while hovered.
+  # Every authoring pixel is two logical pixels, and the render scales the game
+  # allows (1x, 1.5x, 2x...) keep that grid on whole screen pixels only while the
+  # corner of a drawing sits on it. The hover lift and the eased attack offsets
+  # are floats, so a card that is off the grid by half a pixel shows some texels
+  # one screen pixel wider than others. Snapping the blit fixes the whole card:
+  # frame, art, name, cost and dice.
+  ART_GRID = 2
+
+  def art_grid(value)
+    (value.to_f / ART_GRID).round * ART_GRID
+  end
+
   def card_draw(name, x, y, w, h, tilt, tint, flip)
+    x = art_grid(x)
+    y = art_grid(y)
     base = @render_enemy_card ? 180 : 0
     if flip.to_f > 0.001
       scene_primitives << { x: x, y: y, w: w, h: h, path: name,
