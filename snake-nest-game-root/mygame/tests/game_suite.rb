@@ -999,6 +999,43 @@ def test_map_route_frame_stays_whole_with_a_float_tick args, assert
   end
 end
 
+def test_map_conduit_is_a_thick_band_under_the_boxes args, assert
+  game = new_game
+  game.tick args
+  game.new_location
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@map_sprites_warm, true)
+  args.outputs[:nest_scene].primitives.clear
+  game.render_scene(false)
+  prims = args.outputs[:nest_scene].primitives
+  width = SnakeNestMapScreen::CONNECTOR_WIDTH
+  bands = prims.select { |p| p.is_a?(Hash) && p[:path] == :solid && p[:h] == width }
+  # One band per edge of the lens, and each is as thick as the drop says: a
+  # :line primitive used to collapse the conduit to a single pixel.
+  assert.equal! 7, bands.length
+  bands.each do |band|
+    assert.equal! width, band[:h]
+    assert.equal! 0, band[:r]
+    assert.equal! 0, band[:g]
+    assert.equal! 0, band[:b]
+    assert.equal! 255, band[:a]
+    assert.true! band[:w] > band[:h]
+  end
+  # The band between the left door and the first skull is turned to its edge.
+  door = Main::MAP_NODES[:door_in]
+  skull = Main::MAP_NODES[:skull1]
+  length = Math.sqrt(((skull[:x] - door[:x])**2) + ((skull[:y] - door[:y])**2))
+  band = bands.find { |b| (b[:w] - length).abs < 1.0 }
+  assert.true! !!band
+  assert.true! (band[:angle] - 27.15).abs < 0.1
+  # Under the plates: every band is drawn before the first box of a node.
+  first_box = prims.index { |p| p.is_a?(Hash) && p[:path].to_s.include?('node/bg/box') }
+  last_band = prims.rindex { |p| p.is_a?(Hash) && p[:path] == :solid && p[:h] == width }
+  assert.true! first_box > last_band
+  # No hairline is left behind.
+  assert.equal! 0, prims.count { |p| p.is_a?(Hash) && p[:primitive_marker] == :line }
+end
+
 def test_map_bonus_branch_skips_the_first_battle args, assert
   game = new_game
   game.tick args

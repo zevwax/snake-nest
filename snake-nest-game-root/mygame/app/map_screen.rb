@@ -32,8 +32,9 @@ module SnakeNestMapScreen
   DIM = [0, 85, 85]
   OPEN_COLOR = [0, 170, 170]
   HOVER_COLOR = [0, 255, 255]
-  # The conduit between two boxes is three times as thick as a route dash.
-  CONNECTOR_WIDTH = 24
+  # The conduit between two boxes is three route dashes thick (3 x 8), the 25
+  # pixels of the drop.
+  CONNECTOR_WIDTH = 25
   TOOLTIP_W = 380
 
   # The drop ships one description per node kind in desc.txt; the map repeats
@@ -207,18 +208,32 @@ module SnakeNestMapScreen
                           path: path, scale_quality_enum: 0 }
   end
 
-  # The conduit of the drop: one black line of 25 pixels between every pair of
+  # The conduit of the drop: one black band of 25 pixels between every pair of
   # boxes, under all of them, so the plates read as one hive.
   def map_connectors
     Main::MAP_EDGES.each do |from, destinations|
       destinations.each do |to|
         next unless from.to_s < to.to_s
-        a = Main::MAP_NODES[from]
-        b = Main::MAP_NODES[to]
-        scene_primitives << { x: a[:x], y: a[:y], x2: b[:x], y2: b[:y], w: CONNECTOR_WIDTH,
-                              r: 0, g: 0, b: 0, a: 255, primitive_marker: :line }
+        map_conduit(Main::MAP_NODES[from], Main::MAP_NODES[to])
       end
     end
+  end
+
+  # A :line primitive is one pixel wide whatever w says (the Line class has no
+  # width at all), which is why the conduit used to shrink to a hairline. The
+  # band is therefore the built-in :solid texture stretched to the edge and
+  # turned like a route tile: sprites are the primitives that take an angle.
+  def map_conduit(a, b)
+    dx = b[:x] - a[:x]
+    dy = b[:y] - a[:y]
+    length = Math.sqrt((dx * dx) + (dy * dy))
+    return if length < CONNECTOR_WIDTH
+    scene_primitives << { x: ((a[:x] + b[:x]) - length) / 2.0,
+                          y: ((a[:y] + b[:y]) - CONNECTOR_WIDTH) / 2.0,
+                          w: length, h: CONNECTOR_WIDTH,
+                          angle: Math.atan2(dy, dx) * 180.0 / Math::PI,
+                          angle_anchor_x: 0.5, angle_anchor_y: 0.5,
+                          path: :solid, r: 0, g: 0, b: 0, a: 255 }
   end
 
   # The tooltip of the map: the plate, the title and the description of the drop
