@@ -3619,6 +3619,34 @@ def test_device_busy_account_rejects_login args, assert
   assert.equal! 'Someone is already playing on this account', game.instance_variable_get(:@account_message)
 end
 
+def test_login_trust_switch_uses_the_drop_checkbox args, assert
+  game = new_game
+  game.tick args
+  render = lambda do
+    args.outputs[:nest_scene].primitives.clear
+    game.account_login_screen
+    args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:path].to_s : '' }
+                     .find { |p| p.include?('ui/checkboxes/regular/') }
+  end
+  # Off by default: the empty box of the drop at 3x, not a hand-drawn square.
+  path = render.call
+  assert.true! path.to_s.include?('enabled_unchecked')
+  box = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.include?('enabled_unchecked') }
+  assert.equal! 36, box[:w]
+  assert.equal! 36, box[:h]
+  # Ticked: the box carries the drop's check mark.
+  game.instance_variable_set(:@device_trust_checked, true)
+  assert.true! render.call.to_s.include?('enabled_checked')
+  # While a request runs the box shows its disabled art.
+  game.instance_variable_set(:@account_request, { complete: false })
+  assert.true! render.call.to_s.include?('disabled_checked')
+  # The caption clears the box instead of sitting on it.
+  game.instance_variable_set(:@account_request, nil)
+  render.call
+  caption = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:semantic_text].to_s.include?('Trust') }
+  assert.true! caption.nil? || caption[:x] >= 468
+end
+
 def test_trust_choice_survives_password_prompt args, assert
   game = new_game
   game.tick args

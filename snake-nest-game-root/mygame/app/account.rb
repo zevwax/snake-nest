@@ -434,11 +434,13 @@ module SnakeNestAccount
     auth_placeholder(:username, 420)
     account_send(:name_check) if account_field_submit?(:username, auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request), !@account_request)
     account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")
-    rect(420, 280, 24, 24, [0, 10, 10])
-    border(420, 280, 24, 24, [0, 190, 190])
-    rect(425, 285, 14, 14, [0, 220, 220]) if @device_trust_checked
-    @device_trust_checked = !@device_trust_checked if !@account_request && hit?(420, 280, 24, 24)
-    label(456, 302, 'Trust this device', 9, [0, 190, 190])
+    # The switch of the resources drop, the same 12x12 box at 3x that the
+    # settings row uses: its own frame and hover art instead of a hand-drawn
+    # square, and the same hit area as what is on screen.
+    if checkbox(420, 274, @device_trust_checked, !@account_request)
+      @device_trust_checked = !@device_trust_checked
+    end
+    label(420 + checkbox_size + 12, 302, 'Trust this device', 9, [0, 190, 190])
     paragraph(180, 240, @account_message, 9, 920) unless @account_message.to_s.empty? || @account_message_error
     auth_present_text
   end
