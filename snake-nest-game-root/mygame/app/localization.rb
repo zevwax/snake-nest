@@ -16,6 +16,7 @@ module SnakeNestLocalization
     'HACKER' => 'ХАКЕР', 'BALLAST' => 'БАЛЛАСТ', 'KILL HACKER' => 'УБИТЬ ХАКЕРА', 'CLOSE' => 'ЗАКРЫТЬ',
     'TRUSTED DEVICES' => 'ДОВЕРЕННЫЕ УСТРОЙСТВА', 'DELETE' => 'УДАЛИТЬ',
     'Need' => 'Нужно', 'more' => 'больше', 'scales' => 'чешуек',
+    'skipped' => 'пропускается',
     'Slot' => 'Ячейка', 'taken' => 'занята', 'Siren' => 'Сирена', 'lane' => 'другая', 'only' => 'ячейка',
     'Cannot' => 'Нет', 'discard' => 'сброса',
     'Trust this device' => 'Доверять этому устройству',

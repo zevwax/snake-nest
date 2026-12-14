@@ -82,4 +82,16 @@ module SnakeNestAlphaBuff
       (event[:owner] == :enemy ? @enemy_energy : @energy).to_i <= 0
     end
   end
+
+  # The burn row is never dropped from the queue: a side with nothing to burn
+  # keeps its turn in the list, the phase is marked as skipped, and it lasts
+  # only as long as the caption beside it needs to appear and go away.
+  def mark_skipped_burn!(event, online)
+    return false unless event && event[:type] == :phase_burn && !event[:skipped]
+    return false unless empty_burn?(event, online)
+    event[:skipped] = true
+    event[:elapsed] = 0
+    event[:duration] = SnakeNestBattlePhases::PHASE_SKIP_TICKS
+    true
+  end
 end

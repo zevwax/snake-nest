@@ -1024,11 +1024,10 @@ module Main
     if !@net_animation && @net_steps.empty? && !@net_events.empty?
       prepare_online_event(@net_events.shift)
     end
-    @net_animation = nil if empty_burn?(@net_animation, true)
-    @net_steps.shift while !@net_animation && !@net_steps.empty? && empty_burn?(@net_steps[0], true)
     if !@net_animation && !@net_steps.empty?
       @net_animation = @net_steps.shift
       @net_animation[:elapsed] = 0
+      mark_skipped_burn!(@net_animation, true)
       step = @net_animation
       if step[:type] == :discard
         side = step[:owner].to_s
@@ -1051,7 +1050,7 @@ module Main
     step = @net_animation
     return unless step
     normalize_plate_phase(step, true)
-    step[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if step[:type] == :phase_burn
+    step[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if step[:type] == :phase_burn && !step[:skipped]
     step[:elapsed] += 1
     phase_sound(step, true)
     play_sound('on_die_rolling_animation_started') if step[:type] == :dice && step[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS + 9
@@ -1755,11 +1754,12 @@ module Main
     # the beat to end completely, so the cards of "Cards attack" only start to
     # move once the list has finished pointing at them.
     return if phase_beat_running?
-    @animation = nil if empty_burn?(@animation, false)
-    @animation_queue.shift while !@animation && !@animation_queue.empty? && empty_burn?(@animation_queue[0], false)
     if !@animation && !@animation_queue.empty?
       @animation = @animation_queue.shift
       @animation[:elapsed] = 0
+      # A burn with no plates still takes its row in the list; it just runs on
+      # the short skip timing instead of burning nothing for a full phase.
+      mark_skipped_burn!(@animation, false)
       if @animation[:type] == :play
         start_scale_flight(@animation, false)
       elsif @animation[:type] == :enemy_play
@@ -1792,7 +1792,7 @@ module Main
     return unless @animation
     event = @animation
     normalize_plate_phase(event, false)
-    event[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if event[:type] == :phase_burn
+    event[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if event[:type] == :phase_burn && !event[:skipped]
     event[:elapsed] += 1
     phase_sound(event, false)
     play_sound('on_die_rolling_animation_started') if event[:type] == :dice && event[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS + 9

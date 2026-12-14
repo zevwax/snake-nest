@@ -26,7 +26,7 @@ module SnakeNestBattlePhases
       play_sound('sfx_on_scale_token_placed')
     elsif [:plate, :enemy_plate].include?(event[:type]) && elapsed == event[:duration]
       play_sound('sfx_on_scale_token_placed')
-    elsif event[:type] == :phase_burn && elapsed == BURN_FADE_TICKS + BURN_WAIT_TICKS
+    elsif event[:type] == :phase_burn && !event[:skipped] && elapsed == BURN_FADE_TICKS + BURN_WAIT_TICKS
       play_sound('sfx_scale_token_is_burning')
     end
   end
@@ -35,7 +35,7 @@ module SnakeNestBattlePhases
   # scale art must not sit underneath the flames waiting for them to finish.
   def burning_plates?(enemy)
     event = @net_animation || @animation
-    return false unless event && event[:type] == :phase_burn
+    return false unless event && event[:type] == :phase_burn && !event[:skipped]
     (event[:owner] == :enemy) == enemy
   end
 
@@ -59,7 +59,7 @@ module SnakeNestBattlePhases
 
   def render_burn_effect(online, view)
     burn = online ? @net_animation : @animation
-    return unless burn && burn[:type] == :phase_burn
+    return unless burn && burn[:type] == :phase_burn && !burn[:skipped]
     elapsed = (burn[:elapsed] || 0).to_i
     enemy = burn[:owner] == :enemy
     opacity = (255 * burn_darkness(elapsed)).round
@@ -170,6 +170,43 @@ module SnakeNestBattlePhases
     end
   end
 
+  # A side with no plates still gets its Scales burn row. The phase runs for
+  # as long as the caption needs to appear and go away, then the highlight
+  # moves on by itself.
+  PHASE_SKIP_FADE_TICKS = 12
+  PHASE_SKIP_HOLD_TICKS = 18
+  PHASE_SKIP_TICKS = 2 * PHASE_SKIP_FADE_TICKS + PHASE_SKIP_HOLD_TICKS
+
+  # Fade in, hold, fade out inside the skip: the word is gone when the phase
+  # ends, so nothing but the moving highlight is left to read.
+  def phase_skip_alpha(elapsed)
+    return 0.0 if elapsed < 0
+    fade = PHASE_SKIP_FADE_TICKS.to_f
+    hold_until = PHASE_SKIP_FADE_TICKS + PHASE_SKIP_HOLD_TICKS
+    return [[elapsed / fade, 0.0].max, 1.0].min if elapsed < PHASE_SKIP_FADE_TICKS
+    return 1.0 if elapsed < hold_until
+    [[(PHASE_SKIP_TICKS - elapsed) / fade, 0.0].max, 1.0].min
+  end
+
+  def skipped_burn_event(online)
+    event = online ? @net_animation : @animation
+    event && event[:type] == :phase_burn && event[:skipped] ? event : nil
+  end
+
+  # The caption sits on the burn row, right of the phase name, the way Finish
+  # sits on the Play cards row.
+  def render_phase_skip_caption(online, top)
+    skip = skipped_burn_event(online)
+    return unless skip
+    alpha = phase_skip_alpha((skip[:elapsed] || 0).to_i)
+    return if alpha <= 0.01
+    name = @language == 'ru' ? 'Сгорание чешуек' : 'Scales burn'
+    row = skip[:owner] == :enemy ? 4 : 9
+    tone = (220 * alpha).round
+    caption_x = 188 + editor_chars(name).length * 12 + 12
+    label(caption_x, top - row * 22 + 7, translate('skipped'), 16, [0, tone, tone])
+  end
+
   def render_battle_phases(online = false, view = nil)
     idx = battle_phase_index(online, view)
     lines = if @language == 'ru'
@@ -216,6 +253,7 @@ module SnakeNestBattlePhases
       tone = (170 * (1.0 - glow)).round
       label(x, y + 7, lines[i % 5], 16, [0, tone, tone])
     end
+    render_phase_skip_caption(online, top)
     label(32, top - 2 * 22 + 3, headers[1], 16, [0, 165, 165])
     label(44, top - 7 * 22 + 3, headers[0], 16, [0, 165, 165])
     # The two braces are taken directly from the current battle blueprint.
@@ -224,16 +262,17 @@ module SnakeNestBattlePhases
   end
 
   # Every phase change plays one slow beat, in the order the battle blueprint
-  # asks for: the board dims (leaving the list of phases lit), 120 ms pass, the
-  # highlight travels to the next line instead of appearing there, 270 ms pass,
-  # and only then does the dim lift. DragonRuby ticks 60 times a second.
-  PHASE_DIM_IN_TICKS = 6      # 100 ms into the dim
-  PHASE_DELAY_TICKS = 7       # the 120 ms pause before the highlight moves
-  PHASE_SLIDE_TICKS = 18      # 300 ms for a one-line step
-  PHASE_SLIDE_LINE_TICKS = 6  # every extra line adds a little travel time
-  PHASE_SLIDE_MAX_TICKS = 36
-  PHASE_SETTLE_TICKS = 16     # the 270 ms pause after the highlight lands
-  PHASE_DIM_OUT_TICKS = 6     # 100 ms out of the dim
+  # asks for: the board dims (leaving the list of phases lit), a pause, the
+  # highlight travels to the next line instead of appearing there, another
+  # pause, and only then does the dim lift. DragonRuby ticks 60 times a second.
+  # The whole beat runs at half the speed the blueprint first asked for.
+  PHASE_DIM_IN_TICKS = 12     # 200 ms into the dim
+  PHASE_DELAY_TICKS = 14      # the 240 ms pause before the highlight moves
+  PHASE_SLIDE_TICKS = 36      # 600 ms for a one-line step
+  PHASE_SLIDE_LINE_TICKS = 12 # every extra line adds a little travel time
+  PHASE_SLIDE_MAX_TICKS = 72
+  PHASE_SETTLE_TICKS = 32     # the 540 ms pause after the highlight lands
+  PHASE_DIM_OUT_TICKS = 12    # 200 ms out of the dim
 
   def phase_beat_ticks(anim)
     PHASE_DELAY_TICKS + anim[:span] + PHASE_SETTLE_TICKS

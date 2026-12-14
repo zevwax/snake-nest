@@ -5507,18 +5507,29 @@ def test_main_deck_flip_has_stable_prewarmed_target args, assert
   assert.true! args.outputs[:nest_scene].primitives.any? { |v| v.is_a?(Hash) && v[:path] == :nest_card_draw_preview }
 end
 
-def test_empty_burn_skips_immediately_for_both_sides_online_and_offline args, assert
+def test_empty_burn_keeps_its_phase_row_and_is_marked_skipped args, assert
   game = new_game
   game.tick args
   def game.play_sound(name); (@burn_test_sounds ||= []) << name; end
+  # The row is not jumped over any more: the burn becomes the current phase,
+  # flagged, and only the caption timing is left of it.
   [:player, :enemy].each do |owner|
     game.instance_variable_set(:@energy, owner == :player ? 0 : 2)
     game.instance_variable_set(:@enemy_energy, owner == :enemy ? 0 : 2)
     game.instance_variable_set(:@animation, nil)
     game.instance_variable_set(:@animation_queue, [{ type: :phase_burn, owner: owner, duration: 84 }, { type: :phase_begin, duration: 108 }])
     game.update_battle_animation
-    assert.equal! :phase_begin, game.instance_variable_get(:@animation)[:type]
-    assert.equal! 1, game.instance_variable_get(:@animation)[:elapsed]
+    burn = game.instance_variable_get(:@animation)
+    assert.equal! :phase_burn, burn[:type]
+    assert.equal! true, burn[:skipped]
+    assert.equal! SnakeNestBattlePhases::PHASE_SKIP_TICKS, burn[:duration]
+    assert.equal! 1, burn[:elapsed]
+    assert.equal! 4, game.battle_phase_index if owner == :player
+    assert.equal! 9, game.battle_phase_index if owner == :enemy
+    # Nothing burns: no mask and no fire, and no burn sound.
+    args.outputs[:nest_scene].primitives.clear
+    game.render_burn_effect(false, nil)
+    assert.equal! 0, args.outputs[:nest_scene].primitives.length
   end
   [:me, :enemy].each do |owner|
     game.instance_variable_set(:@net_visual, { 'me' => { 'energy' => owner == :me ? 0 : 2 }, 'enemy' => { 'energy' => owner == :enemy ? 0 : 2 } })
@@ -5526,10 +5537,107 @@ def test_empty_burn_skips_immediately_for_both_sides_online_and_offline args, as
     game.instance_variable_set(:@net_animation, nil)
     game.instance_variable_set(:@net_steps, [{ type: :phase_burn, owner: owner, duration: 84 }, { type: :phase_begin, owner: owner, duration: 108 }])
     game.update_online_animation
-    assert.equal! :phase_begin, game.instance_variable_get(:@net_animation)[:type]
-    assert.equal! 1, game.instance_variable_get(:@net_animation)[:elapsed]
+    step = game.instance_variable_get(:@net_animation)
+    assert.equal! :phase_burn, step[:type]
+    assert.equal! true, step[:skipped]
+    assert.equal! SnakeNestBattlePhases::PHASE_SKIP_TICKS, step[:duration]
   end
   assert.equal! nil, game.instance_variable_get(:@burn_test_sounds)
+  # A burn with plates on the table keeps the whole phase.
+  game.instance_variable_set(:@energy, 2)
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [{ type: :phase_burn, owner: :player, duration: 84 }])
+  game.update_battle_animation
+  burn = game.instance_variable_get(:@animation)
+  assert.equal! nil, burn[:skipped]
+  assert.equal! 84, burn[:duration]
+  # The skipped burn ends on its own and the queue moves on to the next phase.
+  game.instance_variable_set(:@energy, 0)
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@phase_anim, nil)
+  game.instance_variable_set(:@animation_queue, [{ type: :phase_burn, owner: :player, duration: 84 }, { type: :phase_begin, duration: 108 }])
+  SnakeNestBattlePhases::PHASE_SKIP_TICKS.times { game.update_battle_animation }
+  assert.equal! nil, game.instance_variable_get(:@animation)
+  game.update_battle_animation
+  nxt = game.instance_variable_get(:@animation)
+  assert.equal! :phase_begin, nxt[:type]
+  # The skipped burn ends by itself exactly when the caption has gone away.
+  assert.equal! SnakeNestBattlePhases::PHASE_SKIP_TICKS, SnakeNestBattlePhases::PHASE_SKIP_FADE_TICKS * 2 + SnakeNestBattlePhases::PHASE_SKIP_HOLD_TICKS
+end
+
+def test_skipped_burn_shows_its_caption_on_the_phase_row args, assert
+  [
+    ['en', 'Scales burn', 'skipped'],
+    ['ru', 'Сгорание чешуек', 'пропускается']
+  ].each do |language, name, word|
+    game = new_game
+    game.tick args
+    game.instance_variable_set(:@language, language)
+    game.instance_variable_set(:@screen, :battle)
+    # Both rows say "Scales burn", so the row is found by its own y.
+    [:player, :enemy].each do |owner|
+      row = owner == :player ? 9 : 4
+      row_top = 464 - row * 22 + 7 - 21
+      game.instance_variable_set(:@phase_anim, nil)
+      game.instance_variable_set(:@animation, { type: :phase_burn, owner: owner, skipped: true, elapsed: 20, duration: SnakeNestBattlePhases::PHASE_SKIP_TICKS })
+      args.outputs[:nest_scene].primitives.clear
+      game.render_battle_phases
+      prims = args.outputs[:nest_scene].primitives
+      row_text = prims.find { |p| p.is_a?(Hash) && p[:semantic_text] == name && p[:y] == row_top }
+      assert.true! row_text, "phase row #{row} is not drawn"
+      caption = prims.find { |p| p.is_a?(Hash) && p[:semantic_text] == word }
+      assert.true! caption, "#{word} is missing on row #{row}"
+      # Same row as the phase name, to the right of it, and never over the name.
+      assert.equal! row_top, caption[:y]
+      assert.equal! 188 + game.editor_chars(name).length * 12 + 12, caption[:x]
+      assert.true! caption[:x] > row_text[:x] + game.editor_chars(name).length * 12
+      # In the hold it is fully lit; it is the ink colour that carries the fade.
+      assert.equal! [0, 220, 220], [caption[:r], caption[:g], caption[:b]]
+      # The first frame has no caption at all, and the tail of the skip is dim.
+      game.instance_variable_get(:@animation)[:elapsed] = 0
+      args.outputs[:nest_scene].primitives.clear
+      game.render_battle_phases
+      assert.equal! nil, args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:semantic_text] == word }
+      game.instance_variable_get(:@animation)[:elapsed] = SnakeNestBattlePhases::PHASE_SKIP_TICKS - 1
+      args.outputs[:nest_scene].primitives.clear
+      game.render_battle_phases
+      tail = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:semantic_text] == word }
+      assert.true! tail && tail[:g] < 40
+      # A burn with plates on the table is not skipped, so there is no caption.
+      game.instance_variable_set(:@animation, { type: :phase_burn, owner: :player, elapsed: 20, duration: 84 })
+      args.outputs[:nest_scene].primitives.clear
+      game.render_battle_phases
+      assert.equal! nil, args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:semantic_text] == word }
+    end
+  end
+end
+
+def test_phase_transition_beat_is_twice_as_slow args, assert
+  mod = SnakeNestBattlePhases
+  # The blueprint timing, doubled: no step of the beat may keep the old speed.
+  assert.equal! 12, mod::PHASE_DIM_IN_TICKS
+  assert.equal! 14, mod::PHASE_DELAY_TICKS
+  assert.equal! 36, mod::PHASE_SLIDE_TICKS
+  assert.equal! 12, mod::PHASE_SLIDE_LINE_TICKS
+  assert.equal! 72, mod::PHASE_SLIDE_MAX_TICKS
+  assert.equal! 32, mod::PHASE_SETTLE_TICKS
+  assert.equal! 12, mod::PHASE_DIM_OUT_TICKS
+  game = new_game
+  game.tick args
+  assert.equal! 82, game.phase_beat_ticks({ span: 36 })
+  assert.equal! 36, game.phase_slide_span(1)
+  assert.equal! 72, game.phase_slide_span(9)
+  # The highlight waits out the doubled pause, then travels the doubled slide.
+  game.instance_variable_set(:@phase_anim, nil)
+  game.phase_highlight(0)
+  position, = game.phase_highlight(6)
+  assert.equal! 0.0, position
+  9.times { position, = game.phase_highlight(6) }
+  assert.equal! 0.0, position
+  40.times { position, = game.phase_highlight(6) }
+  assert.true! position > 0.0 && position < 6.0
+  40.times { position, = game.phase_highlight(6) }
+  assert.equal! 6.0, position
 end
 
 def test_alpha_effect_tracks_source_target_and_delays_attack_increase args, assert
