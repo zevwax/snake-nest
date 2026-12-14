@@ -15,21 +15,25 @@ module SnakeNestMapScreen
   MAP_ART = 'sprites/nest/screens/map/'
   BOX_W = 128
   BOX_H = 96
-  TILE_W = 24 # the tile of the drop is 24x4 pixels
+  TILE_W = 24 # the tile of the drop is a 24x4 dash
   TILE_H = 4
+  # The frames are stored as 24x16 palette PNGs with the dash centred, because
+  # DragonRuby draws a 4 pixel tall texture as its missing-texture checkerboard.
+  TILE_SPRITE_H = 16
   # A route is drawn on the same 2x pixel grid as the pawn, so a tile takes
-  # 48x8 game pixels; it is still repeated, never stretched.
+  # 48x32 game pixels of which the dash is 8; it is still repeated, never
+  # stretched.
   LINE_SCALE = 2
   TILE_DRAW_W = TILE_W * LINE_SCALE
-  TILE_DRAW_H = TILE_H * LINE_SCALE
+  TILE_DRAW_H = TILE_SPRITE_H * LINE_SCALE
   LINE_FRAMES = 24
   LINE_FRAME_TICKS = 6 # the drop animates the lines at 100 ms per frame
   # The three swatches of node/fg/color, in the order of their files.
   DIM = [0, 85, 85]
   OPEN_COLOR = [0, 170, 170]
   HOVER_COLOR = [0, 255, 255]
-  # The conduit between two boxes is a black line of 25 game pixels of the drop.
-  CONNECTOR_WIDTH = 25
+  # The conduit between two boxes is three times as thick as a route dash.
+  CONNECTOR_WIDTH = 24
   TOOLTIP_W = 380
 
   # The drop ships one description per node kind in desc.txt; the map repeats
@@ -126,8 +130,10 @@ module SnakeNestMapScreen
   # Three colours of the drop: the dim one for a node that cannot be entered,
   # the chosen one for the routes that are open right now and the bright one
   # under the cursor.
+  # A node that cannot be entered keeps its dim colour even under the cursor:
+  # only its tooltip answers the hover.
   def map_node_colour(open, hover)
-    return HOVER_COLOR if hover
+    return HOVER_COLOR if hover && open
     open ? OPEN_COLOR : DIM
   end
 
@@ -152,8 +158,7 @@ module SnakeNestMapScreen
 
   # The route lines are the drop's animated tile repeated, never stretched. They
   # start at the edge of a symbol and end at the edge of the next one, and each
-  # tile is a quad of its own texture so the 24x4 sprite is not drawn as one
-  # rotated bitmap.
+  # tile is one rotated sprite of the drop's own frame.
   def map_route(from, to)
     a = Main::MAP_NODES[from]
     b = Main::MAP_NODES[to]
@@ -187,19 +192,11 @@ module SnakeNestMapScreen
   end
 
   def map_line_tile(cx, cy, ux, uy, path)
-    half = TILE_DRAW_W / 2.0
-    nx = -uy * (TILE_DRAW_H / 2.0)
-    ny = ux * (TILE_DRAW_H / 2.0)
-    ax = cx - (ux * half)
-    ay = cy - (uy * half)
-    bx = cx + (ux * half)
-    by = cy + (uy * half)
-    scene_primitives << { x: ax - nx, y: ay - ny, x2: bx - nx, y2: by - ny, x3: bx + nx, y3: by + ny,
-                          source_x: 0, source_y: 0, source_x2: TILE_W, source_y2: 0,
-                          source_x3: TILE_W, source_y3: TILE_H, path: path }
-    scene_primitives << { x: ax - nx, y: ay - ny, x2: bx + nx, y2: by + ny, x3: ax + nx, y3: ay + ny,
-                          source_x: 0, source_y: 0, source_x2: TILE_W, source_y2: TILE_H,
-                          source_x3: 0, source_y3: TILE_H, path: path }
+    angle = Math.atan2(uy, ux) * 180.0 / Math::PI
+    scene_primitives << { x: cx - (TILE_DRAW_W / 2.0), y: cy - (TILE_DRAW_H / 2.0),
+                          w: TILE_DRAW_W, h: TILE_DRAW_H, angle: angle,
+                          angle_anchor_x: 0.5, angle_anchor_y: 0.5,
+                          path: path, scale_quality_enum: 0 }
   end
 
   # The conduit of the drop: one black line of 25 pixels between every pair of

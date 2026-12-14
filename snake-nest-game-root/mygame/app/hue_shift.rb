@@ -16,6 +16,9 @@ module SnakeNestHue
   # of palette #1, so the snow stays part of the winter night instead of turning
   # into a separate white layer.
   SNOW_SPRITES = ['snowflake1.png', 'snowflake2.png', 'snowflake3.png']
+  # The map route tiles are already the exact shade of the drop's palette and
+  # the drop animates them on their own, so the hue pass leaves them alone.
+  HUE_LOCKED = ['screens/map/other/line/']
   SNOW_SPRITE_ROOT = 'sprites/nest/resources_e3d2ddf/background/'
   SNOW_SIZE = 3
   SNOW_FLAKES = 70
@@ -174,6 +177,7 @@ module SnakeNestHue
     end
     return if primitive[:r].is_a?(Numeric)
     relative = hue_asset_relative(path)
+    return if relative && HUE_LOCKED.any? { |root| relative.start_with?(root) }
     return unless relative && SnakeNestHueAssets::TINTABLE[relative]
     tint = hue_shift_tint
     return unless tint
