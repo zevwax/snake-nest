@@ -300,9 +300,12 @@ module SnakeNestBattlePhases
   end
 
   # DragonRuby hands out tick_count as a Float, so the elapsed ticks are cut to
-  # whole numbers before the division: Float has no even?.
+  # whole numbers before the division, and the blink is read with % : even? does
+  # not exist on Float at all, and nothing of that kind may stop a frame.
   def draw_deny_flash?
-    draw_deny_active? && ((Kernel.tick_count - @draw_deny_at).to_i / DRAW_DENY_HALF_TICKS).even?
+    return false unless draw_deny_active?
+    step = (Kernel.tick_count - @draw_deny_at).to_i / DRAW_DENY_HALF_TICKS
+    (step % 2).zero?
   end
 
   # Cards cannot leave the hand while the deck waits to be drawn from.

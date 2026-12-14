@@ -999,6 +999,49 @@ def test_map_route_frame_stays_whole_with_a_float_tick args, assert
   end
 end
 
+def test_crash_panel_shows_the_trace_and_the_build args, assert
+  game = new_game
+  game.tick args
+  message = '* ERROR: ** method_missing: even? ** instance: 0.0 ** on class: Float ** with modules: [NumericDeprecated, ValueType, Comparable]' * 2
+  error = RuntimeError.new(message)
+  error.set_backtrace(['app/battle_phases.rb:303:in draw_deny_flash?', 'app/main_part3.rb:412:in render'])
+  game.instance_variable_set(:@crash, nil)
+  game.crash_capture(error)
+  args.outputs.primitives.clear
+  game.crash_present
+  rows = args.outputs.primitives.map { |p| p.is_a?(Hash) ? p[:text].to_s : '' }
+  # The message is cut into consecutive pieces, never repeated: the backtrace
+  # stays on the panel instead of being pushed off it.
+  assert.true! rows.any? { |r| r.include?('battle_phases.rb:303') }
+  assert.true! rows.any? { |r| r.include?('main_part3.rb:412') }
+  assert.equal! 1, rows.count { |r| r.start_with?('RuntimeError:') }
+  pieces = rows.find_all { |r| r.include?('method_missing') }
+  assert.true! pieces.length >= 2
+  assert.equal! pieces.uniq.length, pieces.length
+  # Which build died, so a screenshot alone identifies it.
+  build = rows.find { |r| r.start_with?('BUILD v') }
+  assert.true! !!build
+  assert.true! build.include?(SnakeNestRelease::CLIENT_VERSION.to_s)
+  assert.true! build.include?(SnakeNestBuild::ID)
+end
+
+def test_draw_deny_flash_never_needs_even args, assert
+  game = new_game
+  game.tick args
+  # Whatever the engine hands out for tick_count, the blink is whole-number %.
+  [0.0, 4.5, 9.25, -3.0].each do |offset|
+    game.instance_variable_set(:@draw_deny_at, Kernel.tick_count - offset)
+    flash = game.draw_deny_flash?
+    assert.true! [true, false].include?(flash)
+  end
+  game.instance_variable_set(:@draw_deny_at, Kernel.tick_count)
+  assert.equal! true, game.draw_deny_flash?
+  game.instance_variable_set(:@draw_deny_at, Kernel.tick_count - SnakeNestBattlePhases::DRAW_DENY_HALF_TICKS)
+  assert.equal! false, game.draw_deny_flash?
+  game.instance_variable_set(:@draw_deny_at, Kernel.tick_count - (2 * SnakeNestBattlePhases::DRAW_DENY_HALF_TICKS))
+  assert.equal! true, game.draw_deny_flash?
+end
+
 def test_map_route_tiles_never_turn_past_a_quarter args, assert
   game = new_game
   game.tick args
