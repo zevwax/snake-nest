@@ -73,4 +73,5 @@ SnakeNestBoot.mark "SNAKE NEST BOOT 4/5 module Main assembled (#{SnakeNestBuild:
 Main::CARDS['glitch_hacker'] = { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'GLITCH' }
 
 SnakeNestBoot.mark "SNAKE NEST BOOT 5/5 ready, v#{SnakeNestRelease::CLIENT_VERSION} (#{SnakeNestBuild::ID})"
+SnakeNestBoot.mark SnakeNestBoot.number_report
 

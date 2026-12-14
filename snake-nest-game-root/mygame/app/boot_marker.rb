@@ -16,6 +16,19 @@ module SnakeNestBoot
     announce(text)
   end
 
+  # What the engine hands out for numbers, written once per launch: a report of
+  # a stopped frame can then be read without guessing at types.
+  def self.number_report
+    even = begin
+      2.even?
+      'yes'
+    rescue Exception
+      'missing'
+    end
+    quotient = 0.5.to_i / 9
+    "numbers tick=#{Kernel.tick_count.class} float_to_i=#{0.5.to_i.class} quotient=#{quotient.class} even=#{even}"
+  end
+
   def self.announce(text)
     begin
       $gtk.log text

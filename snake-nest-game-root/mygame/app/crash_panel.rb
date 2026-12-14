@@ -18,7 +18,7 @@ module SnakeNestCrashPanel
     trace.each { |line| puts "  #{line}" }
     begin
       DR.write_file(CRASH_FILE, "#{@crash[:title]}: #{@crash[:message]}\n" + trace.join("\n") +
-        "\nbuild: #{stamp}\n")
+        "\nbuild: #{stamp}\n" + SnakeNestBoot.number_report + "\n")
     rescue Exception
       nil
     end

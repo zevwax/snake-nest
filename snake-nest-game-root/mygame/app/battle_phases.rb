@@ -299,13 +299,15 @@ module SnakeNestBattlePhases
     @draw_deny_at && Kernel.tick_count - @draw_deny_at < DRAW_DENY_BLINKS * DRAW_DENY_HALF_TICKS * 2
   end
 
-  # DragonRuby hands out tick_count as a Float, so the elapsed ticks are cut to
-  # whole numbers before the division, and the blink is read with % : even? does
-  # not exist on Float at all, and nothing of that kind may stop a frame.
+  # DragonRuby hands out tick_count as a Float, and a player build has already
+  # stopped a frame inside even? on such a value, so the blink is decided with
+  # arithmetic only: /, % and < answer for any numeric, while even?, zero? and a
+  # to_i that keeps the type would each be another way to crash a render.
+  # Half-open steps keep the same rhythm: on for 0..0.99, off for 1..1.99.
   def draw_deny_flash?
     return false unless draw_deny_active?
-    step = (Kernel.tick_count - @draw_deny_at).to_i / DRAW_DENY_HALF_TICKS
-    (step % 2).zero?
+    step = (Kernel.tick_count - @draw_deny_at) / DRAW_DENY_HALF_TICKS
+    (step % 2) < 1
   end
 
   # Cards cannot leave the hand while the deck waits to be drawn from.

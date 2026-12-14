@@ -999,6 +999,17 @@ def test_map_route_frame_stays_whole_with_a_float_tick args, assert
   end
 end
 
+def test_number_report_names_the_engine_types args, assert
+  report = SnakeNestBoot.number_report
+  assert.true! report.include?('numbers tick=')
+  assert.true! report.include?('float_to_i=')
+  assert.true! report.include?('quotient=')
+  assert.true! report.include?('even=')
+  # Written once per launch and again into a crash file, so a stopped frame can
+  # be read without guessing at the engine's numeric types.
+  assert.true! report.include?('even=yes')
+end
+
 def test_crash_panel_shows_the_trace_and_the_build args, assert
   game = new_game
   game.tick args
