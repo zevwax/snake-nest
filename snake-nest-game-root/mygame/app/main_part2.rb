@@ -1407,12 +1407,36 @@ module Main
     label(640, 95, 'Select at least one voucher for the run deck.', 14, [0, 150, 150], 1) if @equipped.empty?
   end
 
+  # Egress ends the run and keeps every voucher found, so it is only worth a
+  # node while the player carries something that could be lost: the vouchers
+  # taken into this run or found in it that have no IMMORTAL mark.
+  def run_lossable_vouchers
+    staked = (@run_staked_indices || []).count do |index|
+      index.is_a?(Integer) && index >= 0 && index < @foils.length && !immortal_voucher?(index)
+    end
+    staked + (@run_earned_foils || []).length
+  end
+
+  # The check is made when a location is entered, not while it is played: the
+  # first location never holds an exit, and neither does any location entered
+  # with nothing but IMMORTAL vouchers to lose.
+  def egress_allowed?
+    (@location_number || 1) > 1 && run_lossable_vouchers > 0
+  end
+
+  def bonus_pool
+    pool = MAP_BONUSES.dup
+    pool -= [:river] unless egress_allowed?
+    pool
+  end
+
   # A location is a small directed graph. Both first choices converge on the
   # same second pair; the boss is the only third destination.
   def new_location(previous_pair = nil)
     candidates = []
-    MAP_BONUSES.each do |a|
-      MAP_BONUSES.each do |b|
+    pool = bonus_pool
+    pool.each do |a|
+      pool.each do |b|
         next if a == b
         next if previous_pair && (previous_pair.include?(a) || previous_pair.include?(b))
         # Treasure is rare rather than equally likely with ordinary bonuses.

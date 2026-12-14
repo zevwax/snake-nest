@@ -1136,6 +1136,66 @@ def test_map_tooltip_stays_inside_its_plate_and_over_the_breadcrumbs args, asser
   assert.true! tip > strip
 end
 
+def test_egress_needs_a_lossable_voucher_and_a_later_location args, assert
+  game = new_game
+  game.tick args
+  # Four IMMORTAL starters and one ordinary voucher of the collection.
+  game.instance_variable_set(:@foils, ['snake', 'snake', 'double', 'alpha', 'cobra'])
+  # Four IMMORTAL starters staked, nothing found yet: an exit would save nothing.
+  game.instance_variable_set(:@immortal_voucher_indices, [0, 1, 2, 3])
+  game.instance_variable_set(:@run_staked_indices, [0, 1, 2, 3])
+  game.instance_variable_set(:@run_earned_foils, [])
+  game.instance_variable_set(:@location_number, 1)
+  assert.equal! 0, game.run_lossable_vouchers
+  assert.equal! false, game.egress_allowed?
+  assert.equal! false, game.bonus_pool.include?(:river)
+  # A voucher found in the run can be lost, but the first location still has
+  # no exit.
+  game.instance_variable_set(:@run_earned_foils, ['snake'])
+  assert.equal! 1, game.run_lossable_vouchers
+  assert.equal! false, game.egress_allowed?
+  # Second location, one found voucher: the exit may appear.
+  game.instance_variable_set(:@location_number, 2)
+  assert.equal! true, game.egress_allowed?
+  assert.equal! true, game.bonus_pool.include?(:river)
+  # A staked voucher without the mark counts on its own.
+  game.instance_variable_set(:@run_earned_foils, [])
+  game.instance_variable_set(:@run_staked_indices, [0, 4])
+  assert.equal! 1, game.run_lossable_vouchers
+  assert.equal! true, game.egress_allowed?
+  # Whole locations: never the exit on the first one, never without something
+  # to lose, and it does come up once both conditions hold.
+  60.times do
+    game.instance_variable_set(:@location_number, 1)
+    game.instance_variable_set(:@run_staked_indices, [0, 4])
+    game.new_location
+    assert.equal! false, game.instance_variable_get(:@map)[:bonuses].include?(:river)
+  end
+  60.times do
+    game.instance_variable_set(:@location_number, 2)
+    game.instance_variable_set(:@run_staked_indices, [0, 1, 2, 3])
+    game.instance_variable_set(:@run_earned_foils, [])
+    game.new_location
+    assert.equal! false, game.instance_variable_get(:@map)[:bonuses].include?(:river)
+  end
+  seen = 0
+  60.times do
+    game.instance_variable_set(:@location_number, 2)
+    game.instance_variable_set(:@run_staked_indices, [0, 1, 2, 3])
+    game.instance_variable_set(:@run_earned_foils, ['snake'])
+    game.new_location
+    seen += 1 if game.instance_variable_get(:@map)[:bonuses].include?(:river)
+  end
+  assert.true! seen > 0
+  # The pair never repeats the kinds of the previous location.
+  game.instance_variable_set(:@run_earned_foils, ['snake'])
+  20.times do
+    game.new_location([:river, :cards])
+    pair = game.instance_variable_get(:@map)[:bonuses]
+    assert.equal! false, pair.include?(:river) || pair.include?(:cards)
+  end
+end
+
 def test_map_conduit_is_a_thick_band_under_the_boxes args, assert
   game = new_game
   game.tick args
