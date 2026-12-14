@@ -200,6 +200,48 @@ module Main
     older.include?(id) ? "sprites/nest/pixel_grid/cards/#{id}.png" : "sprites/nest/cards/#{id}.png"
   end
 
+  # DragonRuby draws a render target one frame after its primitives were
+  # written, and a target that has never been drawn shows the missing-texture
+  # checkerboard. A card composited into a fresh index therefore flashed that
+  # grid, which is what happened to the cards dealt at the start of a battle.
+  # The whole board is opened once at boot, while the menu is on screen, so an
+  # index is never new by the time a card is drawn into it.
+  CARD_TARGET_W = 43
+  CARD_TARGET_H = 67
+  CARD_TARGET_COUNT = 128
+  VOUCHER_TARGET_COUNT = 64
+
+  def warm_card_targets
+    return if @card_targets_warmed
+    @card_targets_warmed = true
+    @card_targets_warm = {}
+    [['nest_card_', CARD_TARGET_COUNT], ['nest_voucher_', VOUCHER_TARGET_COUNT]].each do |prefix, count|
+      count.times do |index|
+        name = "#{prefix}#{index}".to_sym
+        target = @args.outputs[name]
+        target.w = CARD_TARGET_W
+        target.h = CARD_TARGET_H
+        target.background_color = [0, 0, 0, 0]
+        target.primitives << { x: 0, y: 0, w: 1, h: 1, path: :solid, r: 0, g: 0, b: 0, a: 0 }
+        @card_targets_warm[name] = true
+      end
+    end
+  rescue StandardError
+    nil
+  end
+
+  # The transparent pixel of the boot warm is dropped by the first real card, so
+  # a target never shows it as part of its own picture.
+  def card_target_primitives(target_name)
+    target = @args.outputs[target_name]
+    target.w = CARD_TARGET_W
+    target.h = CARD_TARGET_H
+    target.background_color = [0, 0, 0, 0]
+    primitives = target.primitives
+    primitives.clear if @card_targets_warm && @card_targets_warm.delete(target_name)
+    primitives
+  end
+
   # A voucher identifies the card it grants; it is not itself a foil card.
   def voucher(x, y, id, w = 100, h = 180, hoverable = true, immortal = false, render_index = nil)
     return unless CARDS[id]
@@ -207,11 +249,7 @@ module Main
     @card_index ||= 0
     target_name = "nest_voucher_#{render_index.nil? ? @card_index : render_index}".to_sym
     @card_index += 1 if render_index.nil?
-    target = @args.outputs[target_name]
-    target.w = 43
-    target.h = 67
-    target.background_color = [0, 0, 0, 0]
-    p = target.primitives
+    p = card_target_primitives(target_name)
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/voucher_frame.png', scale_quality_enum: 0 }
     resource_card_art(p, id)
     card_vertical_name(p, translate(CARDS[id][:name]))
@@ -240,11 +278,7 @@ module Main
     @card_index ||= 0
     target_name = "nest_card_#{render_index.nil? ? @card_index : render_index}".to_sym
     @card_index += 1 if render_index.nil?
-    target = @args.outputs[target_name]
-    target.w = 43
-    target.h = 67
-    target.background_color = [0, 0, 0, 0]
-    p = target.primitives
+    p = card_target_primitives(target_name)
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/card_frame.png', scale_quality_enum: 0 }
     resource_card_art(p, id)
 

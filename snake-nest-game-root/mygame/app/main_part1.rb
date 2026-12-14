@@ -288,6 +288,8 @@ module Main
       return
     end
     return if destination == @screen || @transition
+    # Coming back to the map closes the encounter the pawn was sent into.
+    map_resolve_blood if destination == :map && @screen != :map
     if @screen == :menu && @account_focus == :email
       DR.stop_text_input
       @account_focus = nil
@@ -411,6 +413,7 @@ module Main
   def setup
     @ready = true
     disable_engine_auto_test
+    warm_card_targets
     @language = 'en'
     @glossary_seen = SnakeNestGlossary::GLOSSARY_STARTER.dup
     account_setup

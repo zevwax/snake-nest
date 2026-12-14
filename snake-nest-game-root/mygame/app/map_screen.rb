@@ -81,9 +81,9 @@ module SnakeNestMapScreen
     # the symbols, the pawn and, over everything, the tooltip of the node under
     # the cursor.
     map_connectors
-    visited = @map[:visited] || []
+    blood = @map[:blood] || []
     Main::MAP_NODES.each do |key, node|
-      map_node_box(node, key, visited.include?(key))
+      map_node_box(node, key, blood.include?(key))
     end
     Main::MAP_EDGES.each do |from, destinations|
       destinations.each { |to| map_route(from, to) if from.to_s < to.to_s }
@@ -137,8 +137,9 @@ module SnakeNestMapScreen
     open ? OPEN_COLOR : DIM
   end
 
-  def map_node_box(node, key, visited)
-    art = visited ? 'art_blood_trail.png' : 'art_clean.png'
+  # Only a node whose encounter is finished carries the trail of blood.
+  def map_node_box(node, key, blood)
+    art = blood ? 'art_blood_trail.png' : 'art_clean.png'
     scene_primitives << { x: node[:x] - BOX_W / 2, y: node[:y] - BOX_H / 2, w: BOX_W, h: BOX_H,
                           path: "#{MAP_ART}node/bg/box/#{art}", scale_quality_enum: 0 }
   end

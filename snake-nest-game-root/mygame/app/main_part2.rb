@@ -1423,9 +1423,11 @@ module Main
     # The standard pool has enough alternatives for every valid previous pair.
     pair = candidates.sample
     @encounter = 0
-    # Every location starts on its left door; the blood trail of the box plate
-    # follows the nodes the pawn has already entered.
-    @map = { node: :door_in, bonuses: pair, motion: nil, arrived: nil, visited: [:door_in] }
+    # Every location starts on its left door. `visited` only closes the routes
+    # the pawn has used; the blood trail of a plate is the mark of a node whose
+    # encounter is over, so it is collected in `blood` once the map is back.
+    @map = { node: :door_in, bonuses: pair, motion: nil, arrived: nil,
+             visited: [:door_in], blood: [], blood_pending: nil }
   end
 
   def map_available
@@ -1450,6 +1452,18 @@ module Main
     @map[:motion] = nil
     visited = (@map[:visited] ||= [])
     visited << motion[:to] unless visited.include?(motion[:to])
+    # The plate stays clean while the pawn stands on it: the blood of the trail
+    # appears only after the encounter of this node and the return to the map.
+    @map[:blood_pending] = motion[:to]
+  end
+
+  # Called when a screen hands the map back: the node the pawn just finished is
+  # the trail on its plate from now on.
+  def map_resolve_blood
+    return unless @map && @map[:blood_pending]
+    blood = (@map[:blood] ||= [])
+    blood << @map[:blood_pending] unless blood.include?(@map[:blood_pending])
+    @map[:blood_pending] = nil
   end
 
   # The event controller consumes an arrival exactly once after the hold.
