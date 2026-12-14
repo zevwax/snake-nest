@@ -1724,6 +1724,11 @@ module Main
       end
     end
     return unless @animation_queue
+    # The beat of the phase list owns the board: while the highlight travels and
+    # the dim is up, no phase may run under the animation. The queue waits for
+    # the beat to end completely, so the cards of "Cards attack" only start to
+    # move once the list has finished pointing at them.
+    return if phase_beat_running?
     @animation = nil if empty_burn?(@animation, false)
     @animation_queue.shift while !@animation && !@animation_queue.empty? && empty_burn?(@animation_queue[0], false)
     if !@animation && !@animation_queue.empty?

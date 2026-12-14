@@ -239,6 +239,16 @@ module SnakeNestBattlePhases
     PHASE_DELAY_TICKS + anim[:span] + PHASE_SETTLE_TICKS
   end
 
+  # True for the whole beat: the dim comes up, the highlight travels, the pause
+  # after it lands and the dim going away again. The battle queue is held while
+  # this is true, so a phase never resolves under the animation of the list.
+  def phase_beat_running?
+    anim = @phase_anim
+    return false unless anim
+    return true if anim[:elapsed].to_i < phase_beat_ticks(anim)
+    anim[:dark].to_f > 0.01
+  end
+
   def phase_slide_span(distance)
     extra = [distance.round - 1, 0].max * PHASE_SLIDE_LINE_TICKS
     [[PHASE_SLIDE_TICKS + extra, PHASE_SLIDE_MAX_TICKS].min, PHASE_SLIDE_TICKS].max
