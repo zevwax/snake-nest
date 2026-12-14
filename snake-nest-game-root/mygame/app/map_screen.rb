@@ -90,14 +90,15 @@ module SnakeNestMapScreen
     Main::MAP_EDGES.each do |from, destinations|
       destinations.each { |to| map_route(from, to) if from.to_s < to.to_s }
     end
-    available = map_available
+    available = map_open_nodes
+    choosable = map_available
     hovered = nil
     Main::MAP_NODES.each do |key, node|
       hover = map_node_hovered?(node)
       hovered = key if hover
       open = available.include?(key)
       map_node_symbol(node, key, map_node_colour(open, hover))
-      map_choose(key) if hover && @click && open
+      map_choose(key) if hover && @click && choosable.include?(key)
     end
     render_map_pawn(map_position, @map[:motion])
     # Drawn later, above the breadcrumb strip: see map_tooltip_overlay.
@@ -265,9 +266,13 @@ module SnakeNestMapScreen
     lines.each_with_index { |line, index| label(x + 14, top - 41 - (index * 26), line, 13, [0, 190, 190]) }
   end
 
+  # The drop has two lines: the bright one joins the node the pawn stands on with
+  # a node the player may walk to, the dim one is every other route.
   def map_route_active?(from, to)
-    motion = @map && @map[:motion]
-    return false unless motion
-    (motion[:from] == from && motion[:to] == to) || (motion[:from] == to && motion[:to] == from)
+    return false unless @map
+    open = map_open_nodes
+    return false if open.empty?
+    node = @map[:node]
+    (from == node && open.include?(to)) || (to == node && open.include?(from))
   end
 end

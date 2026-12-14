@@ -1502,8 +1502,18 @@ module Main
     (MAP_EDGES[@map[:node]] || []).reject { |node| visited.include?(node) }
   end
 
+  # What the map shows as open. While the pawn walks to the node the player
+  # picked, the screen keeps the state the click was made in: neither a node nor
+  # a route is recoloured on the way.
+  def map_open_nodes
+    shown = @map && @map[:motion] && @map[:open_shown]
+    return shown if shown
+    map_available
+  end
+
   def map_choose(node)
     return false unless map_available.include?(node)
+    @map[:open_shown] = map_available
     @map[:motion] = { from: @map[:node], to: node, elapsed: 0 }
     true
   end
@@ -1516,6 +1526,7 @@ module Main
     @map[:node] = motion[:to]
     @map[:arrived] = motion[:to]
     @map[:motion] = nil
+    @map[:open_shown] = nil
     visited = (@map[:visited] ||= [])
     visited << motion[:to] unless visited.include?(motion[:to])
     # The plate stays clean while the pawn stands on it: the blood of the trail

@@ -6723,3 +6723,71 @@ def test_pixel_perfect_never_claims_a_scale_the_engine_did_not_render args, asse
   assert.equal! 100, game.pixel_perfect_step_for(1.0)
   assert.equal! nil, game.pixel_perfect_step_for(1.4977)
 end
+
+# The drop has two route lines: the bright one joins the node the pawn stands on
+# with a node the player can walk to, the dim one is every other route.
+def test_open_routes_take_the_bright_line_of_the_drop args, assert
+  game = new_game
+  game.tick args
+  game.new_location
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@map_sprites_warm, true)
+  args.outputs[:nest_scene].primitives.clear
+  game.render_scene(false)
+  tiles = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('other/line/') }
+  assert.true! tiles.any? { |tile| tile[:path].to_s.include?('/active/') }, 'no bright route on the map'
+  assert.true! tiles.any? { |tile| tile[:path].to_s.include?('/inactive/') }, 'no dim route on the map'
+  node = game.instance_variable_get(:@map)[:node]
+  open = game.map_available
+  assert.equal! [:skull1, :bonus1], open
+  drawn = 0
+  Main::MAP_EDGES.each do |from, destinations|
+    destinations.each do |to|
+      next unless from.to_s < to.to_s
+      args.outputs[:nest_scene].primitives.clear
+      game.map_route(from, to)
+      route = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('other/line/') }
+      next if route.empty?
+      drawn += 1
+      bright = route.all? { |tile| tile[:path].to_s.include?('/active/') }
+      expected = (from == node && open.include?(to)) || (to == node && open.include?(from))
+      assert.equal! expected, bright, "route #{from} -> #{to}"
+    end
+  end
+  assert.true! drawn >= 7
+end
+
+# Picking a node sends the pawn on its way, and the map must not repaint itself
+# during that walk: the nodes that were open stay open and their routes stay
+# bright until the pawn is on the new node.
+def test_walking_to_a_node_keeps_the_map_colours args, assert
+  game = new_game
+  game.tick args
+  game.new_location
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@map_sprites_warm, true)
+  capture = lambda do
+    args.outputs[:nest_scene].primitives.clear
+    game.render_scene(false)
+    prims = args.outputs[:nest_scene].primitives
+    routes = prims.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('other/line/') }
+                  .map { |p| p[:path].to_s.include?('/active/') }
+    nodes = prims.select do |p|
+      p.is_a?(Hash) && p[:path].to_s.include?('/node/fg/nodes/') && p[:path].to_s.end_with?('mask.png')
+    end.map { |p| [p[:r], p[:g], p[:b]] }
+    [routes, nodes]
+  end
+  before = capture.call
+  assert.true! before[0].any?, 'the map has routes before the walk'
+  target = game.map_available.first
+  assert.equal! true, game.map_choose(target)
+  # Halfway to the node: no route and no symbol has changed colour.
+  20.times { game.update_map_motion }
+  during = capture.call
+  assert.equal! before[0], during[0], 'a route was recoloured during the walk'
+  assert.equal! before[1], during[1], 'a node was recoloured during the walk'
+  # Arriving ends the freeze: the pawn stands on the node it picked.
+  45.times { game.update_map_motion }
+  assert.equal! target, game.take_map_arrival
+  assert.equal! nil, game.instance_variable_get(:@map)[:open_shown]
+end
