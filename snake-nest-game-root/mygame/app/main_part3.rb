@@ -411,7 +411,8 @@ module Main
       foil = card_foil?(entry)
       card(x, PLAYER_HAND_Y, id, foil, false, CARD_W, CARD_H, nil, true, entry) unless reserve_drag_render_slot?(:offline_hand, i)
     end
-    render_battle_drop_targets
+    render_battle_drop_captions
+    render_battle_hand_targets
     finish_card_drag
     # The scales of a spent plate fly over the cards of the board; the card being
     # played is drawn after them, so only that card covers them.

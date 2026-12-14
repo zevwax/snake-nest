@@ -128,22 +128,40 @@ module SnakeNestDropTargets
     discard: ['This card', 'cannot be', 'discarded']
   }
 
-  def render_battle_drop_targets
+  # The dashed box belongs to the table, not to the card: it goes over the table
+  # and the slot art and under every card, so a card covers the dashes instead
+  # of being crossed by them. The screens call this right after the table.
+  def render_battle_drop_boxes
     battle_drop_targets.each do |target|
-      x, y, w, h = target[:x], target[:y], target[:w], target[:h]
-      if target[:kind] == :hand
-        render_deck_hand_outline(target)
-        next
-      end
+      next if target[:kind] == :hand
       reason = target[:reason]
       frame = ((Kernel.tick_count / 6).to_i % 6).to_s.rjust(2, '0')
-      scene_primitives << { x: x, y: y, w: w, h: h, path: "sprites/nest/resources_b3e8b69/card_slots/frames/#{reason ? 'unavailable' : 'available'}_#{frame}.png", scale_quality_enum: 0 }
+      scene_primitives << { x: target[:x], y: target[:y], w: target[:w], h: target[:h],
+        path: "sprites/nest/resources_b3e8b69/card_slots/frames/#{reason ? 'unavailable' : 'available'}_#{frame}.png", scale_quality_enum: 0 }
+    end
+  end
+
+  # The caption explaining a refused drop stays above the cards: it belongs to
+  # the box, but it has to be readable over whatever sits in the slot.
+  def render_battle_drop_captions
+    battle_drop_targets.each do |target|
+      next if target[:kind] == :hand
+      reason = target[:reason]
       next unless reason
+      x, y, w, h = target[:x], target[:y], target[:w], target[:h]
       lines = DROP_REASON_LINES[reason]
       height = lines.length * 20 + 4
       lines.each_with_index do |line, i|
         glyph_cell_text(x + w / 2, y + (h + height) / 2 - 2 - i * 20, line, [255, 0, 0])
       end
+    end
+  end
+
+  # The hand is the one target with nothing to sit under: its outline is drawn
+  # over the cards in the hand, which are drawn after this pass.
+  def render_battle_hand_targets
+    battle_drop_targets.each do |target|
+      render_deck_hand_outline(target) if target[:kind] == :hand
     end
   end
 

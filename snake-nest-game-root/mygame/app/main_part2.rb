@@ -712,6 +712,10 @@ module Main
 
   def battle_table(enemy_hp, player_hp, enemy_energy, player_energy, enemy_hand_count, enemy_deck_count, enemy_discard_id, player_deck_count, player_discard_id, player_discard_foil = false, enemy_name = nil, enemy_rubies = nil, player_rubies = nil, enemy_max_hp = 9, player_max_hp = 9)
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: 'sprites/nest/resources_5299979/battle_table_overlay.png', scale_quality_enum: 0 }
+    # The drop boxes belong to the table surface: on top of the table art, and
+    # under every slot marker, pile and card this screen draws afterwards, so
+    # nothing of the table or a card is ever crossed by a dash.
+    render_battle_drop_boxes
     pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id, false, true)
     pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', visible_main_deck_count(enemy_deck_count, @screen == :online_battle, true), nil, false, true)
     enemy_card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_enemy)
@@ -1346,7 +1350,8 @@ module Main
       x = hand_card_x(i, me['hand'].length)
       card(x, PLAYER_HAND_Y, id, true, false, CARD_W, CARD_H) unless reserve_drag_render_slot?(:online_hand, i)
     end
-    render_battle_drop_targets
+    render_battle_drop_captions
+    render_battle_hand_targets
     finish_card_drag
     render_battle_phases(true, view)
     warm_main_deck_card((me['deck'] || [])[0], true)

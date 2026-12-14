@@ -727,9 +727,11 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   assert.equal! [:lane, :lane, :lane, :lane, :discard], targets.map { |target| target[:kind] }
   assert.equal! [:siren, :occupied, nil, :siren, nil], targets.map { |target| target[:reason] }
   args.outputs[:nest_scene].primitives.clear
-  game.render_battle_drop_targets
+  game.render_battle_drop_boxes
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:x] == game.board_lane_x(2) && p[:y] == Main::PLAYER_ROW_Y && p[:path].to_s.include?('resources_b3e8b69/card_slots/frames/available_') }
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('card_slots/frames/unavailable_') }
+  assert.equal! 0, args.outputs[:nest_scene].primitives.count { |p| p.is_a?(Hash) && p[:semantic_text] }
+  game.render_battle_drop_captions
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'Slot' && p[:r] == 255 && p[:g] == 0 }
   game.instance_variable_set(:@language, 'ru')
   assert.equal! 'чешуек', game.translate('scales')
@@ -743,6 +745,79 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   assert.equal! :discard, game.battle_drop_targets[0][:reason]
   game.instance_variable_set(:@drag, nil)
   assert.equal! [], game.battle_drop_targets
+end
+
+def test_drop_boxes_sit_above_the_table_and_under_every_card args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  348.times { game.update_battle_animation }
+  game.instance_variable_set(:@hand, [{ id: 'snake' }])
+  game.instance_variable_set(:@energy, 2)
+  game.instance_variable_set(:@draw, [{ id: 'snake' }])
+  game.instance_variable_set(:@player, [nil, game.make_unit('snake'), nil, nil])
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake' })
+  rect_of = lambda do |p|
+    [p[:x], p[:y], p[:w], p[:h]]
+  end
+  overlap = lambda do |a, b|
+    a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+  end
+  [:battle, :online_battle].each do |screen|
+    if screen == :battle
+      game.instance_variable_set(:@screen, :battle)
+      game.instance_variable_set(:@card_index, 0)
+      args.outputs[:nest_scene].primitives.clear
+      game.battle_screen
+    else
+      view = { 'status' => 'playing', 'player' => 1, 'turn' => 1,
+        'me' => { 'hp' => 9, 'energy' => 2, 'hand' => ['snake'], 'deck' => [], 'discard' => [], 'board' => [nil, { 'id' => 'snake', 'hp' => 5 }, nil, nil] },
+        'enemy' => { 'hp' => 9, 'energy' => 2, 'hand_count' => 0, 'deck_count' => 0, 'discard_top' => nil, 'board' => [nil, nil, nil, nil] } }
+      game.instance_variable_set(:@screen, :online_battle)
+      game.instance_variable_set(:@net_view, view)
+      game.instance_variable_set(:@net_visual, view)
+      game.instance_variable_set(:@net_animation, nil)
+      game.instance_variable_set(:@net_steps, [])
+      game.instance_variable_set(:@net_events, [])
+      game.instance_variable_set(:@drag, { kind: :online_hand, index: 0, id: 'snake' })
+      game.instance_variable_set(:@card_index, 0)
+      args.outputs[:nest_scene].primitives.clear
+      game.online_battle_screen
+    end
+    prims = args.outputs[:nest_scene].primitives
+    table = prims.index { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('battle_table_overlay.png') }
+    boxes = (0...prims.length).select { |i| prims[i].is_a?(Hash) && prims[i][:path].to_s.include?('/card_slots/frames/') }
+    cards = (0...prims.length).select { |i| prims[i].is_a?(Hash) && prims[i][:path].to_s.start_with?('nest_card_') }
+    assert.true! !!table && !boxes.empty? && !cards.empty?, "empty scene on #{screen}"
+    # On the table art...
+    assert.true! boxes.min > table, "boxes are under the table art on #{screen}"
+    # ...and under every slot marker, pile and card the table and the board draw.
+    covered = cards.select { |c| boxes.any? { |b| overlap.call(rect_of.call(prims[c]), rect_of.call(prims[b])) } }
+    assert.true! !covered.empty?, "no card over a box on #{screen}"
+    assert.true! boxes.max < cards.min, "a card is drawn under a box on #{screen}"
+    # The scale and wound tokens of the table are drawn over the boxes too.
+    tokens = (0...prims.length).select { |i| prims[i].is_a?(Hash) && prims[i][:path].to_s.include?('screens/battle/') }
+    assert.true! !tokens.empty? && tokens.min > boxes.max, "a table token is under a box on #{screen}"
+    # The caption of a refused drop is still readable over the card.
+    captions = (0...prims.length).select { |i| prims[i].is_a?(Hash) && prims[i][:semantic_text] == 'Slot' }
+    assert.true! !captions.empty?, "no caption on #{screen}"
+    assert.true! captions.min > covered.max, "caption is under the card on #{screen}"
+  end
+  # The hand outline keeps its place over the hand cards.
+  game.instance_variable_set(:@drag, { kind: :offline_side_deck, id: 'mouse' })
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_screen
+  prims = args.outputs[:nest_scene].primitives
+  cards = (0...prims.length).select { |i| prims[i].is_a?(Hash) && prims[i][:path].to_s.start_with?('nest_card_') }
+  outline = (0...prims.length).select { |i| prims[i].is_a?(Hash) && prims[i][:path] == :solid && prims[i][:g] == 255 && prims[i][:b] == 255 }
+  hand_cards = cards.select { |c| overlap.call(rect_of.call(prims[c]), [Main::HAND_LEFT, Main::PLAYER_HAND_Y, Main::HAND_RIGHT - Main::HAND_LEFT, Main::CARD_H]) }
+  assert.true! !outline.empty? && !hand_cards.empty?
+  assert.true! outline.min > hand_cards.max
 end
 
 def test_online_drag_highlights_mirrored_legal_destinations args, assert
@@ -4314,7 +4389,7 @@ def test_battle_slot_canvas_stroke_and_card_have_identical_origins args, assert
   expected = [[468, 224], [554, 224], [640, 224], [726, 224], [942, 58]]
   assert.equal! expected, targets.map { |target| [target[:x], target[:y]] }
   args.outputs[:nest_scene].primitives.clear
-  game.render_battle_drop_targets
+  game.render_battle_drop_boxes
   strokes = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('/card_slots/frames/') }
   assert.equal! expected, strokes.map { |p| [p[:x], p[:y]] }
   assert.true! strokes.all? { |p| [p[:w], p[:h]] == [86, 134] }
@@ -4617,7 +4692,7 @@ def test_deck_drag_highlights_entire_valid_hand_offline args, assert
     target = game.battle_drop_targets
     assert.equal! [{ x: 468, y: 58, w: 448, h: 134, kind: :hand, reason: nil }], target
     args.outputs[:nest_scene].primitives.clear
-    game.render_battle_drop_targets
+    game.render_battle_hand_targets
     outline = args.outputs[:nest_scene].primitives
     assert.equal! [[468, 58, 448, 2], [468, 190, 448, 2], [468, 58, 2, 134], [914, 58, 2, 134]], outline.map { |p| [p[:x], p[:y], p[:w], p[:h]] }
   end
@@ -6346,3 +6421,4 @@ def test_settings_screen_has_a_pixel_perfect_toggle args, assert
     assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('/ui/checkboxes/regular/enabled_') }, language
   end
 end
+
