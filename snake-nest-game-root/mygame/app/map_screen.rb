@@ -256,14 +256,17 @@ module SnakeNestMapScreen
     text = NODE_TEXTS[map_node_art(key)].to_s
     return if title.empty? || text.empty?
     lines = wrap_text(translate(text), 13 * Main::TEXT_SCALE, TOOLTIP_W - 28)
-    # The glyph block of a label is 16 pixels tall and starts 21 above its y, so
-    # the title is set 11 below the top edge and the text starts under it.
-    height = 70 + ((lines.length - 1) * 26)
+    # The plate carries a 32-pixel head (the outer frame and the title box) and a
+    # 10-pixel foot, so the text hangs off the top edge: the glyph block of a
+    # label is 16 pixels tall and starts 21 above its y, which puts the title at
+    # 10 and the first body line at 32 below the edge, right under the divider.
+    # Six pixels stay between the last line and the bottom of the plate.
+    height = 54 + ((lines.length - 1) * 26)
     node = Main::MAP_NODES[key]
     x, top = tooltip_position([node[:x] - (BOX_W / 2), node[:y] - (BOX_H / 2), BOX_W, BOX_H], TOOLTIP_W, height)
     tooltip_plate(x, top, TOOLTIP_W, height)
     label(x + 14, top - 5, title, 17, [0, 255, 255])
-    lines.each_with_index { |line, index| label(x + 14, top - 41 - (index * 26), line, 13, [0, 190, 190]) }
+    lines.each_with_index { |line, index| label(x + 14, top - 27 - (index * 26), line, 13, [0, 190, 190]) }
   end
 
   # The drop has two lines: the bright one joins the node the pawn stands on with

@@ -6174,27 +6174,55 @@ def test_tooltip_plate_is_the_nine_slice_of_the_drop args, assert
   assert.equal! 'sprites/nest/resources_c1f3ec3/ui/tooltips/box_spritesheet.png', sheet
   slices = prims.select { |p| p[:path] == sheet }
   assert.equal! 9, slices.length
-  # Three columns of 7, 5 and 7 sheet pixels: only the plain black middle
-  # stretches, the frame and its 1-pixel gaps keep their size.
-  assert.equal! [[0, 7], [7, 5], [12, 7]], slices.map { |p| [p[:source_x], p[:source_w]] }.uniq
-  assert.equal! [[100, 14], [114, 402], [516, 14]], slices.first(3).map { |p| [p[:x], p[:w]] }
-  # Three bands: head 17 rows, stretched middle 6, foot 6.
+  # Three columns of 5, 5 and 5 sheet pixels: only the plain black middle
+  # stretches. The empty margin column of the sheet and the two 1-pixel gutters
+  # that mark the middle are skipped, so the frame has no hairline holes.
+  assert.equal! [[1, 5], [7, 5], [13, 5]], slices.map { |p| [p[:source_x], p[:source_w]] }.uniq
+  assert.equal! [[100, 10], [110, 410], [520, 10]], slices.first(3).map { |p| [p[:x], p[:w]] }
+  # Three bands: head 16 rows, stretched middle 6, foot 5.
   head = slices[0, 3]
   body = slices[3, 3]
   foot = slices[6, 3]
-  assert.equal! [[466, 34, 14, 17]], head.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
-  assert.equal! [[212, 254, 7, 6]], body.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
-  assert.equal! [[200, 12, 0, 6]], foot.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
+  assert.equal! [[468, 32, 14, 16]], head.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
+  assert.equal! [[210, 258, 7, 6]], body.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
+  assert.equal! [[200, 10, 1, 5]], foot.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
   # The sheet brings its own black fill, so the plate adds no rectangle of its
   # own: the 1-pixel gaps of the art have to stay gaps.
   assert.equal! 0, prims.count { |p| p[:path] == :solid }
   # A plate is never thinner than its head and foot.
   args.outputs[:nest_scene].primitives.clear
   game.tooltip_plate(0, 100, 430, 10)
-  foot = args.outputs[:nest_scene].primitives.find { |p| p[:source_y] == 0 && p[:source_h] == 6 }
-  assert.equal! 38, foot[:y]
-  assert.equal! SnakeNestResourceCards::TOOLTIP_MIN_H - 34 - 12,
+  foot = args.outputs[:nest_scene].primitives.find { |p| p[:source_y] == 1 && p[:source_h] == 5 }
+  assert.equal! 100 - SnakeNestResourceCards::TOOLTIP_MIN_H, foot[:y]
+  assert.equal! SnakeNestResourceCards::TOOLTIP_MIN_H - 32 - 10,
                 args.outputs[:nest_scene].primitives.find { |p| p[:source_y] == 7 }[:h]
+end
+
+def test_map_node_tooltip_hangs_its_text_under_the_divider args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@map, { node: :door_in, bonuses: Main::MAP_BONUSES })
+  sheet = SnakeNestResourceCards::TOOLTIP_SHEET
+  checked = 0
+  Main::MAP_NODES.each_key do |key|
+    args.outputs[:nest_scene].primitives.clear
+    game.map_node_tooltip(key)
+    prims = args.outputs[:nest_scene].primitives
+    plate = prims.select { |p| p.is_a?(Hash) && p[:path] == sheet }
+    next if plate.empty?
+    top = plate.map { |p| p[:y] + p[:h] }.max
+    height = top - plate.map { |p| p[:y] }.min
+    body = prims.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') && p[:b] == 190 }
+    lines = body.map { |p| p[:y] }.uniq.length
+    # The head of the plate is 32 pixels tall, so the first body line starts
+    # right under the divider, and the plate ends six pixels below the last one.
+    assert.equal! 32, top - body.map { |p| p[:y] + p[:h] }.max
+    assert.equal! height - 6, top - body.map { |p| p[:y] }.min
+    assert.equal! 54 + ((lines - 1) * 26), height
+    checked += 1
+  end
+  assert.true! checked > 4
 end
 
 def test_resource_tooltip_paragraphs_follow_effective_sigils args, assert

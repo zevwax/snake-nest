@@ -87,28 +87,33 @@ module SnakeNestResourceCards
   TOOLTIP_GAP = 6
 
   # The tooltip plate of the drop (ui/tooltips/box_spritesheet.png, 19×31). It is
-  # a nine-slice of 1-pixel art, so only the plain parts may stretch: three
-  # columns (0–6, 7–11, 12–18) and three bands split by the empty rows 0, 17, 24
-  # and 30 (head 0–16, stretch 18–23, foot 25–30). The head carries the title
-  # box, the stretched middle the text. The caps keep the teal frame, the 1-pixel
-  # gaps and the black fill at their own size; the middle strip is the plain
-  # black of the fill, so stretching it leaves no bands. A sheet pixel is two
-  # screen pixels, like every other sprite of the game.
+  # a nine-slice of 1-pixel art, so only the plain parts may stretch. The sheet
+  # surrounds its empty margin (column 0, row 0, column 18, row 30) and keeps a
+  # 1-pixel transparent gutter at columns 6 and 12 to mark where the middle may
+  # stretch; the margin and the two gutters are not sampled at all, otherwise
+  # hairlines of nothing would cut through the frame at every join. The head is
+  # the outer frame plus the title box (rows 1–16, 32 screen pixels), the foot
+  # the bottom of the body box and the outer frame (rows 25–29, 10 pixels), and
+  # the rows between them are plain black fill. A sheet pixel is two screen
+  # pixels, like every other sprite of the game.
   TOOLTIP_SHEET = 'sprites/nest/resources_c1f3ec3/ui/tooltips/box_spritesheet.png'
   TOOLTIP_SHEET_H = 31
   TOOLTIP_SCALE = 2
   TOOLTIP_PLATE_W = 430
-  # Head 34 + foot 12 leave this much for the stretched middle.
-  TOOLTIP_MIN_H = 62
-  TOOLTIP_COLUMNS = [[0, 7], [7, 5], [12, 7]].freeze
-  TOOLTIP_BANDS = [[14, 17], [7, 6], [0, 6]].freeze
+  # Head 32 + foot 10 leave this much for the stretched middle.
+  TOOLTIP_MIN_H = 44
+  # Columns 1–5 and 13–17 hold the frame, the title box and the body box; only
+  # the plain 7–11 stretches. Bands are rows 1–16, 18–23 and 25–29, as
+  # source_y counts from the bottom of the sheet.
+  TOOLTIP_COLUMNS = [[1, 5], [7, 5], [13, 5]].freeze
+  TOOLTIP_BANDS = [[14, 16], [7, 6], [1, 5]].freeze
 
   def tooltip_plate(x, top, width = TOOLTIP_PLATE_W, height = nil)
     height = [[height || TOOLTIP_MIN_H, TOOLTIP_MIN_H].max, 690].min
     s = TOOLTIP_SCALE
-    caps = [7 * s, 7 * s]
-    head = 17 * s
-    foot = 6 * s
+    caps = [TOOLTIP_COLUMNS[0][1] * s, TOOLTIP_COLUMNS[2][1] * s]
+    head = TOOLTIP_BANDS[0][1] * s
+    foot = TOOLTIP_BANDS[2][1] * s
     body = height - head - foot
     widths = [caps[0], width - caps[0] - caps[1], caps[1]]
     xs = [x, x + caps[0], x + width - caps[1]]
