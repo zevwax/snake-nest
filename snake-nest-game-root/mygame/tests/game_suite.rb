@@ -462,8 +462,8 @@ def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
   args.outputs[:nest_scene].primitives.clear
   game.deck_screen
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
-  assert.true! !labels.include?('Select at least one voucher for the run deck.')
-  assert.true! !labels.include?('DRAG FOILS BETWEEN RESERVE AND RUN')
+  assert.true! !labels.include?('Select at least one voucher for the hunt deck.')
+  assert.true! !labels.include?('DRAG FOILS BETWEEN RESERVE AND HUNT')
   mouse = args.inputs.mouse
   mouse.buttons.left.down = TestClick.new(200, 150)
   game.begin_card_drag(:equipped, 0, 'snake', 190, 105, 100, 180, true)
@@ -475,7 +475,7 @@ def test_deck_warning_only_when_empty_and_empty_selection_persists args, assert
   args.outputs[:nest_scene].primitives.clear
   game.deck_screen
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
-  assert.true! labels.include?('Select at least one voucher for the run deck.')
+  assert.true! labels.include?('Select at least one voucher for the hunt deck.')
   assert.equal! false, game.start_run
   game.instance_variable_set(:@release_latest, 10)
   assert.equal! false, game.online_start
@@ -3396,14 +3396,14 @@ def test_vertical_button_groups_match_on_all_standard_screens args, assert
     assert.equal! a[0][1], a[1][1]
     game.instance_variable_set(:@button_audit, [])
     game.run_victory_screen
-    a = game.recorded_widths.select { |v| ['CONTINUE ENDLESS', 'FINISH RUN'].include?(v[0]) }
+    a = game.recorded_widths.select { |v| ['CONTINUE ENDLESS', 'FINISH HUNT'].include?(v[0]) }
     assert.equal! 2, a.length
     assert.equal! a[0][1], a[1][1]
     game.instance_variable_set(:@button_audit, [])
     game.instance_variable_set(:@bonus_type, :river)
     game.instance_variable_set(:@run_earned_foils, [])
     game.bonus_screen
-    a = game.recorded_widths.select { |v| ['END RUN AND SAVE VOUCHERS', 'CONTINUE RUN'].include?(v[0]) }
+    a = game.recorded_widths.select { |v| ['END HUNT AND SAVE VOUCHERS', 'CONTINUE HUNT'].include?(v[0]) }
     assert.equal! 2, a.length
     assert.equal! a[0][1], a[1][1]
   end
@@ -6276,9 +6276,11 @@ def test_breadcrumbs_stay_above_the_transition_fade args, assert
   overlay = game.instance_variable_get(:@breadcrumb_primitives)
   assert.true! overlay.any? { |p| p.is_a?(Hash) && [p[:x], p[:y], p[:w], p[:h]] == [0, 16, 30, 704] }
   assert.true! overlay.select { |p| p.is_a?(Hash) && p[:angle] == 90 }.length > 10
-  # Screens without breadcrumbs contribute nothing to the overlay.
+  # The strip never disappears, not even over a fight; a hunt keeps its own
+  # path there instead of a play path.
   game.instance_variable_set(:@screen, :battle)
-  assert.equal! 0, game.breadcrumb_overlay(false).length
+  assert.true! game.breadcrumb_overlay(false).length > 10
+  assert.equal! %w[SN MENU HUNT], game.breadcrumb_path.map { |crumb| crumb[0] }
 end
 
 def test_vertical_breadcrumbs_rotate_and_link_from_bottom args, assert
@@ -6921,4 +6923,97 @@ def test_walking_to_a_node_keeps_the_map_colours args, assert
   45.times { game.update_map_motion }
   assert.equal! target, game.take_map_arrival
   assert.equal! nil, game.instance_variable_get(:@map)[:open_shown]
+end
+
+def test_the_hunt_keeps_its_breadcrumbs_on_every_screen args, assert
+  game = new_game
+  game.tick args
+  [:map, :battle, :shop, :bonus, :encounter_result, :run_victory, :result].each do |screen|
+    game.instance_variable_set(:@screen, screen)
+    assert.equal! %w[SN MENU HUNT], game.breadcrumb_path.map { |crumb| crumb[0] }
+    assert.true! game.breadcrumb_overlay(false).length > 10, "no strip on #{screen}"
+  end
+  game.instance_variable_set(:@screen, :online_battle)
+  assert.true! game.breadcrumb_overlay(false).length > 10
+end
+
+def test_sn_and_menu_pause_the_hunt_instead_of_leaving_it args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.breadcrumb_navigate(:menu)
+  assert.equal! :menu, game.instance_variable_get(:@hunt_pause)
+  assert.equal! :battle, game.instance_variable_get(:@screen)
+  assert.equal! nil, game.instance_variable_get(:@transition)
+  game.instance_variable_set(:@hunt_pause, nil)
+  game.breadcrumb_navigate(:auth_choice)
+  assert.equal! :menu, game.instance_variable_get(:@hunt_pause)
+  assert.equal! :battle, game.instance_variable_get(:@screen)
+  # A paused hunt stands still: the strip is the only live thing left.
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@hunt_pause, :menu)
+  before = game.instance_variable_get(:@map).inspect
+  game.tick args
+  assert.equal! before, game.instance_variable_get(:@map).inspect
+end
+
+def test_the_hunt_pause_has_continue_surrender_and_settings args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@run_deck, ['alpha'])
+  pause = ->(x, y) { game.instance_variable_set(:@click, TestClick.new(x, y)); game.hunt_pause_overlay }
+
+  # CONTINUE closes the panel and the hunt goes on.
+  game.instance_variable_set(:@hunt_pause, :menu)
+  pause.call(640, 448)
+  assert.equal! nil, game.instance_variable_get(:@hunt_pause)
+
+  # SURRENDER asks first, and NO returns to the three buttons.
+  game.instance_variable_set(:@in_tick, true)
+  game.instance_variable_set(:@hunt_pause, :menu)
+  pause.call(640, 378)
+  assert.equal! :surrender, game.instance_variable_get(:@hunt_pause)
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  pause.call(640, 298)
+  assert.equal! :menu, game.instance_variable_get(:@hunt_pause)
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  pause.call(640, 378)
+  pause.call(640, 368)
+  assert.equal! nil, game.instance_variable_get(:@hunt_pause)
+  assert.equal! :result, game.instance_variable_get(:@transition)[:to]
+
+  # SETTINGS are the settings of the main menu, and lead back into the hunt.
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@hunt_pause, :menu)
+  pause.call(640, 308)
+  assert.equal! nil, game.instance_variable_get(:@hunt_pause)
+  assert.equal! :map, game.instance_variable_get(:@hunt_resume_screen)
+  assert.equal! :settings, game.instance_variable_get(:@transition)[:to]
+  game.instance_variable_set(:@screen, :settings)
+  assert.equal! %w[SN MENU HUNT SETTINGS], game.breadcrumb_path.map { |crumb| crumb[0] }
+  game.breadcrumb_navigate(:map)
+  assert.equal! nil, game.instance_variable_get(:@hunt_resume_screen)
+end
+
+def test_the_settings_of_a_paused_hunt_lead_back_into_it args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, true)
+  game.instance_variable_set(:@screen, :settings)
+  game.instance_variable_set(:@hunt_resume_screen, :battle)
+  assert.equal! %w[SN MENU HUNT SETTINGS], game.breadcrumb_path.map { |crumb| crumb[0] }
+  game.instance_variable_set(:@click, TestClick.new(640, 88))
+  game.hunt_settings_back
+  assert.equal! :battle, game.instance_variable_get(:@transition)[:to]
+  assert.equal! nil, game.instance_variable_get(:@hunt_resume_screen)
+  # The pause paints a dim over the hunt and its own buttons on top of it.
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@hunt_pause, :menu)
+  scene = []
+  game.instance_variable_set(:@scene_primitive_target, scene)
+  game.hunt_pause_overlay
+  assert.true! scene.length > 10
+  assert.true! scene.any? { |p| p.is_a?(Hash) && [p[:x], p[:y], p[:w], p[:h], p[:a]] == [0, 0, 1280, 720, 190] }
 end

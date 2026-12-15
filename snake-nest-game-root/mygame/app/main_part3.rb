@@ -152,7 +152,7 @@ module Main
     count_completed_run
     lose_staked_vouchers
     @result_title = 'DEFEAT'
-    @result_text = 'The run is over. Temporary cards are lost.'
+    @result_text = 'The hunt is over. Temporary cards are lost.'
     switch_screen(:result)
   end
 
@@ -428,7 +428,7 @@ module Main
   end
 
   BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', river: 'RIVER', duplicate: 'DUPLICATE', treasure: 'TREASURE' }
-  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this run.', sacrifice: "Transfer one card's sigils to another.", river: 'End the run and save found vouchers.', duplicate: 'Choose a card to duplicate.', treasure: 'Choose one of two vouchers.' }
+  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this hunt.', sacrifice: "Transfer one card's sigils to another.", river: 'End the hunt and save found vouchers.', duplicate: 'Choose a card to duplicate.', treasure: 'Choose one of two vouchers.' }
   SHOP_PRICES = { cards: 2, merge: 4, remove: 2, sacrifice: 4, river: 3, duplicate: 3, treasure: 8 }
 
   # The drop has four node kinds on the map: the door the location starts on,
@@ -493,13 +493,13 @@ module Main
   end
 
   def run_victory_screen
-    frame('RUN COMPLETE', 'FOUR LOCATIONS CLEARED')
+    frame('HUNT COMPLETE', 'FOUR LOCATIONS CLEARED')
     label(640, 550, 'YOU WIN', 28, [0, 255, 255], 1)
-    label(640, 460, 'Finish the run to save vouchers.', 16, [0, 220, 220], 1)
+    label(640, 460, 'Finish the hunt to save vouchers.', 16, [0, 220, 220], 1)
     label(640, 400, 'MASTER UNLOCKED', 15, [0, 220, 220], 1) if @run_difficulty == :hard
-    with_button_group(['CONTINUE ENDLESS', 'FINISH RUN'], [], 500) do
+    with_button_group(['CONTINUE ENDLESS', 'FINISH HUNT'], [], 500) do
       continue_endless if button(390, 270, 500, 55, 'CONTINUE ENDLESS')
-      if button(440, 175, 400, 50, 'FINISH RUN')
+      if button(440, 175, 400, 50, 'FINISH HUNT')
         count_completed_run
         @foils.concat(@run_earned_foils || [])
         @run_earned_foils = []
@@ -679,7 +679,7 @@ module Main
     @run_earned_foils = []
     @run_staked_indices = nil
     save_collection
-    @result_title = 'RUN ENDED'
+    @result_title = 'HUNT ENDED'
     @result_text = "Reached the river. #{saved} found voucher(s) saved."
     switch_screen(:result)
   end
@@ -703,7 +703,7 @@ module Main
 
   def bonus_screen
     glossary_reveal_choices
-    frame(BONUS_NAMES[@bonus_type], 'RUN ENCOUNTER')
+    frame(BONUS_NAMES[@bonus_type], 'HUNT ENCOUNTER')
     rect(1100, 535, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
     scene_primitives << { x: 1102, y: 537, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
     label(640, 620, @bonus_message, 18, [0, 220, 220], 1) unless @bonus_message_error
@@ -722,9 +722,9 @@ module Main
       bonus_two_slots_screen
     elsif @bonus_type == :river
       label(640, 470, "Found vouchers to save: #{@run_earned_foils.length}", 20, [0, 220, 220], 1)
-      with_button_group(['END RUN AND SAVE VOUCHERS', 'CONTINUE RUN'], [], 380) do
-        finish_run_at_river if button(450, 320, 380, 50, 'END RUN AND SAVE VOUCHERS')
-        complete_bonus if button(520, 240, 240, 45, 'CONTINUE RUN')
+      with_button_group(['END HUNT AND SAVE VOUCHERS', 'CONTINUE HUNT'], [], 380) do
+        finish_run_at_river if button(450, 320, 380, 50, 'END HUNT AND SAVE VOUCHERS')
+        complete_bonus if button(520, 240, 240, 45, 'CONTINUE HUNT')
       end
     else
       pages = [((@run_deck.length - 1) / 8).to_i, 0].max
@@ -744,9 +744,9 @@ module Main
   end
 
   def result_screen
-    frame('THE RUN IS OVER', 'EVERY END IS A BEGINNING')
-    if @result_title == 'RUN ENDED'
-      label(640, 500, 'RUN ENDED', 40, [0, 220, 220], 1)
+    frame('THE HUNT IS OVER', 'EVERY END IS A BEGINNING')
+    if @result_title == 'HUNT ENDED'
+      label(640, 500, 'HUNT ENDED', 40, [0, 220, 220], 1)
     else
       outcome_heading(@result_title == 'YOU WIN')
     end

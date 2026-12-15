@@ -18,7 +18,7 @@ module SnakeNestBreadcrumbs
   # the strip does not make the strip itself vanish.
   def breadcrumb_overlay(interactive)
     @scene_primitive_target = []
-    breadcrumbs(interactive) unless [:battle, :online_battle].include?(@screen)
+    breadcrumbs(interactive)
     primitives = @scene_primitive_target
     @scene_primitive_target = nil
     snap_scene_primitives(primitives)

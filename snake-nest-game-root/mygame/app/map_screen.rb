@@ -49,14 +49,14 @@ module SnakeNestMapScreen
   NODE_TEXTS = {
     'Door' => 'The way between locations. The left door opens a location, the right one closes it and leads on.',
     'Campfire' => 'The start of every location. The pawn stands here before the first pick.',
-    'Cardbattle' => 'A normal round. Lose it and the run ends: every voucher, found or taken, is lost.',
-    'Bossbattle' => 'The boss round of the location. Lose it and the run ends: every voucher is lost.',
+    'Cardbattle' => 'A normal round. Lose it and the hunt ends: every voucher, found or taken, is lost.',
+    'Bossbattle' => 'The boss round of the location. Lose it and the hunt ends: every voucher is lost.',
     'Cardchoice' => 'Take one card out of three.',
-    'Removecard' => 'Remove one card from the run.',
+    'Removecard' => 'Remove one card from the hunt.',
     'Duplicatecard' => 'Pick a card and take a copy of it.',
-    'Cardmerge' => 'Two slots: drag a card of the run into either one. Sacrifice merges the left card into the right one, which keeps its sigils and gains those of the left.',
+    'Cardmerge' => 'Two slots: drag a card of the hunt into either one. Sacrifice merges the left card into the right one, which keeps its sigils and gains those of the left.',
     'Mushrooms' => 'Two slots: sew two cards of the same name into one, with the sigils of both and their damage and health added up.',
-    'Egress' => 'The exit: taking this node ends the run and keeps every voucher found.',
+    'Egress' => 'The exit: taking this node ends the hunt and keeps every voucher found.',
     'Backpack' => 'Take one of two vouchers for free. It is never on the map: after a location boss the shop offers it with a 50 percent chance, and the chance halves each time.'
   }
 
@@ -256,17 +256,15 @@ module SnakeNestMapScreen
     text = NODE_TEXTS[map_node_art(key)].to_s
     return if title.empty? || text.empty?
     lines = wrap_text(translate(text), 13 * Main::TEXT_SCALE, TOOLTIP_W - 28)
-    # The plate carries a 32-pixel head (the outer frame and the title box) and a
-    # 10-pixel foot, so the text hangs off the top edge: the glyph block of a
-    # label is 16 pixels tall and starts 21 above its y, which puts the title at
-    # 10 and the first body line at 32 below the edge, right under the divider.
-    # Six pixels stay between the last line and the bottom of the plate.
-    height = 54 + ((lines.length - 1) * 26)
+    # A node tooltip is the card tooltip: same plate, same title, same body that
+    # hangs off the divider and ends six pixels above the bottom edge.
+    blocks = [{ lines: lines }]
     node = Main::MAP_NODES[key]
+    height = tooltip_content_height(blocks)
     x, top = tooltip_position([node[:x] - (BOX_W / 2), node[:y] - (BOX_H / 2), BOX_W, BOX_H], TOOLTIP_W, height)
     tooltip_plate(x, top, TOOLTIP_W, height)
-    label(x + 14, top - 5, title, 17, [0, 255, 255])
-    lines.each_with_index { |line, index| label(x + 14, top - 27 - (index * 26), line, 13, [0, 190, 190]) }
+    tooltip_title(x, top, title)
+    tooltip_body(x, top, blocks)
   end
 
   # The drop has two lines: the bright one joins the node the pawn stands on with

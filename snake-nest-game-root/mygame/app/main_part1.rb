@@ -138,12 +138,20 @@ module Main
       render_scene(false)
     else
       @click = args.inputs.mouse.click
-      if @screen == :map
-        update_map_motion
-        arrival = take_map_arrival if @map && @map[:arrived]
-        enter_map_node(arrival) if arrival
+      if @hunt_pause
+        # The pause holds the whole hunt still: nothing under it moves, and the
+        # pointer belongs to the pause alone.
+        @hunt_pause_click = @click
+        @click = nil
+      else
+        @hunt_pause_click = nil
+        if @screen == :map
+          update_map_motion
+          arrival = take_map_arrival if @map && @map[:arrived]
+          enter_map_node(arrival) if arrival
+        end
+        update_battle_animation if @screen == :battle
       end
-      update_battle_animation if @screen == :battle
       render_scene(true) unless @transition
     end
     progress_autosave if @progress_loaded
@@ -197,13 +205,20 @@ module Main
     end
     render_dragged_card if interactive && @drag
     render_returning_card if @return_drag && @return_drag[:screen] == @screen
-    render_card_tooltip if @tooltip && !@drag && !@hacker_notice_open
+    if @hunt_pause
+      @click = @hunt_pause_click
+      hunt_pause_overlay
+      @click = nil
+      @hunt_pause_click = nil
+    end
+    render_card_tooltip if @tooltip && !@drag && !@hacker_notice_open && !@hunt_pause
     tooltip_appearance_sound
     @click = panel_click if hacker_notice_mouse_in_panel? && panel_click
     render_hacker_notice if @hacker_notice_open && [:battle, :online_battle].include?(@screen)
     online_search_panel if @net_searching && interactive
     @breadcrumb_primitives = breadcrumb_overlay(interactive)
-    @tooltip_overlay_primitives = tooltip_overlay
+    # The pause covers the screen it froze, node tooltip included.
+    @tooltip_overlay_primitives = @hunt_pause ? nil : tooltip_overlay
     snap_scene_primitives(target.primitives)
   end
 
@@ -234,6 +249,10 @@ module Main
     primitives
   end
 
+  def hunt_crumbs
+    @hunt_resume_screen ? [['HUNT', @hunt_resume_screen]] : []
+  end
+
   def breadcrumb_path
     root = [['SN', :auth_choice]]
     case @screen
@@ -250,8 +269,10 @@ module Main
       when :account_settings
         root += [['SETTINGS', :settings]] if @profile_return == :settings
         root + [['ACCOUNT', :account_settings]]
-      when :settings then root + [['SETTINGS', :settings]]
-      when :sound_settings then root + [['SETTINGS', :settings], ['SOUND', :sound_settings]]
+      # Settings opened from the pause of a hunt keep the hunt in the strip, so
+      # the way back to it is always one crumb away.
+      when :settings then root + hunt_crumbs + [['SETTINGS', :settings]]
+      when :sound_settings then root + hunt_crumbs + [['SETTINGS', :settings], ['SOUND', :sound_settings]]
       when :deck then root + [['DECK', :deck]]
       when :glossary then root + [['GLOSSARY', :glossary]]
       when :play then root + [['PLAY', :play]]
@@ -259,7 +280,7 @@ module Main
       when :voucher_top then root + [['LEADERBOARD', :voucher_top]]
       when :online, :online_battle, :online_result then root + [['PLAY', :play], ['ONLINE', :online]]
       when :map, :battle, :shop, :bonus, :encounter_result, :run_victory, :result
-        root + [['PLAY', :play], ['RUN', @screen]]
+        root + [['HUNT', @screen]]
       else root
       end
     end
@@ -267,6 +288,13 @@ module Main
 
   def breadcrumb_navigate(destination)
     return if @account_request || @progress_request || @device_request
+    # Inside a hunt the strip never leaves it: SN and MENU open the pause of the
+    # hunt, where leaving, surrendering and the settings all live.
+    if hunt_screen? && [:auth_choice, :menu].include?(destination)
+      hunt_pause_open
+      return
+    end
+    @hunt_resume_screen = nil if destination == @hunt_resume_screen
     if @screen == :online_battle
       @net_leaving = true
       return
@@ -302,6 +330,11 @@ module Main
       return
     end
     return if destination == @screen || @transition
+    # A change of screen always drops the pause of a hunt; it only survives while
+    # the player stays inside the settings it opened.
+    @hunt_pause = nil
+    @hunt_pause_click = nil
+    @hunt_resume_screen = nil if @hunt_resume_screen && ![:settings, :sound_settings].include?(destination)
     # Coming back to the map closes the encounter the pawn was sent into.
     map_resolve_blood if destination == :map && @screen != :map
     if @screen == :menu && @account_focus == :email

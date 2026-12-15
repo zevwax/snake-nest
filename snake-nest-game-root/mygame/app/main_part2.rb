@@ -273,6 +273,72 @@ module Main
     @progress_dirty = true
   end
 
+  # The screens of a hunt. Anywhere in one of them the strip reads
+  # SN > MENU > HUNT, and SN or MENU opens the pause of the hunt itself instead
+  # of leaving it. The result screens belong to the hunt as well, so they keep
+  # the same path, but there is nothing left to pause on them.
+  HUNT_SCREENS = [:map, :battle, :shop, :bonus, :encounter_result].freeze
+
+  def hunt_screen?
+    HUNT_SCREENS.include?(@screen)
+  end
+
+  def hunt_pause_open(state = :menu)
+    return unless hunt_screen?
+    @hunt_pause = state
+  end
+
+  def hunt_pause_close
+    @hunt_pause = nil
+    @hunt_pause_click = nil
+  end
+
+  # The pause is a panel over the hunt's own last frame: the board or the map
+  # stays visible behind a dim, and the three buttons are the only live things.
+  HUNT_PAUSE_X = 440
+  HUNT_PAUSE_W = 400
+  HUNT_PAUSE_H = 55
+  HUNT_PAUSE_Y = [420, 350, 280]
+
+  def hunt_pause_overlay
+    rect(0, 0, LOGICAL_W, LOGICAL_H, [0, 0, 0], 190)
+    @hunt_pause == :surrender ? hunt_surrender_panel : hunt_pause_panel
+    # The captions of the panel live in the shared menu-text target, exactly as
+    # they do in the main menu, and come in over the dim.
+    scene_primitives << { x: 0, y: 0, w: LOGICAL_W, h: LOGICAL_H, path: :nest_menu_text, scale_quality_enum: 0 }
+  end
+
+  def hunt_pause_panel
+    menu_pixel_text('HUNT PAUSED', 640, 560, 500, [0, 255, 255])
+    with_button_group(['CONTINUE HUNT', 'SURRENDER', 'SETTINGS']) do
+      hunt_pause_close if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[0], HUNT_PAUSE_W, HUNT_PAUSE_H, 'CONTINUE HUNT')
+      hunt_pause_open(:surrender) if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[1], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SURRENDER')
+      if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[2], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SETTINGS')
+        destination = @screen
+        hunt_pause_close
+        # The settings are the settings of the main menu; a crumb and a BACK
+        # button lead from them straight back into the suspended hunt.
+        @hunt_resume_screen = destination
+        @resume_screen = destination
+        switch_screen(:settings)
+      end
+    end
+    label(640, 220, 'The hunt waits while this panel is open.', 12, [0, 150, 150], 1)
+  end
+
+  def hunt_surrender_panel
+    menu_pixel_text('SURRENDER THE HUNT?', 640, 560, 700, [0, 255, 255])
+    label(640, 500, 'The hunt ends here, exactly as if you had lost', 13, [0, 190, 190], 1)
+    label(640, 475, 'the fight: the vouchers you staked are lost.', 13, [0, 190, 190], 1)
+    with_button_group(['YES', 'NO']) do
+      if menu_nav_button(500, 340, 280, HUNT_PAUSE_H, 'YES')
+        hunt_pause_close
+        lost_battle
+      end
+      hunt_pause_open(:menu) if menu_nav_button(500, 270, 280, HUNT_PAUSE_H, 'NO')
+    end
+  end
+
   def settings_menu
     frame('SETTINGS', 'SOUND AND ACCOUNT')
     with_button_group(['SOUND', 'ACCOUNT']) do
@@ -284,6 +350,17 @@ module Main
     end
     display_settings_row(@args, 230)
     set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 600, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
+    hunt_settings_back if @hunt_resume_screen
+  end
+
+  # The settings of a paused hunt close back into that hunt, not into the menu.
+  def hunt_settings_back
+    return unless button(440, 60, 400, 55, 'BACK TO THE HUNT')
+    destination = @hunt_resume_screen
+    @hunt_resume_screen = nil
+    @resume_screen = nil
+    @hunt_pause = nil
+    switch_screen(destination)
   end
 
   def sound_settings_screen
@@ -302,7 +379,7 @@ module Main
         online_start
       end
     end
-    label(640, 180, 'Select at least one voucher for the run deck.', 12, [0, 150, 150], 1) if @equipped.empty?
+    label(640, 180, 'Select at least one voucher for the hunt deck.', 12, [0, 150, 150], 1) if @equipped.empty?
     if release_outdated?
       label(640, 292, 'UPDATE REQUIRED FOR ONLINE', 10, [0, 180, 180], 1)
     elsif !@release_latest
@@ -336,7 +413,7 @@ module Main
       end
     end
     label(640, 232, 'Win on HARD to unlock MASTER.', 13, [0, 180, 180], 1)
-    start_run if button(440, 140, 400, 55, 'BEGIN RUN', !@equipped.empty?)
+    start_run if button(440, 140, 400, 55, 'BEGIN HUNT', !@equipped.empty?)
   end
 
   def online_start
@@ -1441,7 +1518,7 @@ module Main
 
   def deck_screen
     label(640, 632, 'RESERVE', 17, [0, 220, 220], 1)
-    label(640, 310, 'RUN DECK', 17, [0, 220, 220], 1)
+    label(640, 310, 'HUNT DECK', 17, [0, 220, 220], 1)
     rect(185, 335, 910, 1, [0, 85, 85])
     reserve = (0...@foils.length).to_a.select { |i| active_card?(@foils[i]) && !@equipped.include?(i) }
     # Page the reserve, so rare rewards remain reachable even in long-term play.
@@ -1469,7 +1546,7 @@ module Main
     button(270, 35, 150, 45, 'PREV', false)
     button(860, 35, 150, 45, 'NEXT', false)
     finish_card_drag
-    label(640, 95, 'Select at least one voucher for the run deck.', 14, [0, 150, 150], 1) if @equipped.empty?
+    label(640, 95, 'Select at least one voucher for the hunt deck.', 14, [0, 150, 150], 1) if @equipped.empty?
   end
 
   # Egress ends the run and keeps every voucher found, so it is only worth a

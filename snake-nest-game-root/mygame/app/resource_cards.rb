@@ -153,6 +153,66 @@ module SnakeNestResourceCards
     [x, y]
   end
 
+  # A tooltip is one thing, card or map node: the plate with its 32-pixel head,
+  # the title inside that head, and a body that starts right under the divider.
+  # The body is a list of blocks - a text line, a run of wrapped lines, or a
+  # sigil icon with its lines beside it - each 10 pixels apart, and the plate
+  # ends six pixels under the last one. Nothing about a tooltip is specific to
+  # what it describes.
+  TOOLTIP_BODY_TOP = 32
+  TOOLTIP_LINE = 26
+  TOOLTIP_BLOCK_GAP = 10
+  TOOLTIP_ICON = 38
+  TOOLTIP_TAIL = 6
+  TOOLTIP_TEXT_H = 16
+
+  def tooltip_block_height(block)
+    ink = TOOLTIP_TEXT_H + ((block[:lines].length - 1) * TOOLTIP_LINE)
+    block[:icon] ? [ink, TOOLTIP_ICON].max : ink
+  end
+
+  def tooltip_content_height(blocks)
+    return TOOLTIP_BODY_TOP + TOOLTIP_TAIL if blocks.empty?
+    body = blocks.inject(0) { |sum, block| sum + tooltip_block_height(block) + TOOLTIP_BLOCK_GAP }
+    TOOLTIP_BODY_TOP + body - TOOLTIP_BLOCK_GAP + TOOLTIP_TAIL
+  end
+
+  def tooltip_title(x, top, title)
+    label(x + 14, top - 5, title, 17, [0, 255, 255])
+  end
+
+  def tooltip_body(x, top, blocks)
+    at = TOOLTIP_BODY_TOP
+    blocks.each do |block|
+      height = tooltip_block_height(block)
+      ink = TOOLTIP_TEXT_H + ((block[:lines].length - 1) * TOOLTIP_LINE)
+      cell = at + ((height - ink) / 2).to_i
+      text_x = x + 14
+      if block[:icon]
+        scene_primitives << { x: x + 14, y: top - at - TOOLTIP_ICON, w: TOOLTIP_ICON, h: TOOLTIP_ICON,
+          path: block[:icon], scale_quality_enum: 0 }
+        text_x = x + 60
+      end
+      block[:lines].each_with_index do |line, index|
+        label(text_x, top - cell - (index * TOOLTIP_LINE) + 5, line, 13, [0, 190, 190])
+      end
+      at += height + TOOLTIP_BLOCK_GAP
+    end
+  end
+
+  def resource_tooltip_blocks(tip, sigils)
+    blocks = []
+    blocks << { lines: ['IMMORTAL - Cannot be lost on defeat.'] } if tip[:immortal]
+    blocks << { lines: ['NO SIGILS'] } if sigils.empty?
+    sigils.each do |sigil|
+      text = SIGIL_RULES[sigil] || sigil
+      icon = SIGIL_ICONS[sigil]
+      blocks << { lines: wrap_text(translate(text), 13 * Main::TEXT_SCALE, 350),
+                  icon: icon ? "sprites/nest/resources_68567c3/sigils/#{icon}.png" : nil }
+    end
+    blocks
+  end
+
   def resource_render_tooltip(tip)
     x = [[tip[:x] + 16, 0].max, 840].min
     # Remember the plate so the pointer can travel into it without dropping the
@@ -160,15 +220,8 @@ module SnakeNestResourceCards
     @tip_id = tip[:id]
     @tip_key = tip[:key]
     @tip_mouse = [tip[:x], tip[:y]]
-    sigils = resource_tooltip_sigils(tip)
-    paragraphs = sigils.map do |sigil|
-      text = SIGIL_RULES[sigil] || sigil
-      [sigil, wrap_text(translate(text), 13 * Main::TEXT_SCALE, 350)]
-    end
-    height = 55 + paragraphs.inject(0) { |h, pair| h + [pair[1].length * 28, 42].max + 12 }
-    height += 28 if sigils.empty?
-    height += 28 if tip[:immortal]
-    height = [[height, TOOLTIP_MIN_H].max, 690].min
+    blocks = resource_tooltip_blocks(tip, resource_tooltip_sigils(tip))
+    height = [[tooltip_content_height(blocks), TOOLTIP_MIN_H].max, 690].min
     if tip[:rect]
       x, y = tooltip_position(tip[:rect], TOOLTIP_PLATE_W, height)
     else
@@ -176,19 +229,7 @@ module SnakeNestResourceCards
     end
     @tip_rect = [x, y - height, TOOLTIP_PLATE_W, height]
     tooltip_plate(x, y, TOOLTIP_PLATE_W, height)
-    label(x + 14, y - 5, Main::CARDS[tip[:id]][:name], 17, [0, 255, 255])
-    cursor = y - 48
-    if tip[:immortal]
-      label(x + 14, cursor, 'IMMORTAL - Cannot be lost on defeat.', 13, [0, 190, 190])
-      cursor -= 28
-    end
-    label(x + 14, cursor, 'NO SIGILS', 13, [0, 190, 190]) if sigils.empty?
-    paragraphs.each do |sigil, lines|
-      break if cursor < y - height + 34
-      icon = SIGIL_ICONS[sigil]
-      scene_primitives << { x: x + 14, y: cursor - 36, w: 38, h: 38, path: "sprites/nest/resources_68567c3/sigils/#{icon}.png", scale_quality_enum: 0 } if icon
-      lines.each_with_index { |line, index| label(x + 60, cursor - index * 28, line, 13, [0, 190, 190]) }
-      cursor -= [lines.length * 28, 42].max + 12
-    end
+    tooltip_title(x, y, Main::CARDS[tip[:id]][:name])
+    tooltip_body(x, y, blocks)
   end
 end
