@@ -1865,7 +1865,8 @@ def test_four_locations_win_and_endless args, assert
   game = new_game
   def game.save_collection; end
   game.tick args
-  game.instance_variable_set(:@difficulty, :hard)
+  game.instance_variable_set(:@difficulty, :senior)
+  game.instance_variable_set(:@rank, :novice)
   game.start_run
   game.instance_variable_set(:@run_earned_foils, ['alpha'])
   initial = game.instance_variable_get(:@foils).length
@@ -1873,11 +1874,12 @@ def test_four_locations_win_and_endless args, assert
     game.leave_location
     assert.equal! i + 2, game.instance_variable_get(:@location_number)
     assert.equal! :map, game.instance_variable_get(:@screen)
-    assert.equal! false, game.instance_variable_get(:@master_unlocked)
+    assert.equal! :novice, game.instance_variable_get(:@rank)
   end
   game.leave_location
   assert.equal! :run_victory, game.instance_variable_get(:@screen)
-  assert.equal! true, game.instance_variable_get(:@master_unlocked)
+  assert.equal! :senior, game.instance_variable_get(:@rank)
+  assert.equal! :senior, game.instance_variable_get(:@run_promotion)
   assert.equal! initial, game.instance_variable_get(:@foils).length
   assert.equal! ['alpha'], game.instance_variable_get(:@run_earned_foils)
   game.continue_endless
@@ -1889,13 +1891,18 @@ def test_four_locations_win_and_endless args, assert
   assert.equal! :map, game.instance_variable_get(:@screen)
 end
 
-def test_difficulty_keeps_nine_hearts_and_master_stays_locked args, assert
+def test_difficulty_keeps_nine_hearts_and_expert_stays_locked args, assert
   game = new_game
   game.tick args
-  game.instance_variable_set(:@difficulty, :master)
+  game.instance_variable_set(:@rank, :novice)
+  game.instance_variable_set(:@difficulty, :expert)
   game.start_run
-  assert.equal! :normal, game.instance_variable_get(:@run_difficulty)
-  [:easy, :normal, :hard, :master].each do |difficulty|
+  assert.equal! :novice, game.instance_variable_get(:@run_difficulty)
+  game.instance_variable_set(:@rank, :senior)
+  game.instance_variable_set(:@difficulty, :expert)
+  game.start_run
+  assert.equal! :expert, game.instance_variable_get(:@run_difficulty)
+  Main::DIFFICULTY_ORDER.each do |difficulty|
     game.instance_variable_set(:@run_difficulty, difficulty)
     game.start_battle
     assert.equal! 9, game.instance_variable_get(:@player_hp)
@@ -1906,7 +1913,8 @@ end
 def test_account_progress_codec_round_trip args, assert
   game = new_game
   game.tick args
-  game.instance_variable_set(:@difficulty, :hard)
+  game.instance_variable_set(:@difficulty, :senior)
+  game.instance_variable_set(:@rank, :expert)
   game.instance_variable_set(:@master_unlocked, true)
   game.start_run
   game.instance_variable_set(:@message, "quote \" slash \\ line\nnext")
@@ -1914,7 +1922,8 @@ def test_account_progress_codec_round_trip args, assert
   decoded = game.progress_parse_snapshot(DR.parse_json(raw))
   assert.equal! game.instance_variable_get(:@run_deck), decoded[:run_deck]
   assert.equal! game.instance_variable_get(:@map), decoded[:map]
-  assert.equal! :hard, decoded[:difficulty]
+  assert.equal! :senior, decoded[:difficulty]
+  assert.equal! :expert, decoded[:rank]
   assert.equal! true, decoded[:master_unlocked]
   assert.equal! "quote \" slash \\ line\nnext", decoded[:message]
 end
@@ -4247,8 +4256,8 @@ def test_new_battle_blueprint_uses_player_names_and_saved_rubies args, assert
   game.battle_table(8, 7, 2, 3, 0, 0, nil, 0, nil, false, 'rival_name', 4, 7)
   parts = args.outputs[:nest_scene].primitives
   texts = parts.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
-  assert.true! texts.include?('my_username')
-  assert.true! texts.include?('rival_name')
+  assert.true! texts.any? { |text| text.to_s.start_with?('my_username [') }, 'the player carries a rank'
+  assert.true! texts.include?('rival_name'), 'the offline opponent has no rank'
   assert.true! !texts.include?('7')
   assert.true! !texts.include?('4')
   assert.true! texts.include?('САЙД КОЛОДА')
@@ -4486,9 +4495,10 @@ def test_battle_usernames_are_not_translated_as_interface_labels args, assert
   args.outputs[:nest_scene].primitives.clear
   game.battle_blueprint_captions('PLAYER', 0, 0)
   texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
-  assert.true! texts.include?('USERNAME')
+  assert.true! texts.any? { |text| text.to_s.start_with?('USERNAME [') }, 'the name keeps its own spelling'
+  assert.true! texts.any? { |text| text.to_s.include?('[Новичок]') }, 'the rank rides in brackets'
   assert.true! texts.include?('PLAYER')
-  assert.false! texts.include?('ИМЯ ПОЛЬЗОВАТЕЛЯ')
+  assert.true! !texts.any? { |text| text.to_s.start_with?('ИМЯ ПОЛЬЗОВАТЕЛЯ') }
 end
 
 def test_online_wounds_use_opponent_orientation args, assert
@@ -5174,14 +5184,14 @@ def test_draw_phase_hand_drag_blinks_the_deck_slot_red args, assert
   assert.true! !!game.instance_variable_get(:@draw_deny_at)
 end
 
-def test_offline_duel_names_the_opponent_zev args, assert
+def test_offline_duel_names_the_opponent_snake_nest args, assert
   game = new_game
   game.tick args
-  assert.equal! 'zev', Main::ENEMY_NAME
+  assert.equal! 'snake_nest', Main::ENEMY_NAME
   args.outputs[:nest_scene].primitives.clear
   game.battle_blueprint_captions(Main::ENEMY_NAME, 0, 0)
   texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
-  assert.true! texts.any? { |text| text.is_a?(String) && text.downcase == 'zev' }
+  assert.true! texts.any? { |text| text.is_a?(String) && text.downcase == 'snake_nest' }
 end
 
 def test_online_finish_phase_is_taken_from_journal_for_both_players args, assert
@@ -6073,6 +6083,7 @@ def test_glossary_new_badge_follows_first_enemy_play_online_and_offline args, as
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@run_difficulty, :basics)
   game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
   game.instance_variable_set(:@player, [nil, nil, nil, nil])
   game.instance_variable_set(:@enemy_energy, 5)
@@ -6811,20 +6822,20 @@ def test_difficulty_levels_stand_in_one_vertical_list args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :difficulty)
-  game.instance_variable_set(:@master_unlocked, true)
+  game.instance_variable_set(:@rank, :senior)
   game.instance_variable_set(:@equipped, ['snake'])
   game.instance_variable_set(:@args, args)
   args.outputs[:nest_scene].primitives.clear
   game.difficulty_screen
   prims = args.outputs[:nest_scene].primitives
   labels = prims.select { |p| p.is_a?(Hash) && p[:semantic_text] }
-  %w[EASY NORMAL HARD MASTER].each do |name|
+  %w[BASICS NOVICE SENIOR EXPERT].each do |name|
     assert.true! labels.any? { |p| p[:semantic_text].to_s.start_with?(name) }, "no #{name} button"
   end
   # One column, like the other menus: the same x and width, and every button
   # under the previous one.
   xs = Main::DIFFICULTY_BUTTON_Y.each_with_index.map do |_y, index|
-    name = %w[EASY NORMAL HARD MASTER][index]
+    name = %w[BASICS NOVICE SENIOR EXPERT][index]
     glyph = labels.find { |p| p[:semantic_text].to_s.start_with?(name) }
     [glyph[:y], name]
   end
@@ -6838,6 +6849,208 @@ def test_difficulty_levels_stand_in_one_vertical_list args, assert
   assert.equal! Main::DIFFICULTY_BUTTON_W, 340
   assert.equal! Main::DIFFICULTY_BUTTON_H, 60
   assert.equal! 80, tops[0] - tops[1]
+end
+
+def test_rank_rises_only_forward_and_prints_in_brackets args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  assert.equal! :novice, game.player_rank
+  assert.equal! 'Zev [Novice]', game.rank_tagged('Zev', game.player_rank)
+  assert.equal! 'snake_nest', game.rank_tagged('snake_nest', nil), 'the offline opponent carries no rank'
+  assert.equal! nil, game.rank_raise(:novice)
+  assert.equal! :senior, game.rank_raise(:senior)
+  assert.equal! nil, game.rank_raise(:novice), 'a rank never falls'
+  assert.equal! :senior, game.player_rank
+  assert.equal! true, game.expert_difficulty_unlocked?
+  assert.equal! 'Zev [Старший]', (game.instance_variable_set(:@language, 'ru'); game.rank_tagged('Zev', game.player_rank))
+end
+
+def test_rank_follows_a_finished_hunt_and_an_expert_duel args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  assert.equal! nil, game.rank_after_hunt(:basics), 'the training partner promotes nobody'
+  assert.equal! nil, game.rank_after_hunt(:novice)
+  assert.equal! :senior, game.rank_after_hunt(:senior)
+  assert.equal! nil, game.rank_after_duel(false, :master), 'a lost duel promotes nobody'
+  assert.equal! nil, game.rank_after_duel(true, :senior), 'only an Expert or a Master foe makes a Master'
+  assert.equal! :expert, game.rank_after_hunt(:expert)
+  game.instance_variable_set(:@rank, :expert)
+  assert.equal! :master, game.rank_after_duel(true, :expert)
+  assert.equal! nil, game.rank_after_duel(true, :master), 'the ladder stops at Master'
+  assert.equal! 'Zev [Master]', game.rank_tagged('Zev', game.player_rank)
+end
+
+def test_rank_survives_the_snapshot_and_old_saves_climb_to_senior args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@rank, :expert)
+  assert.equal! :expert, game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))[:rank]
+  # A save written before the ladder: the old MASTER unlock means a Senior rank,
+  # and the old level names turn into the new ones.
+  wrapper = DR.parse_json(game.progress_snapshot_json)
+  pairs = wrapper['snapshot'][1]
+  set_field = lambda do |name, value|
+    index = pairs.index { |key, _value| key == ['y', name] }
+    if index
+      pairs[index] = [['y', name], value]
+    else
+      pairs << [['y', name], value]
+    end
+  end
+  pairs.reject! { |key, _value| key == ['y', 'rank'] }
+  set_field.call('difficulty', ['y', 'easy'])
+  set_field.call('run_difficulty', ['y', 'hard'])
+  set_field.call('master_unlocked', ['b', true])
+  decoded = game.progress_validate_snapshot(wrapper)
+  assert.equal! :senior, decoded[:rank]
+  assert.equal! :basics, decoded[:difficulty]
+  assert.equal! :senior, decoded[:run_difficulty]
+  # A rank the ladder never heard of is refused.
+  set_field.call('rank', ['y', 'warlord'])
+  rejected = begin
+    game.progress_validate_snapshot(wrapper)
+    false
+  rescue StandardError
+    true
+  end
+  assert.equal! true, rejected
+end
+
+def test_enemy_ai_novice_blunders_where_senior_does_not args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@run_difficulty, :novice)
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
+  game.instance_variable_set(:@player, [nil, nil, nil, nil])
+  game.instance_variable_set(:@enemy_energy, 5)
+  game.instance_variable_set(:@enemy_hand, ['double'])
+  def game.rand; 0.0; end
+  assert.equal! [0, 0], game.enemy_pick_play(:novice), 'a novice doubles into the wall'
+  def game.rand; 1.0; end
+  game.instance_variable_set(:@enemy_hand, ['double'])
+  assert.true! [1, 2].include?(game.enemy_pick_play(:senior)[1]), 'a senior keeps its doublet in the middle'
+  game.instance_variable_set(:@enemy_hand, ['double'])
+  assert.true! [1, 2].include?(game.enemy_pick_play(:expert)[1]), 'an expert does the same'
+end
+
+def test_enemy_ai_expert_plays_the_doublet_alpha_combination args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@run_difficulty, :expert)
+  game.instance_variable_set(:@enemy, [{ id: 'double', hp: 3, max_hp: 3 }, nil, nil, nil])
+  game.instance_variable_set(:@player, [{ id: 'snake', hp: 2, max_hp: 2 }, { id: 'snake', hp: 2, max_hp: 2 }])
+  game.instance_variable_set(:@enemy_energy, 5)
+  game.instance_variable_set(:@enemy_hand, ['alpha'])
+  def game.rand; 1.0; end
+  # The ALPHA lands beside the DOUBLET so both of its diagonal hits grow by one.
+  assert.equal! [0, 1], game.enemy_pick_play(:expert)
+  assert.equal! 2.0, game.enemy_alpha_gain('alpha', 1)
+  assert.equal! 0.0, game.enemy_alpha_gain('alpha', 2)
+  # The wall swallows the far diagonal of an edge DOUBLET: two hits become one.
+  assert.equal! 2, game.enemy_attack_lanes('double', 1).length
+  assert.equal! 1, game.enemy_attack_lanes('double', 0).length
+  assert.equal! 1, game.enemy_attack_lanes('double', 3).length
+end
+
+def test_enemy_ai_never_wastes_a_play_it_can_make args, assert
+  game = new_game
+  game.tick args
+  [:basics, :novice, :senior, :expert].each do |level|
+    game.instance_variable_set(:@run_difficulty, level)
+    game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
+    game.instance_variable_set(:@player, [nil, nil, nil, nil])
+    game.instance_variable_set(:@enemy_energy, 2)
+    game.instance_variable_set(:@enemy_hand, ['snake'])
+    def game.rand; 1.0; end
+    play = game.enemy_pick_play(level)
+    assert.true! play.is_a?(Array), "#{level} keeps a play it can make"
+    assert.equal! 0, play[0]
+    assert.true! play[1].between?(0, 3)
+  end
+  # Without the plates for a single card the turn is spent on nothing.
+  game.instance_variable_set(:@enemy_energy, 0)
+  game.instance_variable_set(:@enemy_hand, ['snake'])
+  assert.equal! nil, game.enemy_pick_play(:expert)
+end
+
+def test_hunt_pause_names_the_difficulty args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'ru')
+  game.instance_variable_set(:@run_difficulty, :senior)
+  game.instance_variable_set(:@screen, :hunt_pause)
+  args.outputs[:nest_scene].primitives.clear
+  game.hunt_pause_panel
+  texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.true! texts.any? { |text| text.to_s.include?('СЛОЖНОСТЬ') && text.to_s.include?('СТАРШИЙ') }, 'the pause names the level'
+end
+
+def test_expert_button_needs_the_senior_rank args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@screen, :difficulty)
+  game.instance_variable_set(:@difficulty, :novice)
+  game.instance_variable_set(:@rank, :novice)
+  game.instance_variable_set(:@equipped, ['snake'])
+  assert.equal! true, game.difficulty_locked?(:expert)
+  click = TestClick.new(Main::DIFFICULTY_BUTTON_X + 10, Main::DIFFICULTY_BUTTON_Y[3] + 10)
+  game.instance_variable_set(:@click, click)
+  game.instance_variable_set(:@args, args)
+  game.difficulty_screen
+  assert.equal! :novice, game.instance_variable_get(:@difficulty), 'a locked EXPERT cannot be chosen'
+  game.instance_variable_set(:@rank, :senior)
+  assert.equal! false, game.difficulty_locked?(:expert)
+  game.instance_variable_set(:@click, click)
+  game.difficulty_screen
+  assert.equal! :expert, game.instance_variable_get(:@difficulty)
+end
+
+def test_online_duel_brings_the_foe_rank_and_makes_a_master args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_get(:@account_fields)[:username] = 'Zev'
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@net_opponent_rank, 'expert')
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_blueprint_captions('rival', 0, 0)
+  texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.true! texts.include?('Zev [Novice]'), 'the player always carries a rank'
+  assert.true! texts.include?('rival [Expert]'), 'the server sends the rank of the foe as text'
+  # A duel won against an Expert or a Master makes a Master, and nothing else does.
+  assert.equal! nil, game.rank_after_duel(false, 'master')
+  assert.equal! nil, game.rank_after_duel(true, 'novice')
+  assert.equal! nil, game.rank_after_duel(true, 'senior')
+  assert.equal! :master, game.rank_after_duel(true, 'expert')
+  assert.equal! :master, game.player_rank
+end
+
+def test_expert_opponent_keeps_cards_lower_levels_never_play args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  [:basics, :novice, :senior].each do |level|
+    plain = 40.times.map { game.glossary_offline_enemy_deck(level) }.flatten
+    assert.true! plain.none? { |id| Main::EXPERT_ENEMY_CARDS.include?(id) }, "#{level} never brings them"
+  end
+  expert = 40.times.map { game.glossary_offline_enemy_deck(:expert) }.flatten
+  assert.true! expert.any? { |id| Main::EXPERT_ENEMY_CARDS.include?(id) }, 'the expert brings its own'
+  # The pages of the glossary grow by the cards the Expert opponent showed.
+  game.instance_variable_set(:@glossary_seen, SnakeNestGlossary::GLOSSARY_STARTER.dup)
+  assert.equal! SnakeNestResourceCards::ACTIVE_CARDS.length, game.glossary_page_ids.length
+  game.instance_variable_set(:@glossary_seen, SnakeNestGlossary::GLOSSARY_STARTER.dup + ['poison'])
+  assert.equal! SnakeNestResourceCards::ACTIVE_CARDS.length + 1, game.glossary_page_ids.length,
+                'a card the Expert opponent showed earns a page'
+  assert.equal! 'poison', game.glossary_page_ids.last
+  # A reload keeps them: they are not an unknown card of the regular pool.
+  game.instance_variable_set(:@run_difficulty, :expert)
+  assert.equal! true, game.expert_enemy_card?('poison')
+  game.instance_variable_set(:@run_difficulty, :senior)
+  assert.equal! false, game.expert_enemy_card?('poison')
 end
 
 def test_pixel_perfect_never_claims_a_scale_the_engine_did_not_render args, assert

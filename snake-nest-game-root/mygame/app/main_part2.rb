@@ -310,6 +310,7 @@ module Main
 
   def hunt_pause_panel
     menu_pixel_text('HUNT PAUSED', 640, 560, 500, [0, 255, 255])
+    label(640, 522, "#{translate('DIFFICULTY')}: #{difficulty_title(@run_difficulty || @difficulty)}", 13, [0, 190, 190], 1)
     with_button_group(['CONTINUE HUNT', 'SURRENDER', 'SETTINGS']) do
       hunt_pause_close if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[0], HUNT_PAUSE_W, HUNT_PAUSE_H, 'CONTINUE HUNT')
       hunt_pause_open(:surrender) if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[1], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SURRENDER')
@@ -406,11 +407,32 @@ module Main
   end
 
   # Every player, human or computer, fights with the same nine hearts on every
-  # difficulty; difficulty only changes how much pressure the opponent applies.
+  # difficulty; the level only changes the opponent behind the table. BASICS is
+  # the training partner, and EXPERT stays locked until the player is a Senior.
+  DIFFICULTY_ORDER = [:basics, :novice, :senior, :expert].freeze
   DIFFICULTIES = {
-    easy: { player_hp: 9, enemy_hp: 9 }, normal: { player_hp: 9, enemy_hp: 9 },
-    hard: { player_hp: 9, enemy_hp: 9 }, master: { player_hp: 9, enemy_hp: 9 }
+    basics: { player_hp: 9, enemy_hp: 9 }, novice: { player_hp: 9, enemy_hp: 9 },
+    senior: { player_hp: 9, enemy_hp: 9 }, expert: { player_hp: 9, enemy_hp: 9 }
   }
+  # Saves written before the four levels were renamed keep their old keys.
+  DIFFICULTY_ALIASES = { easy: :basics, normal: :novice, hard: :senior, master: :expert }.freeze
+
+  def difficulty_key(level)
+    level = DIFFICULTY_ALIASES[level] || level
+    DIFFICULTIES.key?(level) ? level : :novice
+  end
+
+  def difficulty_rules(level = @run_difficulty)
+    DIFFICULTIES[difficulty_key(level)]
+  end
+
+  def difficulty_title(level)
+    translate(difficulty_key(level).to_s.upcase)
+  end
+
+  def difficulty_locked?(level)
+    difficulty_key(level) == :expert && !expert_difficulty_unlocked?
+  end
 
   # The four levels stand in the same vertical list as every other menu, on the
   # 60 px buttons of the PLAY screen this one is opened from.
@@ -421,16 +443,16 @@ module Main
 
   def difficulty_screen
     frame('DIFFICULTY', 'CHOOSE YOUR CHALLENGE')
-    with_button_group(['EASY *', 'NORMAL *', 'HARD *', 'MASTER *']) do
-      [:easy, :normal, :hard, :master].each_with_index do |level, index|
-        unlocked = level != :master || @master_unlocked
-        text = level.to_s.upcase
-        text += ' *' if level == (@difficulty || :normal)
+    with_button_group(['BASICS *', 'NOVICE *', 'SENIOR *', 'EXPERT *']) do
+      DIFFICULTY_ORDER.each_with_index do |level, index|
+        text = difficulty_title(level)
+        text += ' *' if level == difficulty_key(@difficulty)
         y = DIFFICULTY_BUTTON_Y[index]
-        @difficulty = level if button(DIFFICULTY_BUTTON_X, y, DIFFICULTY_BUTTON_W, DIFFICULTY_BUTTON_H, text, unlocked)
+        @difficulty = level if button(DIFFICULTY_BUTTON_X, y, DIFFICULTY_BUTTON_W, DIFFICULTY_BUTTON_H, text, !difficulty_locked?(level))
       end
     end
-    label(640, 232, 'Win on HARD to unlock MASTER.', 13, [0, 180, 180], 1)
+    label(640, 232, 'Reach the SENIOR rank to unlock EXPERT.', 13, [0, 180, 180], 1) unless expert_difficulty_unlocked?
+    label(640, 262, player_tagged_name, 12, [0, 150, 150], 1)
     start_run if button(440, 140, 400, 55, 'BEGIN HUNT', !@equipped.empty?)
   end
 
@@ -454,6 +476,8 @@ module Main
     @net_wounds = []
     @net_selected = nil
     @net_leaving = false
+    @net_opponent_rank = nil
+    @net_rank_award = nil
     @net_message = 'Connecting to the nest...'
     @net_message_error = false
     online_send('join')
@@ -1451,6 +1475,7 @@ module Main
     me = view['me']
     enemy = view['enemy']
     return unless me && enemy
+    @net_opponent_rank = rank_from_value(enemy['rank']) if enemy['rank']
     glossary_online_board(view)
     net_attach_wounds('me', me['board'])
     net_attach_wounds('enemy', enemy['board'])
@@ -1515,9 +1540,13 @@ module Main
 
   def online_result_screen(view)
     won = view['winner'] == view['player']
+    # A duel only lifts the rank when the opponent already stood on Expert or
+    # Master: the server hands the foe's rank along with the duel.
+    @net_rank_award ||= rank_after_duel(won, @net_opponent_rank)
     frame('ONLINE DUEL', 'MATCH COMPLETE')
     outcome_heading(won)
     label(640, 390, 'The duel is over.', 18, [0, 170, 170], 1)
+    label(640, 350, "#{translate('RANK')}: #{rank_name(@net_rank_award)}", 18, [0, 255, 255], 1) if @net_rank_award
   end
 
   def outcome_heading(won)
@@ -1681,10 +1710,11 @@ module Main
   def start_run
     return false if @equipped.empty?
     @resume_screen = nil
-    @difficulty ||= :normal
-    @difficulty = :normal if @difficulty == :master && !@master_unlocked
+    @difficulty = difficulty_key(@difficulty)
+    @difficulty = :novice if difficulty_locked?(@difficulty)
     @run_counted = false
     @run_difficulty = @difficulty
+    @run_promotion = nil
     @location_number = 1
     @run_endless = false
     @run_staked_indices = @equipped.dup
@@ -1733,14 +1763,14 @@ module Main
     @run_deck.each { |entry| entry.delete(:wounds) if entry.is_a?(Hash) }
     @draw = @run_deck.shuffle
     @discard = []
-    rules = DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal]
+    rules = difficulty_rules(@run_difficulty)
     @player_hp = rules[:player_hp]
     @battle_health_version = 20
     @enemy_hp = rules[:enemy_hp]
     @enemy_energy = 2
     @enemy_fangs = 0
     @enemy_discard = []
-    @enemy_draw = glossary_offline_enemy_deck
+    @enemy_draw = glossary_offline_enemy_deck(@run_difficulty)
     @enemy_hand = []
     @turn = 1
     @hacker_autoplay_done = false
@@ -1953,17 +1983,14 @@ module Main
           @animation[:source] = :side
         end
       elsif @animation[:type] == :enemy_play
-        choices = (0...LANES).to_a.select { |i| allowed_lane?(@enemy, i) }
-        @animation[:lane] = choices.sample unless choices.empty?
-        if @animation[:lane] && !@enemy_hand.empty?
-          affordable = @enemy_hand.index { |id| CARDS[id][:cost] <= @enemy_energy }
-          if affordable
-            @animation[:id] = @enemy_hand.delete_at(affordable)
-            @animation[:glossary_new] = glossary_discover(@animation[:id])
-            @animation[:cost] = CARDS[@animation[:id]][:cost]
-            @animation[:energy] = @enemy_energy
-            @enemy_energy -= CARDS[@animation[:id]][:cost]
-          end
+        choice = enemy_pick_play(@run_difficulty)
+        if choice
+          @animation[:id] = @enemy_hand.delete_at(choice[0])
+          @animation[:lane] = choice[1]
+          @animation[:glossary_new] = glossary_discover(@animation[:id])
+          @animation[:cost] = CARDS[@animation[:id]][:cost]
+          @animation[:energy] = @enemy_energy
+          @enemy_energy -= CARDS[@animation[:id]][:cost]
         end
       elsif @animation[:type] == :enemy_discard_hand
         @animation[:id] = @enemy_hand.pop

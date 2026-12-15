@@ -77,10 +77,12 @@ module SnakeNestBattleUI
     battle_vertical_label(810, 468, 'TABLE', true)
     battle_vertical_label(918, 634, 'MAIN DECK', true)
     battle_vertical_label(1026, 634, 'SIDE DECK', true)
-    username = (@account_fields && @account_fields[:username]) || ''
-    username = translate('PLAYER') if username.empty?
-    battle_vertical_label(32, 34, editor_chars(username)[0, 24].join, false, false)
-    battle_vertical_label(1238, 672, editor_chars(enemy_name || translate('OPPONENT'))[0, 24].join, true, false)
+    # The rank always rides along in brackets; the offline opponent has none.
+    battle_vertical_label(32, 34, editor_chars(player_tagged_name)[0, 30].join, false, false)
+    foe = enemy_name.to_s
+    foe = translate('OPPONENT') if foe.empty?
+    foe = rank_tagged(foe, rank_from_value(@net_opponent_rank)) if @screen == :online_battle && @net_opponent_rank
+    battle_vertical_label(1238, 672, editor_chars(foe)[0, 30].join, true, false)
   end
 
   # The card being dragged or dealt has already left its visual stack.

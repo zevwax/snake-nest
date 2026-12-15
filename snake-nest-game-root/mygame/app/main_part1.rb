@@ -37,8 +37,8 @@ module Main
   PLAYER_HAND_Y = 58
   ENEMY_HAND_Y = 520
   SIDE_PILE_X = 252
-  # The offline duelist is a named opponent, not a generic "computer".
-  ENEMY_NAME = 'zev'
+  # The offline duelist has no rank and no nickname: it is simply the nest.
+  ENEMY_NAME = 'snake_nest'
   LEFT_PILE_X = 360
   RIGHT_PILE_X = 942
   ENEMY_DISCARD_X = 252
@@ -490,7 +490,8 @@ module Main
     progress_cloud_reset
     release_setup
     @screen = :auth_choice
-    @difficulty = :normal
+    @difficulty = :novice
+    @rank = :novice
     @master_unlocked = false
     @selected = nil
     @drag = nil

@@ -2,6 +2,11 @@
 # Mouse, Hacker and Glitch Hacker follow their own special availability rules.
 module SnakeNestGlossary
   GLOSSARY_STARTER = ['snake', 'double', 'alpha', 'mouse']
+  # The cards the Expert opponent keeps for itself. No reward, no shop and no
+  # lower level ever shows them, so their rules stay unread until a hunt on the
+  # top level finally puts one down on the table.
+  EXPERT_ENEMY_CARDS = ['poison', 'armor', 'cobra', 'masochist', 'anteater', 'moon'].freeze
+  EXPERT_ENEMY_CARDS_IN_DECK = 3
   GLOSSARY_SPECIAL = ['mouse', 'hacker', 'glitch_hacker']
   GLOSSARY_PAGE_SIZE = 14
 
@@ -28,14 +33,25 @@ module SnakeNestGlossary
     (known.shuffle.first(2) + [unseen.sample]).shuffle
   end
 
-  def glossary_offline_enemy_deck
+  def glossary_offline_enemy_deck(difficulty = nil)
     pool = glossary_regular_cards
     known = pool.select { |id| glossary_seen.include?(id) }
     unseen = pool - known
     known = ['snake', 'double', 'alpha'] if known.empty?
+    if difficulty_key(difficulty) == :expert
+      # Only the best opponent reaches for its own, harder cards.
+      deck = (known + known + EXPERT_ENEMY_CARDS.sample(EXPERT_ENEMY_CARDS_IN_DECK) + ['snake']).shuffle
+      deck.insert(rand(deck.length + 1), unseen.sample) unless unseen.empty?
+      return deck
+    end
     deck = (known + known + ['snake', 'snake']).shuffle
     deck.insert(rand(deck.length + 1), unseen.sample) unless unseen.empty?
     deck
+  end
+
+  # A card that belongs to the Expert opponent survives a reload untouched.
+  def expert_enemy_card?(id)
+    EXPERT_ENEMY_CARDS.include?(id) && difficulty_key(@run_difficulty) == :expert
   end
 
   # A pre-feature save may have multiple unknown cards in the opponent's
@@ -50,6 +66,7 @@ module SnakeNestGlossary
     used = false
     [@enemy_hand, @enemy_draw].each do |deck|
       deck.map! do |id|
+        next id if expert_enemy_card?(id)
         if !active_card?(id)
           known.sample
         elsif pool.include?(id) && !glossary_seen.include?(id)
@@ -127,13 +144,18 @@ module SnakeNestGlossary
     end
   end
 
+  # A card only the Expert opponent plays earns its page once it was seen.
+  def glossary_page_ids
+    SnakeNestResourceCards::ACTIVE_CARDS + EXPERT_ENEMY_CARDS.select { |id| glossary_seen.include?(id) }
+  end
+
   def glossary_screen
     frame('GLOSSARY', '')
     label(640, 655, 'GLOSSARY', 18, [0, 220, 220], 1)
     # A shared dark backing makes a genuinely black silhouette visible without
     # revealing its name, artwork, stats, or tooltip.
     rect(160, 175, 960, 440, [0, 35, 35], 235)
-    ids = SnakeNestResourceCards::ACTIVE_CARDS
+    ids = glossary_page_ids
     @glossary_page ||= 0
     last = [((ids.length - 1) / GLOSSARY_PAGE_SIZE).to_i, 0].max
     @glossary_page = [[@glossary_page, 0].max, last].min

@@ -128,8 +128,10 @@ module SnakeNestProgressCloud
     @counted_started_match_token = nil
     @run_counted = false
     @counted_match_token = nil
-    @difficulty = :normal
+    @difficulty = :novice
     @master_unlocked = false
+    @rank = :novice
+    @run_promotion = nil
     @master_volume = Main::DEFAULT_VOLUMES[:master]
     @music_volume = Main::DEFAULT_VOLUMES[:music]
     @sfx_volume = Main::DEFAULT_VOLUMES[:effects]
@@ -166,7 +168,13 @@ module SnakeNestProgressCloud
     raise 'Invalid ambient' if snapshot.key?(:ambient_volume) && !(snapshot[:ambient_volume].is_a?(Integer) && snapshot[:ambient_volume].between?(0, 100))
     # Master arrived later than music/sfx, so old saves simply omit it.
     raise 'Invalid master' if snapshot.key?(:master_volume) && !(snapshot[:master_volume].is_a?(Integer) && snapshot[:master_volume].between?(0, 100))
-    raise 'Invalid difficulty' unless [:easy, :normal, :hard, :master].include?(snapshot[:difficulty]) && [true, false].include?(snapshot[:master_unlocked])
+    # The four levels were renamed in version 29; the old keys still load.
+    raise 'Invalid difficulty' unless (Main::DIFFICULTY_ORDER + Main::DIFFICULTY_ALIASES.keys).include?(snapshot[:difficulty]) && [true, false].include?(snapshot[:master_unlocked])
+    raise 'Invalid rank' unless snapshot[:rank].nil? || SnakeNestRanks::RANKS.include?(snapshot[:rank])
+    # Rewrite the names and carry a save from before ranks into the ladder.
+    snapshot[:difficulty] = difficulty_key(snapshot[:difficulty])
+    snapshot[:run_difficulty] = difficulty_key(snapshot[:run_difficulty]) unless snapshot[:run_difficulty].nil?
+    snapshot[:rank] ||= (snapshot[:master_unlocked] ? :senior : :novice)
     raise 'Invalid language' if snapshot.key?(:language) && !['en', 'ru'].include?(snapshot[:language])
     raise 'Invalid screen' unless PROGRESS_SCREENS.include?(snapshot[:screen])
     raise 'Invalid resume screen' unless snapshot[:resume_screen].nil? || PROGRESS_SCREENS.include?(snapshot[:resume_screen])
@@ -219,15 +227,17 @@ module SnakeNestProgressCloud
   # damage already taken instead of the raw number: version 19 saves still
   # need the enemy side converted, older saves need both sides. The stamp
   # keeps a save from being converted twice.
-  OLD_PLAYER_HEALTH = { easy: 12, normal: 9, hard: 8, master: 7 }
-  OLD_ENEMY_HEALTH = { easy: 7, normal: 9, hard: 11, master: 13 }
+  OLD_PLAYER_HEALTH = { easy: 12, normal: 9, hard: 8, master: 7,
+                        basics: 12, novice: 9, senior: 8, expert: 7 }
+  OLD_ENEMY_HEALTH = { easy: 7, normal: 9, hard: 11, master: 13,
+                       basics: 7, novice: 9, senior: 11, expert: 13 }
 
   def migrate_battle_player_health
     version = @battle_health_version
     return false unless version.nil? || version == 19
     return false unless @screen == :battle || @resume_screen == :battle
     return false unless @player_hp.is_a?(Numeric)
-    difficulty = @run_difficulty || :normal
+    difficulty = difficulty_key(@run_difficulty)
     if version.nil?
       wounds = [(OLD_PLAYER_HEALTH[difficulty] || 9) - @player_hp.to_i, 0].max
       @player_hp = [9 - wounds, 0].max
