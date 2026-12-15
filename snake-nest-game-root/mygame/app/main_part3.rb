@@ -279,6 +279,9 @@ module Main
     p = card_target_primitives(target_name)
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/card_frame.png', scale_quality_enum: 0 }
     resource_card_art(p, id)
+    # The wounds the card has taken are part of its own face: under the name and
+    # the stats, cut off by the card's texture, and carried by every copy of it.
+    card_wound_blots(p, entry, board_unit || die_unit)
 
     card_vertical_name(p, translate(data[:name]))
 
@@ -369,7 +372,7 @@ module Main
   end
 
   def battle_screen
-    battle_table(@enemy_hp, @player_hp, phase_visible_energy(@enemy_energy, true, false), phase_visible_energy(@energy, false, false), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), ENEMY_NAME, @enemy_fangs || 0, @fangs || 0, (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:enemy_hp], (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:player_hp])
+    battle_table(@enemy_hp, @player_hp, phase_visible_energy(@enemy_energy, true, false), phase_visible_energy(@energy, false, false), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), ENEMY_NAME, @enemy_fangs || 0, @fangs || 0, (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:enemy_hp], (DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal])[:player_hp], @discard[-1])
     LANES.times do |i|
       x = board_lane_x(i)
       if @enemy[i]

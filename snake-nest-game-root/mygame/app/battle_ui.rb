@@ -105,6 +105,60 @@ module SnakeNestBattleUI
     card(-200, -200, id, false, false, Main::CARD_W, Main::CARD_H, nil, false, online ? nil : entry, nil, :draw_preview)
   end
 
+  # A wound of the drop: one blot for every wound token the card took. The blot
+  # is drawn into the card's own 43x67 texture, so the card itself cuts off what
+  # hangs over its edge, and the mark turns and travels with the card wherever
+  # it goes: the hand, the board, the discard. The blot is in card pixels, a
+  # third of the card wide, so several of them fit on one face.
+  CARD_WOUND_PATH = 'sprites/nest/resources_c1f3ec3/card_wound.png'
+  CARD_WOUND_W = 22
+  CARD_WOUND_H = 16
+  CARD_WOUND_LIMIT = 8
+
+  # One blot per wound token, at a random spot of the card and a random angle.
+  def card_new_wounds(count)
+    marks = []
+    count.to_i.times do
+      break if marks.length >= CARD_WOUND_LIMIT
+      marks << { x: rand(Main::CARD_TARGET_W) - (CARD_WOUND_W / 2),
+                 y: rand(Main::CARD_TARGET_H) - (CARD_WOUND_H / 2),
+                 angle: rand(360) }
+    end
+    marks
+  end
+
+  # The marks sit on the card itself, so they survive every move it makes.
+  def card_add_wounds(card, count)
+    return [] if count.to_i <= 0 || !card.is_a?(Hash)
+    marks = card[:wounds] || (card[:wounds] = [])
+    marks.concat(card_new_wounds([count.to_i, CARD_WOUND_LIMIT - marks.length].min))
+    entry = card[:entry]
+    entry[:wounds] = marks if entry.is_a?(Hash) && !entry.equal?(card)
+    marks
+  end
+
+  # The blots of a card, wherever the caller holds it: the unit of this match or
+  # the run card it was dealt from.
+  def card_wound_marks(*sources)
+    sources.each do |source|
+      next unless source.is_a?(Hash)
+      marks = source[:wounds]
+      return marks if marks.is_a?(Array) && !marks.empty?
+      nested = source[:entry]
+      next unless nested.is_a?(Hash)
+      marks = nested[:wounds]
+      return marks if marks.is_a?(Array) && !marks.empty?
+    end
+    []
+  end
+
+  def card_wound_blots(primitives, *sources)
+    card_wound_marks(*sources).each do |mark|
+      primitives << { x: mark[:x], y: mark[:y], w: CARD_WOUND_W, h: CARD_WOUND_H,
+        angle: mark[:angle], path: CARD_WOUND_PATH, scale_quality_enum: 0 }
+    end
+  end
+
   def card_wound_tokens(primitives, unit)
     return unless unit
     hp = unit[:hp] || unit['hp']

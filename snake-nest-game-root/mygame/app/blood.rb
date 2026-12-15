@@ -12,8 +12,9 @@ module SnakeNestBlood
   # Four splashes past the victim, a beat apart, each one further away.
   SPLASHES = 4
   SPLASH_TICKS = 7
-  # Wide enough that the four splashes read as four, not as one long smear.
-  SPLASH_STEP = 12
+  # Wide enough that the four splashes read as four, not as one long smear, and
+  # short enough that the spray stays near the card that took the blow.
+  SPLASH_STEP = 6
   # A drop is a small ellipse stretched along the vertical.
   DOT_RX = 2
   DOT_RY = 3

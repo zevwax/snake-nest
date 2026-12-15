@@ -6627,6 +6627,109 @@ def test_a_blow_leaves_blood_past_the_slot_it_hits args, assert
               'the blood flies past the slot that was hit'
 end
 
+def test_a_blow_sprays_half_as_far_as_the_card_it_hits args, assert
+  game = new_game
+  game.clear_blood
+  queued = game.blood_from_slots(1, Main::PLAYER_ROW_Y, 1, Main::ENEMY_ROW_Y, 0)
+  centre_x, centre_y = game.blood_slot_centre(1, Main::ENEMY_ROW_Y)
+  # Past the edge of the slot the spray travels 6, 12, 18 and 24 sprite pixels:
+  # half of the 12 to 48 it covered before, so it stays near the card it hit.
+  distances = queued.map { |splash| (splash[:y] - centre_y).abs }
+  edge = Main::CARD_H / (2.0 * SnakeNestBlood::SCALE)
+  assert.equal! [6, 12, 18, 24], distances.map { |distance| (distance - edge).round }
+  assert.equal! (1..4).map { |step| edge + (SnakeNestBlood::SPLASH_STEP * step) },
+                distances
+  assert.equal! 6, SnakeNestBlood::SPLASH_STEP
+end
+
+def test_a_wound_token_leaves_a_blot_on_the_card args, assert
+  game = new_game
+  game.tick args
+  entry = { id: 'snake', foil: false }
+  victim = game.make_unit('snake', false, 5, entry)
+  player = [nil, game.make_unit('snake'), nil, nil, nil, nil]
+  enemy = [nil, victim, nil, nil, nil, nil]
+  game.instance_variable_set(:@player, player)
+  game.instance_variable_set(:@enemy, enemy)
+  game.instance_variable_set(:@discard, [])
+  game.instance_variable_set(:@enemy_discard, [])
+  game.clear_blood
+  assert.equal! nil, victim[:wounds]
+  game.attack_one(player, enemy, false, 1, 1)
+  damage = 5 - victim[:hp]
+  assert.true! damage > 0
+  marks = victim[:wounds]
+  assert.equal! damage, marks.length
+  # One blot per wound token, each at its own spot and its own angle.
+  assert.equal! marks, victim[:entry][:wounds]
+  assert.true! marks.all? { |mark| mark[:angle].is_a?(Integer) && mark[:angle] >= 0 && mark[:angle] < 360 }
+  assert.true! marks.all? { |mark| mark[:x] >= -11 && mark[:x] <= 31 && mark[:y] >= -8 && mark[:y] <= 50 }
+  # A card that is hit twice keeps both blots.
+  game.attack_one(player, enemy, false, 1, 1) while enemy[1] && victim[:hp] > 0
+  assert.true! victim[:wounds].length >= marks.length
+end
+
+def test_a_card_keeps_its_blots_wherever_it_goes args, assert
+  game = new_game
+  game.tick args
+  entry = { id: 'snake', foil: false }
+  unit = game.make_unit('snake', false, 5, entry)
+  game.card_add_wounds(unit, 2)
+  marks = unit[:wounds]
+  assert.equal! 2, marks.length
+  # The blots are drawn into the card's own 43x67 texture, so the card is the
+  # mask: what hangs over its edge is cut off, and the marks turn with it.
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_card_0].primitives.clear
+  game.card(100, 100, 'snake', false, false, 101, 141, 5, true, unit[:entry], unit)
+  blots = args.outputs[:nest_card_0].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('card_wound.png') }
+  assert.equal! 2, blots.length
+  assert.equal! marks.map { |mark| [mark[:x], mark[:y], mark[:angle]] },
+                blots.map { |blot| [blot[:x], blot[:y], blot[:angle]] }
+  assert.equal! [22, 16], [blots[0][:w], blots[0][:h]]
+  # The blots live on the card data, so the discard pile draws them too.
+  discard = game.copy_run_card(unit[:entry])
+  assert.equal! 2, discard[:wounds].length
+  assert.true! !discard[:wounds][0].equal?(marks[0]), 'the discard owns its copy of the marks'
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_card_0].primitives.clear
+  game.pile(Main::RIGHT_PILE_X, Main::PLAYER_HAND_Y, 'DISCARD', 1, 'snake', false, false, discard)
+  assert.equal! 2, args.outputs[:nest_card_0].primitives.count { |p| p.is_a?(Hash) && p[:path].to_s.end_with?('card_wound.png') }
+end
+
+def test_an_online_duel_hands_the_blots_back_to_its_lane args, assert
+  game = new_game
+  marks = game.net_remember_wounds('enemy', 1, { 'id' => 'snake' }, 2)
+  assert.equal! 2, marks.length
+  board = [{ 'id' => 'mouse' }, { 'id' => 'snake' }]
+  game.net_attach_wounds('enemy', board)
+  assert.equal! nil, board[0][:wounds]
+  assert.equal! marks, board[1][:wounds]
+  # The server replaces the unit, so the marks come back from the lane.
+  board[1] = { 'id' => 'snake', 'hp' => 2 }
+  game.net_attach_wounds('enemy', board)
+  assert.equal! marks, board[1][:wounds]
+  # A different card in the same lane starts clean.
+  board[1] = { 'id' => 'cobra' }
+  game.net_attach_wounds('enemy', board)
+  assert.equal! nil, board[1][:wounds]
+end
+
+def test_a_new_match_starts_without_blots args, assert
+  game = new_game
+  game.tick args
+  wounded = { id: 'snake', foil: false, wounds: [{ x: 1, y: 2, angle: 3 }] }
+  game.instance_variable_set(:@run_deck, [wounded, { id: 'mouse', foil: false }])
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_battle
+  assert.equal! nil, wounded[:wounds]
+  # The next blow marks the card again.
+  unit = game.make_unit('snake', false, 5, wounded)
+  game.card_add_wounds(unit, 1)
+  assert.equal! 1, unit[:wounds].length
+end
+
 def test_blood_starts_clean_with_every_match args, assert
   game = new_game
   game.instance_variable_set(:@foils, Main::STARTER.dup)

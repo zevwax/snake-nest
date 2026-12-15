@@ -710,13 +710,13 @@ module Main
     @render_enemy_card = previous
   end
 
-  def pile(x, y, title, count, top_id = nil, top_foil = false, enemy = false)
+  def pile(x, y, title, count, top_id = nil, top_foil = false, enemy = false, top_entry = nil)
     # Pile positions and card dimensions follow the battle layout spreadsheet.
     if top_id && CARDS[top_id]
       if enemy
-        enemy_card(x, y, top_id, top_foil, false, CARD_W, CARD_H)
+        enemy_card(x, y, top_id, top_foil, false, CARD_W, CARD_H, nil, false, top_entry)
       else
-        card(x, y, top_id, top_foil, false, CARD_W, CARD_H)
+        card(x, y, top_id, top_foil, false, CARD_W, CARD_H, nil, true, top_entry)
       end
     elsif count && count > 0
       # Only the top card of the pile answers the pointer, and the opponent's
@@ -738,7 +738,7 @@ module Main
     (HAND_LEFT + index * spacing).round
   end
 
-  def battle_table(enemy_hp, player_hp, enemy_energy, player_energy, enemy_hand_count, enemy_deck_count, enemy_discard_id, player_deck_count, player_discard_id, player_discard_foil = false, enemy_name = nil, enemy_rubies = nil, player_rubies = nil, enemy_max_hp = 9, player_max_hp = 9)
+  def battle_table(enemy_hp, player_hp, enemy_energy, player_energy, enemy_hand_count, enemy_deck_count, enemy_discard_id, player_deck_count, player_discard_id, player_discard_foil = false, enemy_name = nil, enemy_rubies = nil, player_rubies = nil, enemy_max_hp = 9, player_max_hp = 9, player_discard_entry = nil)
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: SnakeNestBlood::SPRITE, scale_quality_enum: 0 }
     # The blood is part of the table surface: it stains the art itself, so it is
     # drawn straight after it and under the boxes, the tokens and every card.
@@ -755,7 +755,7 @@ module Main
     n.times { |i| card_back(enemy_hand_card_x(i, n), ENEMY_HAND_Y, CARD_W, CARD_H, true) }
     pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', visible_main_deck_count(player_deck_count, @screen == :online_battle))
     card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_player)
-    pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil)
+    pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil, false, player_discard_entry)
     battle_blueprint_captions(enemy_name, enemy_rubies, player_rubies)
     battle_blueprint_tokens(enemy_hp, player_hp, enemy_energy, player_energy, enemy_max_hp, player_max_hp)
   end
@@ -948,6 +948,24 @@ module Main
 
   def render_card_tooltip
     resource_render_tooltip(@tooltip)
+  end
+
+  # The server view says nothing about wounds, so a duel keeps the blots of a
+  # lane on the side of its own client and hands them back to the card by name.
+  def net_remember_wounds(side, lane, victim, damage)
+    key = "#{side}:#{lane}:#{victim['id']}"
+    @net_wound_marks ||= {}
+    @net_wound_marks[key] = ((@net_wound_marks[key] || []) + card_new_wounds(damage)).last(CARD_WOUND_LIMIT)
+    @net_wound_marks[key]
+  end
+
+  def net_attach_wounds(side, board)
+    return unless @net_wound_marks
+    (board || []).each_with_index do |unit, lane|
+      next unless unit.is_a?(Hash)
+      marks = @net_wound_marks["#{side}:#{lane}:#{unit['id']}"]
+      unit[:wounds] = marks if marks.is_a?(Array) && !marks.empty?
+    end
   end
 
   # The server journals every committed state transition. These copies are
@@ -1164,6 +1182,7 @@ module Main
       result[:dice] = entry[:dice] if entry[:dice]
       result[:attack_multiplier] = entry[:attack_multiplier] if entry[:attack_multiplier]
       result[:sigils] = entry[:sigils].dup if entry[:sigils]
+      result[:wounds] = entry[:wounds].map { |mark| mark.dup } if entry[:wounds].is_a?(Array)
     end
     result
   end
@@ -1211,6 +1230,7 @@ module Main
       damage = [damage - 1, 0].max if CARDS[victim['id']][:sigil] == 'ARMOR' && data[:sigil] != 'POISON'
       damage = victim['hp'] if data[:sigil] == 'POISON' && damage > 0
       victim['hp'] -= damage
+      net_remember_wounds(other, target_lane, victim, damage)
       if victim['hp'] <= 0
         if other == 'me'
           @net_visual['me']['discard'] << victim['id']
@@ -1323,6 +1343,7 @@ module Main
     # A new duel starts on a clean table, like an offline fight.
     if @net_token != @blood_match_token
       clear_blood
+      @net_wound_marks = {}
       @blood_match_token = @net_token
     end
     waiting_for_history = @net_history_due || (@net_request && @net_op == 'history')
@@ -1336,6 +1357,8 @@ module Main
     enemy = view['enemy']
     return unless me && enemy
     glossary_online_board(view)
+    net_attach_wounds('me', me['board'])
+    net_attach_wounds('enemy', enemy['board'])
     @phase_draw_choice = false if view['turn'] != view['player']
     my_turn = view['turn'] == view['player'] && !online_animating? && !@net_history_due
     battle_table(enemy['hp'], me['hp'], phase_visible_energy(enemy['energy'], true, true), phase_visible_energy(me['energy'], false, true), enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1], true, enemy['username'], enemy['rubies'] || 0, me['rubies'] || 0)
@@ -1611,6 +1634,8 @@ module Main
     @player = Array.new(LANES)
     @enemy = Array.new(LANES)
     @hand = []
+    # A blot belongs to the match that drew it: every card starts this one clean.
+    @run_deck.each { |entry| entry.delete(:wounds) if entry.is_a?(Hash) }
     @draw = @run_deck.shuffle
     @discard = []
     rules = DIFFICULTIES[@run_difficulty || :normal] || DIFFICULTIES[:normal]
@@ -1711,6 +1736,7 @@ module Main
       damage = [damage - sigil_count(victim, 'ARMOR'), 0].max if sigil_count(unit, 'POISON') == 0
       damage = victim[:hp] if sigil_count(unit, 'POISON') > 0 && damage > 0
       victim[:hp] -= damage
+      card_add_wounds(victim, damage)
       if victim[:hp] <= 0
         if @record_wounds
           @dying << { unit: victim, lane: target_lane, target: enemy_side ? :player : :enemy, elapsed: 0 }
