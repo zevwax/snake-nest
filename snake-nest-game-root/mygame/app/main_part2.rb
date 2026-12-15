@@ -360,7 +360,25 @@ module Main
     @hunt_resume_screen = nil
     @resume_screen = nil
     @hunt_pause = nil
+    @hunt_pause_on_arrival = nil
     switch_screen(destination)
+  end
+
+  # A hunt that opened the settings comes back with its pause standing: the
+  # settings are always one crumb away from the hunt they belong to.
+  def hunt_resume_pause
+    destination = @hunt_resume_screen
+    return unless destination
+    @hunt_resume_screen = nil
+    @resume_screen = nil
+    @hunt_pause_on_arrival = true
+    switch_screen(destination)
+  end
+
+  def hunt_pause_arrive
+    return unless @hunt_pause_on_arrival
+    @hunt_pause_on_arrival = nil
+    @hunt_pause = :menu if hunt_screen?
   end
 
   def sound_settings_screen

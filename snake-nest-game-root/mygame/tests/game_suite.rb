@@ -985,12 +985,13 @@ def test_location_routes_and_motion args, assert
   game.update_map_motion
   assert.equal! :skull1, game.take_map_arrival
   assert.equal! nil, game.take_map_arrival
-  # The door stays visited, so the route back to it closes.
-  assert.equal! [:skull2], game.map_available
+  # The door stays visited, so the route back to it closes; the first skull
+  # forks to the second one and across to the second bonus.
+  assert.equal! [:skull2, :bonus2], game.map_available
   game.map_choose(:skull2)
   60.times { game.update_map_motion }
   assert.equal! :skull2, game.take_map_arrival
-  assert.equal! [:boss], game.map_available, 'the upper route ends on the boss'
+  assert.equal! [:boss, :bonus1], game.map_available, 'the upper route ends on the boss and forks across'
   game.map_choose(:boss)
   60.times { game.update_map_motion }
   assert.equal! :boss, game.take_map_arrival
@@ -1036,7 +1037,7 @@ def test_playable_map_shop_and_boss_loop args, assert
   game.switch_screen(:shop)
   game.leave_shop
   assert.equal! :map, game.instance_variable_get(:@screen), 'the shop hands the map back'
-  assert.equal! [:skull2], game.map_available
+  assert.equal! [:skull2, :bonus2], game.map_available
   game.map_choose(:skull2)
   60.times { game.update_map_motion }
   game.enter_map_node(game.take_map_arrival)
@@ -1285,9 +1286,9 @@ def test_map_conduit_is_a_thick_band_under_the_boxes args, assert
   prims = args.outputs[:nest_scene].primitives
   width = SnakeNestMapScreen::CONNECTOR_WIDTH
   bands = prims.select { |p| p.is_a?(Hash) && p[:path] == :solid && p[:h] == width }
-  # One band per edge of the lens, and each is as thick as the drop says: a
-  # :line primitive used to collapse the conduit to a single pixel.
-  assert.equal! 7, bands.length
+  # One band per edge of the lens, crossroads included, and each is as thick as
+  # the drop says: a :line primitive used to collapse the conduit to a single pixel.
+  assert.equal! 9, bands.length
   bands.each do |band|
     assert.equal! width, band[:h]
     assert.equal! 0, band[:r]
@@ -1320,7 +1321,7 @@ def test_map_bonus_branch_skips_the_first_battle args, assert
   game.enter_map_node(game.take_map_arrival)
   assert.equal! :bonus, game.instance_variable_get(:@screen), 'the lower left star is a bonus'
   game.complete_bonus
-  assert.equal! [:bonus2], game.map_available, 'the two bonus stars chain together'
+  assert.equal! [:bonus2, :skull2], game.map_available, 'the two bonus stars chain together'
   game.map_choose(:bonus2)
   60.times { game.update_map_motion }
   game.enter_map_node(game.take_map_arrival)
@@ -6280,7 +6281,7 @@ def test_breadcrumbs_stay_above_the_transition_fade args, assert
   # path there instead of a play path.
   game.instance_variable_set(:@screen, :battle)
   assert.true! game.breadcrumb_overlay(false).length > 10
-  assert.equal! %w[SN MENU HUNT], game.breadcrumb_path.map { |crumb| crumb[0] }
+  assert.equal! ['SN', 'PAUSE MENU', 'HUNT'], game.breadcrumb_path.map { |crumb| crumb[0] }
 end
 
 def test_vertical_breadcrumbs_rotate_and_link_from_bottom args, assert
@@ -6665,7 +6666,12 @@ def test_a_wound_token_leaves_a_blot_on_the_card args, assert
   # One blot per wound token, each at its own spot and its own angle.
   assert.equal! marks, victim[:entry][:wounds]
   assert.true! marks.all? { |mark| mark[:angle].is_a?(Integer) && mark[:angle] >= 0 && mark[:angle] < 360 }
-  assert.true! marks.all? { |mark| mark[:x] >= -11 && mark[:x] <= 31 && mark[:y] >= -8 && mark[:y] <= 50 }
+  # The spot is random inside the card's own 43x67 texture: the blot hangs over
+  # the edge by half of itself at most, on both axes.
+  wound_w = SnakeNestBattleUI::CARD_WOUND_W / 2
+  wound_h = SnakeNestBattleUI::CARD_WOUND_H / 2
+  assert.true! marks.all? { |mark| mark[:x] >= -wound_w && mark[:x] <= Main::CARD_TARGET_W - 1 - wound_w }
+  assert.true! marks.all? { |mark| mark[:y] >= -wound_h && mark[:y] <= Main::CARD_TARGET_H - 1 - wound_h }
   # A card that is hit twice keeps both blots.
   game.attack_one(player, enemy, false, 1, 1) while enemy[1] && victim[:hp] > 0
   assert.true! victim[:wounds].length >= marks.length
@@ -6930,7 +6936,7 @@ def test_the_hunt_keeps_its_breadcrumbs_on_every_screen args, assert
   game.tick args
   [:map, :battle, :shop, :bonus, :encounter_result, :run_victory, :result].each do |screen|
     game.instance_variable_set(:@screen, screen)
-    assert.equal! %w[SN MENU HUNT], game.breadcrumb_path.map { |crumb| crumb[0] }
+    assert.equal! ['SN', 'PAUSE MENU', 'HUNT'], game.breadcrumb_path.map { |crumb| crumb[0] }
     assert.true! game.breadcrumb_overlay(false).length > 10, "no strip on #{screen}"
   end
   game.instance_variable_set(:@screen, :online_battle)
@@ -6992,7 +6998,7 @@ def test_the_hunt_pause_has_continue_surrender_and_settings args, assert
   assert.equal! :map, game.instance_variable_get(:@hunt_resume_screen)
   assert.equal! :settings, game.instance_variable_get(:@transition)[:to]
   game.instance_variable_set(:@screen, :settings)
-  assert.equal! %w[SN MENU HUNT SETTINGS], game.breadcrumb_path.map { |crumb| crumb[0] }
+  assert.equal! ['SN', 'PAUSE MENU', 'SETTINGS'], game.breadcrumb_path.map { |crumb| crumb[0] }
   game.breadcrumb_navigate(:map)
   assert.equal! nil, game.instance_variable_get(:@hunt_resume_screen)
 end
@@ -7003,7 +7009,7 @@ def test_the_settings_of_a_paused_hunt_lead_back_into_it args, assert
   game.instance_variable_set(:@in_tick, true)
   game.instance_variable_set(:@screen, :settings)
   game.instance_variable_set(:@hunt_resume_screen, :battle)
-  assert.equal! %w[SN MENU HUNT SETTINGS], game.breadcrumb_path.map { |crumb| crumb[0] }
+  assert.equal! ['SN', 'PAUSE MENU', 'SETTINGS'], game.breadcrumb_path.map { |crumb| crumb[0] }
   game.instance_variable_set(:@click, TestClick.new(640, 88))
   game.hunt_settings_back
   assert.equal! :battle, game.instance_variable_get(:@transition)[:to]
@@ -7016,4 +7022,55 @@ def test_the_settings_of_a_paused_hunt_lead_back_into_it args, assert
   game.hunt_pause_overlay
   assert.true! scene.length > 10
   assert.true! scene.any? { |p| p.is_a?(Hash) && [p[:x], p[:y], p[:w], p[:h], p[:a]] == [0, 0, 1280, 720, 190] }
+end
+
+def test_the_map_forks_from_the_first_battle_and_the_first_bonus args, assert
+  game = new_game
+  game.tick args
+  game.new_location
+  game.map_choose(:skull1)
+  60.times { game.update_map_motion }
+  game.take_map_arrival
+  assert.equal! [:skull2, :bonus2], game.map_available, 'the first battle forks to the second bonus'
+  game.new_location
+  game.map_choose(:bonus1)
+  60.times { game.update_map_motion }
+  game.take_map_arrival
+  assert.equal! [:bonus2, :skull2], game.map_available, 'the first bonus forks to the second battle'
+  # Both crossroads are dashed routes of their own, drawn over the lens.
+  game.instance_variable_set(:@screen, :map)
+  scene = []
+  game.instance_variable_set(:@scene_primitive_target, scene)
+  game.map_route(:skull1, :bonus2)
+  assert.true! scene.length > 2
+  scene.clear
+  game.map_route(:bonus1, :skull2)
+  assert.true! scene.length > 2
+end
+
+def test_the_pause_menu_is_its_own_crumb args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, true)
+  game.instance_variable_set(:@screen, :map)
+  assert.equal! ['SN', 'PAUSE MENU', 'HUNT'], game.breadcrumb_path.map { |crumb| crumb[0] }
+  [:menu, :surrender].each do |state|
+    game.instance_variable_set(:@hunt_pause, state)
+    assert.equal! ['SN', 'PAUSE MENU'], game.breadcrumb_path.map { |crumb| crumb[0] }
+  end
+  game.instance_variable_set(:@hunt_pause, nil)
+  # The settings hang off the pause, and the pause crumb returns into it.
+  game.instance_variable_set(:@screen, :settings)
+  game.instance_variable_set(:@hunt_resume_screen, :map)
+  assert.equal! ['SN', 'PAUSE MENU', 'SETTINGS'], game.breadcrumb_path.map { |crumb| crumb[0] }
+  game.breadcrumb_navigate(:menu)
+  assert.equal! :map, game.instance_variable_get(:@transition)[:to]
+  32.times { game.advance_transition }
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  assert.equal! :menu, game.instance_variable_get(:@hunt_pause), 'the crumb lands back in the pause'
+  # Everywhere else the same crumb is the main menu.
+  game.instance_variable_set(:@hunt_pause, nil)
+  game.instance_variable_set(:@hunt_resume_screen, nil)
+  game.instance_variable_set(:@screen, :deck)
+  assert.equal! ['SN', 'MENU', 'DECK'], game.breadcrumb_path.map { |crumb| crumb[0] }
 end

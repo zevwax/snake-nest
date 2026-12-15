@@ -69,10 +69,14 @@ module Main
     bonus1: { x: 410, y: 249, art: nil, description: 'A bonus encounter.' },
     bonus2: { x: 667, y: 246, art: nil, description: 'A bonus encounter.' }
   }
-  # A lens: the two routes leave the left door together and meet on the boss.
-  MAP_EDGES = { door_in: [:skull1, :bonus1], skull1: [:door_in, :skull2], skull2: [:skull1, :boss],
-                boss: [:skull2, :bonus2, :door_out], bonus1: [:door_in, :bonus2],
-                bonus2: [:bonus1, :boss], door_out: [:boss] }
+  # A lens with two crossroads: the two routes leave the left door together and
+  # meet on the boss, and every inner node also reaches across to the far one, so
+  # the first battle forks to the second bonus and the first bonus forks to the
+  # second battle.
+  MAP_EDGES = { door_in: [:skull1, :bonus1], skull1: [:door_in, :skull2, :bonus2],
+                skull2: [:skull1, :boss, :bonus1], boss: [:skull2, :bonus2, :door_out],
+                bonus1: [:door_in, :bonus2, :skull2], bonus2: [:bonus1, :boss, :skull1],
+                door_out: [:boss] }
   # Every symbol of the drop is drawn at its own size: 49x49 for the single
   # glyphs, wider for the skull and the boss with their shop badge.
   MAP_ART_SIZE = { 'Cardbattle' => [73, 49], 'Bossbattle' => [83, 49] }
@@ -249,11 +253,17 @@ module Main
     primitives
   end
 
-  def hunt_crumbs
-    @hunt_resume_screen ? [['HUNT', @hunt_resume_screen]] : []
+  # The crumb that opens the menu is named after the menu it opens: during a hunt
+  # that is the pause of the hunt, everywhere else the main menu.
+  PAUSE_CRUMB = 'PAUSE MENU'.freeze
+
+  def menu_crumb
+    [@hunt_resume_screen ? PAUSE_CRUMB : 'MENU', :menu]
   end
 
   def breadcrumb_path
+    # The pause of a hunt is a level of its own in the strip.
+    return [['SN', :auth_choice], [PAUSE_CRUMB, :menu]] if @hunt_pause
     root = [['SN', :auth_choice]]
     case @screen
     when :auth_choice then root
@@ -262,25 +272,26 @@ module Main
     when :account_password then root + [['SIGN IN', :account_login], ['PASSWORD', :account_password]]
     when :accounts, :account_loading then root + [['ACCOUNTS', :accounts]]
     when :account_devices then root + [['MENU', :menu], ['ACCOUNT', :account_settings], ['TRUSTED DEVICES', :account_devices]]
+    # The whole hunt reads SN > PAUSE MENU > HUNT, its result screens included.
+    when :map, :battle, :shop, :bonus, :encounter_result, :run_victory, :result
+      root + [[PAUSE_CRUMB, :menu], ['HUNT', @screen]]
     else
-      root += [['MENU', :menu]]
+      root += [menu_crumb]
       case @screen
       when :menu then root
       when :account_settings
         root += [['SETTINGS', :settings]] if @profile_return == :settings
         root + [['ACCOUNT', :account_settings]]
-      # Settings opened from the pause of a hunt keep the hunt in the strip, so
-      # the way back to it is always one crumb away.
-      when :settings then root + hunt_crumbs + [['SETTINGS', :settings]]
-      when :sound_settings then root + hunt_crumbs + [['SETTINGS', :settings], ['SOUND', :sound_settings]]
+      # Settings opened from the pause of a hunt hang off that pause, and the
+      # crumb above them leads straight back into it.
+      when :settings then root + [['SETTINGS', :settings]]
+      when :sound_settings then root + [['SETTINGS', :settings], ['SOUND', :sound_settings]]
       when :deck then root + [['DECK', :deck]]
       when :glossary then root + [['GLOSSARY', :glossary]]
       when :play then root + [['PLAY', :play]]
       when :difficulty then root + [['PLAY', :play], ['DIFFICULTY', :difficulty]]
       when :voucher_top then root + [['LEADERBOARD', :voucher_top]]
       when :online, :online_battle, :online_result then root + [['PLAY', :play], ['ONLINE', :online]]
-      when :map, :battle, :shop, :bonus, :encounter_result, :run_victory, :result
-        root + [['HUNT', @screen]]
       else root
       end
     end
@@ -292,6 +303,11 @@ module Main
     # hunt, where leaving, surrendering and the settings all live.
     if hunt_screen? && [:auth_choice, :menu].include?(destination)
       hunt_pause_open
+      return
+    end
+    # From the settings, the pause menu crumb leads back into the paused hunt.
+    if destination == :menu && @hunt_resume_screen
+      hunt_resume_pause
       return
     end
     @hunt_resume_screen = nil if destination == @hunt_resume_screen
@@ -347,6 +363,7 @@ module Main
       @drag = nil
       @return_drag = nil
       @screen = destination
+      hunt_pause_arrive
       return
     end
     @drag = nil
@@ -366,6 +383,7 @@ module Main
           new_location(@pending_location)
           @pending_location = nil
         end
+        hunt_pause_arrive
       end
     elsif t[:elapsed] >= TRANSITION_PHASE_TICKS * 3
       @transition = nil
