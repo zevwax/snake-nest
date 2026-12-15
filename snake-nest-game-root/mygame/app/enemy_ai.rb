@@ -71,7 +71,9 @@ module SnakeNestEnemyAI
   # What placing this card in this lane is worth right now.
   def enemy_move_value(id, lane, level)
     data = Main::CARDS[id]
-    attack = data[:atk].to_i + alpha_bonus(@enemy, lane)
+    # The placed card is not on the board yet, so its ALPHA neighbours are
+    # counted here the way attack_one counts them for a card already down.
+    attack = data[:atk].to_i + enemy_lane_alpha(@enemy, lane)
     flying = sigil_count(id, 'FLYING') > 0
     value = 0.0
     enemy_attack_lanes(id, lane).each do |target_lane|
@@ -106,6 +108,14 @@ module SnakeNestEnemyAI
 
   def enemy_victim_hp(victim)
     (victim[:hp] || victim['hp'] || 0).to_i
+  end
+
+  # How much ALPHA stands beside a lane of a board.
+  def enemy_lane_alpha(board, lane)
+    glitch_adjacent_lanes(lane).inject(0) do |sum, other|
+      ally = board && board[other]
+      sum + (ally ? sigil_count(ally, 'ALPHA') : 0)
+    end
   end
 
   # An ALPHA lifts every neighbour: a DOUBLET next to it attacks twice.

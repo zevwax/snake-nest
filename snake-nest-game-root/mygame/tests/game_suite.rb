@@ -6950,6 +6950,11 @@ def test_enemy_ai_expert_plays_the_doublet_alpha_combination args, assert
   assert.equal! 2.0, game.enemy_alpha_gain('alpha', 1)
   assert.equal! 0.0, game.enemy_alpha_gain('alpha', 2)
   # The wall swallows the far diagonal of an edge DOUBLET: two hits become one.
+  # The card still in hand already counts the ALPHA standing beside its lane.
+  game.instance_variable_set(:@enemy, [{ id: 'alpha', hp: 3, max_hp: 3 }, nil, nil, nil])
+  assert.equal! 1, game.enemy_lane_alpha(game.instance_variable_get(:@enemy), 1)
+  assert.true! game.enemy_move_value('double', 1, :expert) > game.enemy_move_value('double', 2, :expert),
+               'a DOUBLET beside an ALPHA hits harder'
   assert.equal! 2, game.enemy_attack_lanes('double', 1).length
   assert.equal! 1, game.enemy_attack_lanes('double', 0).length
   assert.equal! 1, game.enemy_attack_lanes('double', 3).length
