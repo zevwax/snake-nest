@@ -450,14 +450,15 @@ module Main
       sky[:b] = background_tint[2]
     end
     @args.outputs.primitives << sky
-    # Snow falls onto the scenery: above the background frames, below the scene.
-    render_snow(@background_frame_index) unless @transition
+    # Weather falls onto the scenery: above the background frames, below the
+    # scene. Palette #1 snows, every other palette is veiled in fog.
+    render_weather(@background_frame_index) unless @transition
     @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
     alpha = transition_alpha
     @args.outputs.primitives << sky.merge(a: alpha) if alpha > 0
-    # A screen change fades the scenery, but the snowfall is continuous, so the
-    # flakes are composited over the fade and keep falling through it.
-    render_snow(@background_frame_index) if @transition
+    # A screen change fades the scenery, but the weather is continuous, so it is
+    # composited over the fade and keeps moving through it.
+    render_weather(@background_frame_index) if @transition
     # The stamp is composited last, including over fully opaque transitions.
     stamp = build_stamp
     stamp_target = @args.outputs[:nest_build_stamp]

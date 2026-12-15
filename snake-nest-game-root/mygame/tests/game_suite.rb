@@ -4312,6 +4312,96 @@ def test_global_background_is_beneath_every_screen_and_transition args, assert
   end
 end
 
+def test_fog_veils_every_palette_but_the_first args, assert
+  game = new_game
+  game.tick args
+  # Palette #1 is the winter night: it snows and never fogs.
+  assert.equal! Main::DEFAULT_SHIFT, game.hue_shift_degrees
+  assert.equal! true, game.snow_visible?
+  assert.equal! false, game.fog_visible?
+  assert.equal! nil, game.fog_banks
+  # Every other palette is veiled in fog instead.
+  [-25, 20, -10].each do |shift|
+    game.define_singleton_method(:hue_shift_degrees) { shift }
+    assert.equal! false, game.snow_visible?, shift.to_s
+    assert.equal! true, game.fog_visible?, shift.to_s
+    banks = game.fog_banks(0)
+    assert.equal! SnakeNestHue::FOG_LAYERS.length * SnakeNestHue::FOG_OFFSETS.length, banks.length
+    color = game.fog_color
+    assert.true! banks.all? { |bank| bank[:color] == color }, "the fog wears the palette of #{shift}"
+    assert.true! banks.all? { |bank| bank[:w] > 0 && bank[:h] > 0 && bank[:alpha] > 0 }
+  end
+end
+
+def test_fog_sits_between_the_scenery_and_the_scene_like_the_snow args, assert
+  game = new_game
+  game.tick args
+  game.define_singleton_method(:hue_shift_degrees) { 20 }
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@transition, nil)
+  args.outputs[:nest_scene].primitives.clear
+  args.outputs.primitives.clear
+  game.render_scene(false)
+  game.present_scene
+  fog = game.fog_primitives(Kernel.tick_count) || []
+  assert.true! fog.length > 100
+  assert.equal! game.background_frame(Kernel.tick_count), args.outputs.primitives[0][:path]
+  layer = args.outputs.primitives[1, fog.length]
+  assert.equal! fog.length, layer.length
+  assert.true! layer.all? { |p| p[:path] == :solid && p[:h] == SnakeNestHue::FOG_ROW }, 'the fog veils the scenery'
+  assert.equal! :nest_scene, args.outputs.primitives[1 + fog.length][:path], 'and the scene covers it'
+  assert.false! args.outputs.primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('snowflake') }, 'no snow on a fog palette'
+end
+
+def test_fog_drifts_right_very_slowly_and_loops args, assert
+  game = new_game
+  game.tick args
+  game.define_singleton_method(:hue_shift_degrees) { -25 }
+  now = game.fog_banks(600)
+  later = game.fog_banks(660)
+  # A bank that wrapped between the two ticks is measured across its own loop.
+  moved = now.zip(later).map do |before, after|
+    (after[:x] - before[:x]) % (1280 + before[:w])
+  end
+  assert.true! moved.all? { |step| step > 0 }, 'every bank drifts to the right'
+  # A minute of ticks moves the fastest veil eight pixels at most.
+  assert.true! moved.min <= 8 && moved.max <= 8, 'the drift is very slow'
+  assert.true! moved.max > moved.min, 'the veils do not move as one'
+  # A bank that leaves the frame on the right comes back on the left, and after
+  # a full cycle it stands exactly where it stood, so the loop has no seam.
+  first = now[0]
+  speed = SnakeNestHue::FOG_LAYERS[0][:speed]
+  cycle = ((1280 + first[:w]) / speed).round
+  back = game.fog_banks(600 + cycle)[0]
+  assert.true! (back[:x] - first[:x]).abs <= 2, 'one cycle brings the bank home'
+  # No bank is ever drawn away from the frame for long.
+  [0, 5_000, 100_000, 90_000_000].each do |tick|
+    banks = game.fog_banks(tick)
+    assert.true! banks.all? { |bank| bank[:x] >= -bank[:w] && bank[:x] <= 1280 }, tick.to_s
+  end
+end
+
+def test_fog_is_composited_onto_the_background_like_the_snow args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@args, args)
+  game.define_singleton_method(:hue_shift_degrees) { 20 }
+  args.outputs.primitives.clear
+  game.render_weather(0)
+  drawn = args.outputs.primitives
+  assert.true! drawn.length > 100, 'the fog covers the sky with rows'
+  assert.false! drawn.any? { |p| p[:path].to_s.include?('snowflake') }, 'no snow on a fog palette'
+  assert.true! drawn.all? { |p| p[:path] == :solid && p[:h] == SnakeNestHue::FOG_ROW && p[:a].to_i > 0 && p[:w] > 0 }
+  assert.true! drawn.all? { |p| p[:y] >= 0 && p[:y] < 720 && p[:x] < 1280 }, 'the fog stays in the frame'
+  # Palette #1 keeps its snow and draws no fog at all.
+  game.define_singleton_method(:hue_shift_degrees) { Main::DEFAULT_SHIFT }
+  args.outputs.primitives.clear
+  game.render_weather(0)
+  drawn = args.outputs.primitives
+  assert.true! drawn.length > 0
+  assert.true! drawn.all? { |p| p[:path].to_s.include?('snowflake') }, 'palette #1 keeps its snow'
+end
+
 def test_background_pauses_and_resumes_without_skipping_in_both_battles args, assert
   [:battle, :online_battle].each do |battle|
     game = new_game

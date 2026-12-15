@@ -202,17 +202,16 @@ module SnakeNestHue
     primitives.each { |primitive| hue_shift_primitive!(primitive) }
   end
 
-  # Snow belongs to the default palette and is composited straight onto the
-  # background frames, so the scene and the HUD cover it. One flake is one game
-  # pixel and it keeps its place in the world of background.gif: the camera
-  # offset of the current frame slides it sideways by its own parallax, while it
-  # falls and wobbles on its own. Nothing repeats, because both the camera and
-  # the fall paths are out of step.
-  # The flakes belong to palette #1. A screen change keeps them falling over the
-  # fade instead of wiping the field out for a moment, so the snowfall is
-  # continuous even between two screens.
+  # Weather belongs to the palette. Palette #1 is the winter night and keeps its
+  # snow; every other palette is veiled in fog instead. Neither layer is part of
+  # the scenery: both are composited straight onto the background frames, so the
+  # scene and the HUD always cover them.
   def snow_visible?
-    hue_shift_degrees == SNOW_SHIFT || !@transition.nil?
+    hue_shift_degrees == SNOW_SHIFT
+  end
+
+  def fog_visible?
+    hue_shift_degrees != SNOW_SHIFT
   end
 
   def snow_flakes(frame_index = 0)
@@ -239,5 +238,97 @@ module SnakeNestHue
     flakes = snow_flakes(frame_index)
     return unless flakes
     flakes.each { |flake| @args.outputs.primitives << flake }
+  end
+
+  # Fog: three veils of drifting banks, each veil at its own pace of a few
+  # pixels per second. A bank leaves the frame on the right and comes back on the
+  # left, so the drift loops without a seam, and the banks differ in width, so
+  # they never wrap at the same moment and the field never blinks. A bank is one
+  # broad dome with two smaller puffs riding on it, which keeps the silhouette
+  # billowy instead of a clean lens.
+  FOG_ROW = 12
+  FOG_TINT = [0, 170, 170]
+  # How far the bank colour leans towards white: fog is pale, not painted.
+  FOG_PALE = 0.72
+  FOG_WIDTHS = [320, 460, 380, 540]
+  FOG_OFFSETS = [0, 380, 760, 1040]
+  # px per tick: the fastest veil crosses the frame in about four minutes.
+  FOG_LAYERS = [
+    { y: 96, h: 168, speed: 0.030, alpha: 38 },
+    { y: 228, h: 192, speed: 0.055, alpha: 30 },
+    { y: 376, h: 216, speed: 0.090, alpha: 22 }
+  ]
+  FOG_PUFFS = [[0.0, 0.0, 1.0, 1.0], [-0.26, 0.22, 0.52, 0.62], [0.28, 0.30, 0.46, 0.55]]
+
+  def fog_color
+    hue_shift_color(FOG_TINT).map { |channel| (channel * (1.0 - FOG_PALE) + 255.0 * FOG_PALE).round }
+  end
+
+  # The banks of this moment: where each one stands and how hard it veils. The
+  # clock is a parameter so the drift can be followed a tick at a time.
+  def fog_banks(tick = Kernel.tick_count)
+    return nil unless fog_visible?
+    color = fog_color
+    banks = []
+    FOG_LAYERS.each_with_index do |layer, index|
+      FOG_OFFSETS.each_with_index do |offset, i|
+        width = FOG_WIDTHS[(i + index) % FOG_WIDTHS.length]
+        travelled = tick * layer[:speed]
+        x = (offset + index * 211 + travelled) % (1280 + width) - width
+        # A bank is a soft rectangle, so it moves on single pixels: a 2 px step
+        # would stand still for a whole second at this pace.
+        banks << { index: index * FOG_OFFSETS.length + i, x: x.round,
+                   y: layer[:y] + (i % 3) * 18, w: width, h: layer[:h],
+                   alpha: layer[:alpha], color: color }
+      end
+    end
+    banks
+  end
+
+  # A bank is a stack of one solid row per few pixels: widest and densest in the
+  # middle, thinning to nothing at both ends, with a ragged edge on every row.
+  def fog_bank_primitives(bank)
+    primitives = []
+    FOG_PUFFS.each_with_index do |(dx, dy, width_share, height_share), puff|
+      width = bank[:w] * width_share
+      base_x = bank[:x] + bank[:w] * dx
+      base_y = bank[:y] + bank[:h] * dy
+      scale = puff.zero? ? 1.0 : 0.7
+      rows = [2, (bank[:h] * height_share / FOG_ROW).to_i].max
+      rows.times do |row|
+        veil = Math.sin(Math::PI * (row + 0.5) / rows)
+        alpha = (bank[:alpha] * scale * veil).round
+        next if alpha <= 0
+        inset = ((1 - veil) * width * 0.30) / 2
+        seed = (bank[:index] * 11 + row * 7 + puff * 5) % 17
+        left = (inset + (seed % 5) * 5).round
+        right = (inset + ((seed * 3) % 5) * 5).round
+        w = (width - left - right).round
+        next if w <= 0
+        primitives << { x: (base_x + left).round, y: (base_y + row * FOG_ROW).round,
+                        w: w, h: FOG_ROW, path: :solid,
+                        r: bank[:color][0], g: bank[:color][1], b: bank[:color][2], a: alpha }
+      end
+    end
+    primitives
+  end
+
+  def fog_primitives(tick = Kernel.tick_count)
+    banks = fog_banks(tick)
+    return nil unless banks
+    primitives = []
+    banks.each { |bank| primitives.concat(fog_bank_primitives(bank)) }
+    primitives
+  end
+
+  def render_fog(tick = Kernel.tick_count)
+    primitives = fog_primitives(tick)
+    return unless primitives
+    primitives.each { |primitive| @args.outputs.primitives << primitive }
+  end
+
+  # One call for both halves of the sky: the palette picks the weather.
+  def render_weather(frame_index = 0)
+    snow_visible? ? render_snow(frame_index) : render_fog
   end
 end
