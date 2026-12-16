@@ -255,16 +255,17 @@ module SnakeNestMapScreen
     title = map_node_title(key)
     text = NODE_TEXTS[map_node_art(key)].to_s
     return if title.empty? || text.empty?
-    lines = wrap_text(translate(text), 13 * Main::TEXT_SCALE, TOOLTIP_W - 28)
     # A node tooltip is the card tooltip: same plate, same title, same body that
-    # hangs off the divider and ends six pixels above the bottom edge.
-    blocks = [{ lines: lines }]
+    # hangs off the divider and ends above the foot. The plate takes the size of
+    # the content it carries in the container of the blueprint.
+    blocks = [tooltip_wrap_block({ text: text }, TOOLTIP_W)]
     node = Main::MAP_NODES[key]
+    width = tooltip_width(title, blocks, TOOLTIP_W)
     height = tooltip_content_height(blocks)
-    x, top = tooltip_position([node[:x] - (BOX_W / 2), node[:y] - (BOX_H / 2), BOX_W, BOX_H], TOOLTIP_W, height)
-    tooltip_plate(x, top, TOOLTIP_W, height)
-    tooltip_title(x, top, title)
-    tooltip_body(x, top, blocks)
+    x, top = tooltip_position([node[:x] - (BOX_W / 2), node[:y] - (BOX_H / 2), BOX_W, BOX_H], width, height)
+    tooltip_plate(x, top, width, height)
+    tooltip_title(x, top, title, width)
+    tooltip_body(x, top, blocks, width)
   end
 
   # The drop has two lines: the bright one joins the node the pawn stands on with

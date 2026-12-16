@@ -100,8 +100,16 @@ module SnakeNestResourceCards
   TOOLTIP_SHEET_H = 31
   TOOLTIP_SCALE = 2
   TOOLTIP_PLATE_W = 430
-  # Head 32 + foot 10 leave this much for the stretched middle.
-  TOOLTIP_MIN_H = 44
+  # The content container of the blueprint (box_content_containers.png) marks the
+  # area the text lives in: columns 7-11 of the sheet, seven sheet pixels in from
+  # the frame on both sides. A plate is exactly as large as the content that sits
+  # in that area plus the container itself.
+  TOOLTIP_PAD = 14
+  TOOLTIP_MAX_W = TOOLTIP_PLATE_W
+  TOOLTIP_MIN_W = 150
+  TOOLTIP_GLYPH_W = 12
+  # Head 32 + tail 12 + foot 10: the smallest plate still holds one line.
+  TOOLTIP_MIN_H = 54
   # Columns 1–5 and 13–17 hold the frame, the title box and the body box; only
   # the plain 7–11 stretches. Bands are rows 1–16, 18–23 and 25–29, as
   # source_y counts from the bottom of the sheet.
@@ -163,7 +171,9 @@ module SnakeNestResourceCards
   TOOLTIP_LINE = 26
   TOOLTIP_BLOCK_GAP = 10
   TOOLTIP_ICON = 38
-  TOOLTIP_TAIL = 6
+  # The content container ends where the foot of the plate begins (10 pixels), and
+  # the last line keeps two of those pixels free.
+  TOOLTIP_TAIL = 12
   TOOLTIP_TEXT_H = 16
 
   def tooltip_block_height(block)
@@ -177,27 +187,66 @@ module SnakeNestResourceCards
     TOOLTIP_BODY_TOP + body - TOOLTIP_BLOCK_GAP + TOOLTIP_TAIL
   end
 
-  def tooltip_title(x, top, title)
-    label(x + 14, top - 5, title, 17, [0, 255, 255])
+  # The title is centred in its own container: the glyph cell is sixteen pixels
+  # tall, so it starts eight below the top of the plate and the ink of the title
+  # box stays whole.
+  def tooltip_title(x, top, title, width = TOOLTIP_MAX_W)
+    label(x + (width / 2.0), top - 3, title, 17, [0, 255, 255], 1)
   end
 
-  def tooltip_body(x, top, blocks)
+  # Every line is centred in the container of the plate. A block that carries an
+  # icon keeps its lines to the right of the icon, and a description that is a
+  # list rather than a sentence is passed in left aligned.
+  def tooltip_body(x, top, blocks, width = TOOLTIP_MAX_W, centred = true)
     at = TOOLTIP_BODY_TOP
     blocks.each do |block|
       height = tooltip_block_height(block)
       ink = TOOLTIP_TEXT_H + ((block[:lines].length - 1) * TOOLTIP_LINE)
       cell = at + ((height - ink) / 2).to_i
-      text_x = x + 14
+      text_x = x + TOOLTIP_PAD
       if block[:icon]
-        scene_primitives << { x: x + 14, y: top - at - TOOLTIP_ICON, w: TOOLTIP_ICON, h: TOOLTIP_ICON,
+        scene_primitives << { x: x + TOOLTIP_PAD, y: top - at - TOOLTIP_ICON, w: TOOLTIP_ICON, h: TOOLTIP_ICON,
           path: block[:icon], scale_quality_enum: 0 }
-        text_x = x + 60
+        text_x = x + TOOLTIP_PAD + TOOLTIP_ICON + 8
       end
       block[:lines].each_with_index do |line, index|
-        label(text_x, top - cell - (index * TOOLTIP_LINE) + 5, line, 13, [0, 190, 190])
+        y = top - cell - (index * TOOLTIP_LINE) + 5
+        if centred && !block[:icon]
+          label(x + (width / 2.0), y, line, 13, [0, 190, 190], 1)
+        else
+          label(text_x, y, line, 13, [0, 190, 190])
+        end
       end
       at += height + TOOLTIP_BLOCK_GAP
     end
+  end
+
+  # A line of the pixel font is twelve pixels wide per character, so the width of
+  # the content is what decides the width of the plate.
+  def tooltip_line_width(line)
+    editor_chars(line.to_s).length * TOOLTIP_GLYPH_W
+  end
+
+  def tooltip_content_width(blocks)
+    blocks.map do |block|
+      widest = block[:lines].map { |line| tooltip_line_width(line) }.max || 0
+      widest + (block[:icon] ? TOOLTIP_ICON + 8 : 0)
+    end.max || 0
+  end
+
+  # The plate is as wide as the widest thing in its container plus the two
+  # paddings of the container, and never wider than the container may stretch.
+  def tooltip_width(title, blocks, max_w = TOOLTIP_MAX_W)
+    widest = [tooltip_content_width(blocks), tooltip_line_width(translate(title.to_s))].max
+    [[widest + (2 * TOOLTIP_PAD), TOOLTIP_MIN_W].max, max_w].min
+  end
+
+  # A block of prose wraps inside the widest container its plate may have; a
+  # block with an icon first gives the icon its cut.
+  def tooltip_wrap_block(block, max_w = TOOLTIP_MAX_W)
+    return block unless block[:text]
+    room = max_w - (2 * TOOLTIP_PAD) - (block[:icon] ? TOOLTIP_ICON + 8 : 0)
+    block.merge(lines: wrap_text(translate(block[:text].to_s), 13 * Main::TEXT_SCALE, room))
   end
 
   def resource_tooltip_blocks(tip, sigils)
@@ -207,29 +256,34 @@ module SnakeNestResourceCards
     sigils.each do |sigil|
       text = SIGIL_RULES[sigil] || sigil
       icon = SIGIL_ICONS[sigil]
-      blocks << { lines: wrap_text(translate(text), 13 * Main::TEXT_SCALE, 350),
-                  icon: icon ? "sprites/nest/resources_68567c3/sigils/#{icon}.png" : nil }
+      block = { text: text }
+      block[:icon] = "sprites/nest/resources_68567c3/sigils/#{icon}.png" if icon
+      blocks << tooltip_wrap_block(block)
     end
     blocks
   end
 
   def resource_render_tooltip(tip)
-    x = [[tip[:x] + 16, 0].max, 840].min
     # Remember the plate so the pointer can travel into it without dropping the
     # tooltip (and the opposing card flip) on the way.
     @tip_id = tip[:id]
     @tip_key = tip[:key]
     @tip_mouse = [tip[:x], tip[:y]]
     blocks = resource_tooltip_blocks(tip, resource_tooltip_sigils(tip))
+    title = Main::CARDS[tip[:id]][:name]
+    width = tooltip_width(title, blocks)
     height = [[tooltip_content_height(blocks), TOOLTIP_MIN_H].max, 690].min
     if tip[:rect]
-      x, y = tooltip_position(tip[:rect], TOOLTIP_PLATE_W, height)
+      x, y = tooltip_position(tip[:rect], width, height)
     else
+      x = [[tip[:x] + 16, 0].max, [Main::LOGICAL_W - width - 10, 0].max].min
       y = [[tip[:y] + height, height + 10].max, 710].min
     end
-    @tip_rect = [x, y - height, TOOLTIP_PLATE_W, height]
-    tooltip_plate(x, y, TOOLTIP_PLATE_W, height)
-    tooltip_title(x, y, Main::CARDS[tip[:id]][:name])
-    tooltip_body(x, y, blocks)
+    @tip_rect = [x, y - height, width, height]
+    tooltip_plate(x, y, width, height)
+    tooltip_title(x, y, title, width)
+    # The card description is a list of sigils with their rules, so it keeps its
+    # lines aligned to the left of the container.
+    tooltip_body(x, y, blocks, width, false)
   end
 end

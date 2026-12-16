@@ -6352,13 +6352,64 @@ def test_map_node_tooltip_hangs_its_text_under_the_divider args, assert
     body = prims.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') && p[:b] == 190 }
     lines = body.map { |p| p[:y] }.uniq.length
     # The head of the plate is 32 pixels tall, so the first body line starts
-    # right under the divider, and the plate ends six pixels below the last one.
+    # right under the divider, and the plate ends twelve pixels below the last
+    # one: the content container stops at the foot of the plate.
     assert.equal! 32, top - body.map { |p| p[:y] + p[:h] }.max
-    assert.equal! height - 6, top - body.map { |p| p[:y] }.min
-    assert.equal! 54 + ((lines - 1) * 26), height
+    assert.equal! height - 12, top - body.map { |p| p[:y] }.min
+    assert.equal! 60 + ((lines - 1) * 26), height
     checked += 1
   end
   assert.true! checked > 4
+end
+
+# The blueprint marks the container the text lives in: the plate is as wide as
+# the content plus that container, its title and body are centred in it, and only
+# the description of a card keeps its lines on the left.
+def test_the_tooltip_takes_the_size_of_the_content_in_its_container args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  sheet = SnakeNestResourceCards::TOOLTIP_SHEET
+
+  def tooltip_box(game, args, sheet)
+    prims = args.outputs[:nest_scene].primitives
+    slices = prims.select { |p| p.is_a?(Hash) && p[:path] == sheet }
+    left = slices.map { |p| p[:x] }.min
+    right = slices.map { |p| p[:x] + p[:w] }.max
+    [left, right - left, prims]
+  end
+
+  args.outputs[:nest_scene].primitives.clear
+  game.resource_render_tooltip({ id: 'snake', x: 400, y: 300 })
+  plain = tooltip_box(game, args, sheet)
+  args.outputs[:nest_scene].primitives.clear
+  game.resource_render_tooltip({ id: 'hacker', x: 400, y: 300 })
+  rich = tooltip_box(game, args, sheet)
+  assert.equal! Main::TOOLTIP_MIN_W, plain[1], 'a plate of one short line takes the narrowest container'
+  assert.true! rich[1] > plain[1], 'the longer description takes the wider plate'
+  assert.true! rich[1] <= Main::TOOLTIP_MAX_W
+  # The description of a card stays on the left, its title is centred.
+  head = rich[2].find { |p| p.is_a?(Hash) && p[:semantic_text].to_s == 'HACKER' }
+  assert.equal! true, head[:x] > rich[0] + 100
+  rule = rich[2].find { |p| p.is_a?(Hash) && p[:b] == 190 }
+  assert.equal! rich[0] + Main::TOOLTIP_PAD + Main::TOOLTIP_ICON + 8, rule[:x]
+
+  # A node tooltip centres every line of its body in the container of the plate.
+  game.instance_variable_set(:@map, { node: :door_in, bonuses: Main::MAP_BONUSES })
+  args.outputs[:nest_scene].primitives.clear
+  game.map_node_tooltip(:skull1)
+  map = tooltip_box(game, args, sheet)
+  lines = map[2].select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') }
+  assert.true! lines.length > 8
+  assert.true! lines.all? { |p| p[:x] >= map[0] + Main::TOOLTIP_PAD && p[:x] + p[:w] <= map[0] + map[1] - Main::TOOLTIP_PAD },
+    'a line of the tooltip leaves the container'
+  lines.group_by { |p| p[:y] }.each_value do |line|
+    edges = line.map { |p| p[:x] + (p[:w] / 2.0) }.minmax
+    assert.true! ((edges[0] + edges[1]) / 2.0 - (map[0] + (map[1] / 2.0))).abs <= 6, 'a line is not centred'
+  end
+  # The title of the node is centred as well, inside its own container.
+  title = map[2].find { |p| p.is_a?(Hash) && p[:semantic_text].to_s == 'CARD BATTLE' }
+  assert.true! (title[:x] - ((map[0] + (map[1] / 2.0)) - (10 * Main::GLYPH_CELL_W / 2))).abs <= 12
 end
 
 def test_resource_tooltip_paragraphs_follow_effective_sigils args, assert
