@@ -6958,22 +6958,63 @@ def test_difficulty_levels_stand_in_one_vertical_list args, assert
     assert.true! labels.any? { |p| p[:semantic_text].to_s.start_with?(name) }, "no #{name} button"
   end
   # One column, like the other menus: the same x and width, and every button
-  # under the previous one.
-  xs = Main::DIFFICULTY_BUTTON_Y.each_with_index.map do |_y, index|
-    name = %w[BASICS NOVICE SENIOR EXPERT][index]
-    glyph = labels.find { |p| p[:semantic_text].to_s.start_with?(name) }
-    [glyph[:y], name]
-  end
+  # under the previous one, the hardest level on top and the lowest level
+  # closing the list at the bottom.
   tops = Main::DIFFICULTY_BUTTON_Y
   assert.equal! 4, tops.length
   assert.true! tops.each_cons(2).all? { |a, b| a > b }, 'the list runs downwards'
   assert.equal! tops.uniq.length, tops.length
-  assert.true! xs.each_cons(2).all? { |a, b| a[0] > b[0] }, 'the labels follow the buttons'
+  rows = %w[EXPERT SENIOR NOVICE BASICS].map do |name|
+    glyph = labels.find { |p| p[:semantic_text].to_s.start_with?(name) }
+    [glyph[:y], name]
+  end
+  assert.true! rows.each_cons(2).all? { |a, b| a[0] > b[0] }, 'the labels follow the buttons'
+  assert.equal! 'EXPERT', rows.first[1], 'the hardest level stands on top'
+  assert.equal! 'BASICS', rows.last[1], 'the lowest level stands at the bottom'
   # The menu beside it uses 340x60 buttons in the same column.
   assert.equal! Main::DIFFICULTY_BUTTON_X, 470
   assert.equal! Main::DIFFICULTY_BUTTON_W, 340
   assert.equal! Main::DIFFICULTY_BUTTON_H, 60
   assert.equal! 80, tops[0] - tops[1]
+  # The list is all the screen carries: no selection mark, no rank line and no
+  # hint about the locked level under the buttons.
+  texts = labels.map { |p| p[:semantic_text].to_s }
+  assert.true! texts.none? { |text| text.include?('*') }, 'no level carries a selection mark'
+  assert.true! texts.none? { |text| text.include?('SENIOR rank') }, 'no unlock hint under the list'
+  assert.true! texts.none? { |text| text.include?('[') }, 'no rank line under the list'
+  assert.true! texts.none? { |text| text.start_with?('BEGIN HUNT') }, 'nothing left to confirm'
+end
+
+def test_a_difficulty_press_starts_the_hunt_at_once args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@args, args)
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@screen, :difficulty)
+  game.instance_variable_set(:@rank, :senior)
+  game.instance_variable_set(:@difficulty, :novice)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.instance_variable_set(:@click, TestClick.new(Main::DIFFICULTY_BUTTON_X + 10, Main::DIFFICULTY_BUTTON_Y[0] + 10))
+  game.difficulty_screen
+  assert.equal! :expert, game.instance_variable_get(:@difficulty), 'the pressed level is the one played'
+  assert.equal! :expert, game.instance_variable_get(:@run_difficulty)
+  assert.equal! :map, game.instance_variable_get(:@screen), 'the hunt opens without a second press'
+  assert.equal! :senior, game.instance_variable_get(:@rank), 'starting a hunt never moves the rank'
+end
+
+def test_the_menu_badge_prints_the_rank_after_the_name args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@rank, :novice)
+  game.instance_variable_get(:@account_fields)[:username] = 'snake_test'
+  assert.equal! 'snake_test [Novice]', game.profile_label
+  game.instance_variable_get(:@account_fields)[:username] = 'a_very_long_player_name'
+  label = game.profile_label
+  assert.equal! true, label.end_with?(' [Novice]'), 'the rank survives a long name'
+  assert.true! label.length <= Main::PROFILE_LABEL_MAX, 'the label stays inside the badge'
+  game.instance_variable_get(:@account_fields)[:username] = ''
+  assert.equal! '', game.profile_label, 'no name, no label'
 end
 
 def test_rank_rises_only_forward_and_prints_in_brackets args, assert
@@ -7125,18 +7166,20 @@ def test_expert_button_needs_the_senior_rank args, assert
   game.instance_variable_set(:@screen, :difficulty)
   game.instance_variable_set(:@difficulty, :novice)
   game.instance_variable_set(:@rank, :novice)
-  game.instance_variable_set(:@equipped, ['snake'])
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   assert.equal! true, game.difficulty_locked?(:expert)
-  click = TestClick.new(Main::DIFFICULTY_BUTTON_X + 10, Main::DIFFICULTY_BUTTON_Y[3] + 10)
+  click = TestClick.new(Main::DIFFICULTY_BUTTON_X + 10, Main::DIFFICULTY_BUTTON_Y[0] + 10)
   game.instance_variable_set(:@click, click)
   game.instance_variable_set(:@args, args)
   game.difficulty_screen
   assert.equal! :novice, game.instance_variable_get(:@difficulty), 'a locked EXPERT cannot be chosen'
+  assert.equal! :difficulty, game.instance_variable_get(:@screen), 'a locked level starts nothing'
   game.instance_variable_set(:@rank, :senior)
   assert.equal! false, game.difficulty_locked?(:expert)
   game.instance_variable_set(:@click, click)
   game.difficulty_screen
   assert.equal! :expert, game.instance_variable_get(:@difficulty)
+  assert.equal! :map, game.instance_variable_get(:@screen), 'an unlocked level starts the hunt at once'
 end
 
 def test_online_duel_brings_the_foe_rank_and_makes_a_master args, assert

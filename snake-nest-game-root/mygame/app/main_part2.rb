@@ -448,25 +448,30 @@ module Main
   end
 
   # The four levels stand in the same vertical list as every other menu, on the
-  # 60 px buttons of the PLAY screen this one is opened from.
+  # 60 px buttons of the PLAY screen this one is opened from, the lowest level at
+  # the bottom of the list.
   DIFFICULTY_BUTTON_X = 470
   DIFFICULTY_BUTTON_W = 340
   DIFFICULTY_BUTTON_H = 60
   DIFFICULTY_BUTTON_Y = [520, 440, 360, 280]
 
+  # A press on a level starts the hunt with it at once: nothing is selected and
+  # nothing is confirmed afterwards. The lowest level stands at the bottom.
   def difficulty_screen
     frame('DIFFICULTY', 'CHOOSE YOUR CHALLENGE')
-    with_button_group(['BASICS *', 'NOVICE *', 'SENIOR *', 'EXPERT *']) do
-      DIFFICULTY_ORDER.each_with_index do |level, index|
-        text = difficulty_title(level)
-        text += ' *' if level == difficulty_key(@difficulty)
-        y = DIFFICULTY_BUTTON_Y[index]
-        @difficulty = level if button(DIFFICULTY_BUTTON_X, y, DIFFICULTY_BUTTON_W, DIFFICULTY_BUTTON_H, text, !difficulty_locked?(level))
+    levels = DIFFICULTY_ORDER.reverse
+    labels = levels.map { |level| difficulty_title(level) }
+    ready = !@equipped.empty?
+    with_button_group(labels) do
+      levels.each_with_index do |level, index|
+        open = button(DIFFICULTY_BUTTON_X, DIFFICULTY_BUTTON_Y[index], DIFFICULTY_BUTTON_W, DIFFICULTY_BUTTON_H,
+                      labels[index], ready && !difficulty_locked?(level))
+        next unless open
+        @difficulty = level
+        start_run
+        break
       end
     end
-    label(640, 232, 'Reach the SENIOR rank to unlock EXPERT.', 13, [0, 180, 180], 1) unless expert_difficulty_unlocked?
-    label(640, 262, player_tagged_name, 12, [0, 150, 150], 1)
-    start_run if button(440, 140, 400, 55, 'BEGIN HUNT', !@equipped.empty?)
   end
 
   def online_start

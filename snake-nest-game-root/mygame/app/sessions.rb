@@ -47,6 +47,23 @@ module SnakeNestSessions
     account_send(:resume)
   end
 
+  # A player name is never printed without its rank: the brackets ride along in
+  # the badge of the menu, the battle table and the duel alike.
+  PROFILE_LABEL_RIGHT = 1272
+  PROFILE_LABEL_MAX = 22
+
+  def profile_label
+    username = (@account_fields[:username] || '').to_s
+    return '' if username.empty?
+    sanitize = lambda do |text|
+      editor_chars(text).map { |c| card_glyph_position(c) ? c : '?' }
+    end
+    tag = sanitize.call(" [#{rank_name}]")
+    # The rank always survives: the name is cut to fit beside it.
+    name = sanitize.call(username)[0, [PROFILE_LABEL_MAX - tag.length, 3].max]
+    name.join + tag.join
+  end
+
   def profile_menu
     return unless @account_id
     # A small head-and-shoulders icon and the username are one hit target.
@@ -54,9 +71,13 @@ module SnakeNestSessions
     border(1152, 655, 56, 56, [0, 190, 190])
     rect(1171, 683, 18, 18, [0, 190, 190])
     rect(1163, 662, 34, 16, [0, 190, 190])
-    username = (@account_fields[:username] || '').to_s
-    shown_username = editor_chars(username).map { |c| card_glyph_position(c) ? c : '?' }[0, 15].join
-    pixel_grid_text(:nest_profile_text, shown_username, 1180, 625, 230, [0, 190, 190])
+    shown_username = profile_label
+    unless shown_username.empty?
+      width = editor_chars(shown_username).length * 12
+      # The label hangs from the corner under the icon, so a long name grows to
+      # the left instead of running off the screen.
+      pixel_grid_text(:nest_profile_text, shown_username, PROFILE_LABEL_RIGHT - width / 2, 625, width + 8, [0, 190, 190])
+    end
     @profile_menu_open = !@profile_menu_open if hit?(1060, 610, 220, 103)
     if @profile_menu_open
       rows = sessions_read
