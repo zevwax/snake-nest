@@ -747,6 +747,40 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   assert.equal! [], game.battle_drop_targets
 end
 
+# The discard slot is the one destination that pays, so its box says what a card
+# dropped into it is worth, in the colour of an open slot and inside the frame.
+def test_the_lit_discard_slot_says_what_a_card_pays args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  348.times { game.update_battle_animation }
+  game.instance_variable_set(:@hand, [{ id: 'snake' }])
+  game.instance_variable_set(:@energy, 2)
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake' })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_drop_captions
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }
+  assert.equal! ['Pitch a', 'card to', 'gain 2', 'scales'], prims.map { |p| p[:semantic_text] }
+  assert.equal! [[0, 220, 220]], prims.map { |p| [p[:r], p[:g], p[:b]] }.uniq
+  box_x = Main::RIGHT_PILE_X
+  box_w = Main::CARD_W
+  assert.true! prims.all? { |p| p[:x] >= box_x && p[:x] + p[:semantic_text].length * Main::GLYPH_CELL_W <= box_x + box_w },
+    'the hint of the slot stays inside its frame'
+  assert.true! prims.all? { |p| p[:y] >= Main::PLAYER_HAND_Y && p[:y] + Main::GLYPH_CELL_H <= Main::PLAYER_HAND_Y + Main::CARD_H },
+    'the hint of the slot stays inside its frame'
+  # A card that cannot be discarded keeps the red refusal instead.
+  game.instance_variable_set(:@player, [nil, game.make_unit('hacker'), nil, nil])
+  game.instance_variable_set(:@drag, { kind: :offline_board, index: 1, id: 'hacker' })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_drop_captions
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }
+  assert.equal! ['This card', 'cannot be', 'discarded'], prims.map { |p| p[:semantic_text] }
+  assert.equal! [[255, 0, 0]], prims.map { |p| [p[:r], p[:g], p[:b]] }.uniq
+end
+
 def test_drop_boxes_sit_above_the_table_and_under_every_card args, assert
   game = new_game
   game.tick args
@@ -7282,9 +7316,8 @@ def test_open_routes_take_the_bright_line_of_the_drop args, assert
   assert.true! drawn >= 7
 end
 
-# Picking a node sends the pawn on its way, and the map must not repaint itself
-# during that walk: the nodes that were open stay open and their routes stay
-# bright until the pawn is on the new node.
+# Picking a node freezes the colours of the map: neither the walk nor the arrival
+# repaints a route or a node. They change only when the map is entered again.
 def test_walking_to_a_node_keeps_the_map_colours args, assert
   game = new_game
   game.tick args
@@ -7311,10 +7344,19 @@ def test_walking_to_a_node_keeps_the_map_colours args, assert
   during = capture.call
   assert.equal! before[0], during[0], 'a route was recoloured during the walk'
   assert.equal! before[1], during[1], 'a node was recoloured during the walk'
-  # Arriving ends the freeze: the pawn stands on the node it picked.
+  # Arriving changes nothing either: the pawn stands on the node it picked while
+  # the screen still paints the colours the click was made in.
   45.times { game.update_map_motion }
   assert.equal! target, game.take_map_arrival
-  assert.equal! nil, game.instance_variable_get(:@map)[:open_shown]
+  arrived = capture.call
+  assert.equal! before[0], arrived[0], 'a route was recoloured on arrival'
+  assert.equal! before[1], arrived[1], 'a node was recoloured on arrival'
+  assert.true! game.map_shown_node != game.instance_variable_get(:@map)[:node],
+    'the screen still names the node of the click'
+  # Entering the map again is the only moment the colours move on.
+  game.map_resolve_blood
+  assert.equal! nil, game.instance_variable_get(:@map)[:shown]
+  assert.equal! game.instance_variable_get(:@map)[:node], game.map_shown_node
 end
 
 def test_the_hunt_keeps_its_breadcrumbs_on_every_screen args, assert

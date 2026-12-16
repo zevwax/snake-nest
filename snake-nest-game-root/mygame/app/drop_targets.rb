@@ -128,6 +128,11 @@ module SnakeNestDropTargets
     discard: ['This card', 'cannot be', 'discarded']
   }
 
+  # The discard slot is the one destination that pays, so its box says what a
+  # card dropped into it is worth. The text is wrapped to the width of the slot
+  # itself: the box is 86 pixels wide and a glyph is 12.
+  DISCARD_HINT = 'Pitch a card to gain 2 scales'.freeze
+
   # The dashed box belongs to the table, not to the card: it goes over the table
   # and the slot art and under every card, so a card covers the dashes instead
   # of being crossed by them. The screens call this right after the table.
@@ -141,20 +146,28 @@ module SnakeNestDropTargets
     end
   end
 
-  # The caption explaining a refused drop stays above the cards: it belongs to
-  # the box, but it has to be readable over whatever sits in the slot.
+  # The caption of a box stays above the cards: it belongs to the box, but it has
+  # to be readable over whatever sits in the slot. A refused drop names the
+  # reason in red; the discard slot, which always takes the card, says what it
+  # pays instead.
   def render_battle_drop_captions
     battle_drop_targets.each do |target|
       next if target[:kind] == :hand
       reason = target[:reason]
-      next unless reason
       x, y, w, h = target[:x], target[:y], target[:w], target[:h]
-      lines = DROP_REASON_LINES[reason]
+      lines = reason ? DROP_REASON_LINES[reason].to_a : drop_hint_lines(target, w)
+      next if lines.empty?
+      color = reason ? [255, 0, 0] : [0, 220, 220]
       height = lines.length * 20 + 4
       lines.each_with_index do |line, i|
-        glyph_cell_text(x + w / 2, y + (h + height) / 2 - 2 - i * 20, line, [255, 0, 0])
+        glyph_cell_text(x + w / 2, y + (h + height) / 2 - 2 - i * 20, line, color)
       end
     end
+  end
+
+  def drop_hint_lines(target, width)
+    return [] unless target[:kind] == :discard
+    wrap_text(translate(DISCARD_HINT), Main::GLYPH_CELL_H, width)
   end
 
   # The hand is the one target with nothing to sit under: its outline is drawn

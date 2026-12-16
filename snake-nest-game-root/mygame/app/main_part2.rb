@@ -1667,18 +1667,29 @@ module Main
     (MAP_EDGES[@map[:node]] || []).reject { |node| visited.include?(node) }
   end
 
-  # What the map shows as open. While the pawn walks to the node the player
-  # picked, the screen keeps the state the click was made in: neither a node nor
-  # a route is recoloured on the way.
+  # What the map shows as open. Picking a node freezes the colours of the screen
+  # as they were under the cursor, and they stay that way until the player enters
+  # the map again: neither the walk nor the arrival repaints a route or a node.
   def map_open_nodes
-    shown = @map && @map[:motion] && @map[:open_shown]
-    return shown if shown
+    shown = map_shown_state
+    return shown[:open] if shown
     map_available
+  end
+
+  def map_shown_state
+    @map && @map[:shown]
+  end
+
+  # The node the screen paints as the one the pawn stands on: the map keeps the
+  # node of the click, so the route the pawn walked stays bright behind it.
+  def map_shown_node
+    shown = map_shown_state
+    shown ? shown[:node] : @map[:node]
   end
 
   def map_choose(node)
     return false unless map_available.include?(node)
-    @map[:open_shown] = map_available
+    @map[:shown] = { node: @map[:node], open: map_available }
     @map[:motion] = { from: @map[:node], to: node, elapsed: 0 }
     true
   end
@@ -1691,7 +1702,6 @@ module Main
     @map[:node] = motion[:to]
     @map[:arrived] = motion[:to]
     @map[:motion] = nil
-    @map[:open_shown] = nil
     visited = (@map[:visited] ||= [])
     visited << motion[:to] unless visited.include?(motion[:to])
     # The plate stays clean while the pawn stands on it: the blood of the trail
@@ -1700,9 +1710,12 @@ module Main
   end
 
   # Called when a screen hands the map back: the node the pawn just finished is
-  # the trail on its plate from now on.
+  # the trail on its plate from now on, and the routes and the nodes take the
+  # colours of the state the map is in now. This is the only place they change.
   def map_resolve_blood
-    return unless @map && @map[:blood_pending]
+    return unless @map
+    @map[:shown] = nil
+    return unless @map[:blood_pending]
     blood = (@map[:blood] ||= [])
     blood << @map[:blood_pending] unless blood.include?(@map[:blood_pending])
     @map[:blood_pending] = nil

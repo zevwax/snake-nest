@@ -268,12 +268,13 @@ module SnakeNestMapScreen
   end
 
   # The drop has two lines: the bright one joins the node the pawn stands on with
-  # a node the player may walk to, the dim one is every other route.
+  # a node the player may walk to, the dim one is every other route. Both ends
+  # are read from the frozen state of the screen, so a walk never repaints a line.
   def map_route_active?(from, to)
     return false unless @map
     open = map_open_nodes
     return false if open.empty?
-    node = @map[:node]
+    node = map_shown_node
     (from == node && open.include?(to)) || (to == node && open.include?(from))
   end
 end

@@ -7,6 +7,7 @@ module SnakeNestLocalization
     'SIGN IN' => 'ВОЙТИ', 'SIGN UP' => 'РЕГИСТРАЦИЯ', 'CREATE ACCOUNT' => 'СОЗДАТЬ АККАУНТ', 'SIGN OUT' => 'ВЫЙТИ',
     'GLOSSARY' => 'ГЛОССАРИЙ', 'NEW' => 'НОВОЕ',
     'RUBIES' => 'РУБИНЫ', 'PLAYER' => 'ИГРОК', 'OPPONENT' => 'СОПЕРНИК', 'COMPUTER' => 'КОМПЬЮТЕР',
+    'Pitch a card to gain 2 scales' => 'Сбрось карту и получи 2 чешуйки.',
     'DISCARD' => 'СБРОС', 'HAND' => 'РУКА', 'TABLE' => 'СТОЛ',
     'MOUSE' => 'МЫШЬ', 'NUTRITIOUS' => 'ПИТАТЕЛЬНЫЙ', 'SIDE' => 'САЙД', 'MAIN' => 'ОСНОВНАЯ', 'SIDE DECK' => 'САЙД КОЛОДА', 'MAIN DECK' => 'ОСН. КОЛОДА',
     'NUTRITIOUS - Discard from hand for 2 scales.' => 'ПИТАТЕЛЬНЫЙ - За сброс с руки даёт 2 чешуйки.',
