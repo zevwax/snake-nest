@@ -266,7 +266,9 @@ module Main
     return [['SN', :auth_choice], [PAUSE_CRUMB, :menu]] if @hunt_pause
     root = [['SN', :auth_choice]]
     case @screen
-    when :auth_choice then root
+    # The hub of a signed-in player is the root itself: the crumb reads SN and
+    # nothing hangs under it.
+    when :auth_choice, :sn_menu then root
     when :account_register then root + [['SIGN UP', :account_register]]
     when :account_login then root + [['SIGN IN', :account_login]]
     when :account_password then root + [['SIGN IN', :account_login], ['PASSWORD', :account_password]]

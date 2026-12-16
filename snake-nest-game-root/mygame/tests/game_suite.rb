@@ -6566,6 +6566,29 @@ def test_sn_crumb_opens_the_account_hub_for_a_signed_in_player args, assert
   assert.equal! :auth_choice, guest.instance_variable_get(:@screen)
 end
 
+def test_sn_menu_reads_as_the_root_crumb args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@account_id, '12345678-1234-1234-1234-123456789abc')
+  game.instance_variable_set(:@progress_loaded, true)
+  assert.equal! [['SN', :auth_choice], ['MENU', :menu]], game.breadcrumb_path
+  game.breadcrumb_navigate(:auth_choice)
+  assert.equal! :sn_menu, game.instance_variable_get(:@screen), 'the SN crumb opens the hub'
+  # In the hub the strip is the root alone: no MENU hangs under it.
+  assert.equal! [['SN', :auth_choice]], game.breadcrumb_path
+  args.outputs[:nest_scene].primitives.clear
+  game.breadcrumbs(false)
+  texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.equal! ['SN'], texts
+  # The hub is the last crumb, so clicking it again does nothing.
+  game.instance_variable_set(:@click, TestClick.new(15, 24))
+  game.breadcrumbs(true)
+  game.instance_variable_set(:@click, nil)
+  assert.equal! :sn_menu, game.instance_variable_get(:@screen)
+end
+
 def test_sn_menu_lists_play_then_the_profile_actions args, assert
   game = new_game
   game.tick args
@@ -6578,8 +6601,19 @@ def test_sn_menu_lists_play_then_the_profile_actions args, assert
     false
   end
   game.sn_menu_screen
-  assert.equal! [['PLAY', 430, 240, 46], ['MY PROFILE', 375, 240, 46],
-    ['SWITCH PROFILE', 320, 240, 46], ['SIGN OUT', 250, 240, 46]], game.instance_variable_get(:@drawn_buttons)
+  buttons = game.instance_variable_get(:@drawn_buttons)
+  assert.equal! ['PLAY', 'MY PROFILE', 'SWITCH PROFILE', 'SIGN OUT'], buttons.map(&:first)
+  assert.true! buttons.all? { |button| button[2] == Main::SN_MENU_W && button[3] == Main::SN_MENU_H }
+  # One pitch for every gap, and the block centred on the lower half of the
+  # screen (y 0..360): the wordmark above can never cover a button.
+  tops = buttons.map { |button| button[1] }
+  gaps = tops.each_cons(2).map { |upper, lower| upper - lower }
+  assert.equal! [Main::SN_MENU_PITCH, Main::SN_MENU_PITCH, Main::SN_MENU_PITCH], gaps
+  block_bottom = tops.last
+  block_top = tops.first + Main::SN_MENU_H
+  assert.true! ((block_bottom + block_top) / 2.0 - 180).abs <= 1, 'the block is centred in the lower half'
+  assert.true! block_top < 360, 'and it stays inside that half'
+  assert.true! block_top < 452, 'the logo ends at 452, so it clears the buttons'
 
   # A second instance keeps the drawing audit above out of the click checks.
   clicker = new_game
@@ -6592,17 +6626,18 @@ def test_sn_menu_lists_play_then_the_profile_actions args, assert
     clicker.sn_menu_screen
     clicker.instance_variable_set(:@click, nil)
   end
-  click.call(450)
-  assert.equal! :play, clicker.instance_variable_get(:@screen)
+  # PLAY of the hub opens the menu of the game, not a hunt.
+  click.call(263)
+  assert.equal! :menu, clicker.instance_variable_get(:@screen)
   clicker.instance_variable_set(:@screen, :sn_menu)
-  click.call(395)
+  click.call(208)
   assert.equal! :account_settings, clicker.instance_variable_get(:@screen)
   clicker.instance_variable_set(:@screen, :sn_menu)
-  click.call(340)
+  click.call(153)
   assert.equal! :switch_account, clicker.instance_variable_get(:@progress_pending_action)
   clicker.instance_variable_set(:@progress_pending_action, nil)
   clicker.instance_variable_set(:@progress_dirty, false)
-  click.call(270)
+  click.call(98)
   assert.equal! :sign_out, clicker.instance_variable_get(:@progress_pending_action)
   assert.equal! true, clicker.instance_variable_get(:@progress_dirty)
 end

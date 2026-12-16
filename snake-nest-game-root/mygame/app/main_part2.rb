@@ -232,21 +232,34 @@ module Main
   end
 
   # A signed-in player who clicks the SN crumb lands here instead of the sign-in
-  # screen: play plus the three profile actions, in that order.
+  # screen: play plus the three profile actions, in that order. The four buttons
+  # stand on one pitch and the block of them is centred on the lower half of the
+  # screen, so the wordmark above never covers a button.
+  SN_MENU_X = 520
+  SN_MENU_W = 240
+  SN_MENU_H = 46
+  SN_MENU_PITCH = 55
+  SN_MENU_BOTTOM = 75
+
+  def sn_menu_button_y(index, count = 4)
+    SN_MENU_BOTTOM + (count - 1 - index) * SN_MENU_PITCH
+  end
+
   def sn_menu_screen
     menu_logo
     with_button_group(['PLAY', 'MY PROFILE', 'SWITCH PROFILE', 'SIGN OUT']) do
-      switch_screen(:play) if menu_nav_button(520, 430, 240, 46, 'PLAY')
-      if menu_nav_button(520, 375, 240, 46, 'MY PROFILE')
+      # PLAY of the hub opens the menu of the game, not a hunt.
+      switch_screen(:menu) if menu_nav_button(SN_MENU_X, sn_menu_button_y(0), SN_MENU_W, SN_MENU_H, 'PLAY')
+      if menu_nav_button(SN_MENU_X, sn_menu_button_y(1), SN_MENU_W, SN_MENU_H, 'MY PROFILE')
         @profile_return = :menu
         account_open(:account_settings)
       end
-      if menu_nav_button(520, 320, 240, 46, 'SWITCH PROFILE')
+      if menu_nav_button(SN_MENU_X, sn_menu_button_y(2), SN_MENU_W, SN_MENU_H, 'SWITCH PROFILE')
         @progress_pending_action = :switch_account
         @progress_dirty = true
       end
-      # Signing out ends the session, so it sits apart from the profile actions.
-      if menu_nav_button(520, 250, 240, 46, 'SIGN OUT')
+      # Signing out ends the session, so it sits beside the profile actions.
+      if menu_nav_button(SN_MENU_X, sn_menu_button_y(3), SN_MENU_W, SN_MENU_H, 'SIGN OUT')
         @progress_pending_action = :sign_out
         @progress_dirty = true
       end
