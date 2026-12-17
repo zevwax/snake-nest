@@ -3448,9 +3448,10 @@ def test_vertical_button_groups_match_on_all_standard_screens args, assert
     game.instance_variable_set(:@language, lang)
     game.instance_variable_set(:@button_audit, [])
     game.settings_menu
-    a = game.recorded_widths.select { |v| ['SOUND', 'ACCOUNT'].include?(v[0]) }
-    assert.equal! 2, a.length
+    a = game.recorded_widths.select { |v| ['AUDIO', 'VIDEO', 'ACCOUNT'].include?(v[0]) }
+    assert.equal! 3, a.length
     assert.equal! a[0][1], a[1][1]
+    assert.equal! a[1][1], a[2][1]
     game.instance_variable_set(:@button_audit, [])
     game.auth_choice_screen
     a = game.recorded_widths.select { |v| ['SIGN UP', 'SIGN IN'].include?(v[0]) }
@@ -6973,7 +6974,9 @@ def test_account_fields_rearm_text_input_every_frame args, assert
   assert.equal! 2, $shim_text_input_starts
 end
 
-def test_settings_screen_has_a_pixel_perfect_toggle args, assert
+# The settings screen is three buttons and nothing else: audio, video, account.
+# The old pixel perfect row is gone, it lives in the video screen as a mode now.
+def test_settings_screen_offers_audio_video_and_account args, assert
   game = new_game
   game.tick args
   ['en', 'ru'].each do |language|
@@ -6981,10 +6984,10 @@ def test_settings_screen_has_a_pixel_perfect_toggle args, assert
     args.outputs[:nest_scene].primitives.clear
     game.settings_menu
     texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
-    assert.true! texts.include?(language == 'ru' ? 'ПИКСЕЛЬ-ПЕРФЕКТ' : 'PIXEL PERFECT'), language
-    assert.true! texts.include?(language == 'ru' ? 'ВКЛ' : 'ON'), language
-    # The row switches with the checkbox of the drop instead of a text button.
-    assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('/ui/checkboxes/regular/enabled_') }, language
+    assert.true! texts.include?(language == 'ru' ? 'ЗВУК' : 'AUDIO'), language
+    assert.true! texts.include?(language == 'ru' ? 'ВИДЕО' : 'VIDEO'), language
+    assert.true! texts.include?(language == 'ru' ? 'АККАУНТ' : 'ACCOUNT'), language
+    assert.true! texts.none? { |t| t.to_s.include?('PIXEL') || t.to_s.include?('ПИКСЕЛ') }, 'no pixel perfect row on settings'
   end
 end
 
@@ -7552,6 +7555,10 @@ def test_pixel_perfect_never_claims_a_scale_the_engine_did_not_render args, asse
   game.tick args
   game.instance_variable_set(:@pixel_perfect, true)
   game.instance_variable_set(:@args, args)
+  # The ceiling now comes from the window mode: 3x asks for a 1920x1080 window,
+  # which is a render scale of 1.5.
+  game.instance_variable_set(:@video_mode, :window_3x)
+  assert.equal! 150, game.video_desired_scale
   args.grid.native_scale = 1.5
   # The engine picked 1.4977 for a 1917 px wide window: the 150 ceiling does not
   # reach it, so the game lowers the ceiling itself instead of lying about it.
@@ -7570,6 +7577,57 @@ def test_pixel_perfect_never_claims_a_scale_the_engine_did_not_render args, asse
   assert.equal! nil, game.pixel_perfect_step_for(1.4977)
 end
 
+# The video screen is one segmented control of four modes, and the mode drives
+# both the window and the render ceiling, so one art pixel is one, two or three
+# physical pixels exactly.
+def test_video_modes_pick_window_size_and_render_scale args, assert
+  game = new_game
+  game.tick args
+  assert.equal! [:fullscreen, :window_1x, :window_2x, :window_3x], SnakeNestDisplay::VIDEO_MODES
+  assert.equal! 0.5, SnakeNestDisplay::VIDEO_MODE_SCALES[:window_1x]
+  assert.equal! 1.0, SnakeNestDisplay::VIDEO_MODE_SCALES[:window_2x]
+  assert.equal! 1.5, SnakeNestDisplay::VIDEO_MODE_SCALES[:window_3x]
+  assert.equal! true, SnakeNestDisplay::VIDEO_MODES.include?(game.video_mode), 'a fresh device opens on a real mode'
+  assert.equal! :window_2x, game.video_mode, 'a fresh device opens windowed at 2x'
+  assert.equal! 100, game.video_desired_scale
+  calls = []
+  dr = Object.const_get(:DR)
+  def dr.record_video_calls calls
+    @video_calls = calls
+  end
+  def dr.video_calls
+    @video_calls
+  end
+  def dr.set_window_size w, h
+    video_calls << [:size, w, h]
+  end
+  def dr.set_window_fullscreen on
+    video_calls << [:fullscreen, on]
+  end
+  dr.record_video_calls calls
+  game.instance_variable_set(:@args, args)
+  assert.equal! true, game.apply_video_mode(:window_3x, args)
+  assert.equal! [[:fullscreen, false], [:size, 1920, 1080]], calls
+  assert.equal! :window_3x, game.video_mode
+  assert.equal! 150, game.video_desired_scale
+  calls.clear
+  assert.equal! true, game.apply_video_mode(:window_1x, args)
+  assert.equal! [[:fullscreen, false], [:size, 640, 360]], calls
+  assert.equal! 50, game.video_desired_scale
+  calls.clear
+  assert.equal! true, game.apply_video_mode(:fullscreen, args)
+  assert.equal! [[:fullscreen, true]], calls, 'fullscreen leaves the size to the window manager'
+  assert.equal! 0, game.video_desired_scale, 'fullscreen takes no ceiling'
+  assert.equal! false, game.apply_video_mode(:window_7x, args)
+  assert.equal! :fullscreen, game.video_mode
+  # The mode is a per-device preference, so it is written to the local file.
+  payload = DR.parse_json(game.display_payload)
+  assert.equal! 'fullscreen', payload['video']
+  assert.equal! true, payload['pixel_perfect']
+end
+
+# The drop has two route lines: the bright one joins the node the pawn stands on
+# with a node the player can walk to, the dim one is every other route.
 def test_open_routes_take_the_bright_line_of_the_drop args, assert
   game = new_game
   game.tick args

@@ -209,6 +209,7 @@ module Main
       when :run_victory then run_victory_screen
       when :settings then settings_menu
       when :sound_settings then sound_settings_screen
+      when :video_settings then video_settings_screen
       when :deck then deck_screen
       when :battle then battle_screen
       when :map then map_screen
@@ -302,7 +303,8 @@ module Main
       # Settings opened from the pause of a hunt hang off that pause, and the
       # crumb above them leads straight back into it.
       when :settings then root + [['SETTINGS', :settings]]
-      when :sound_settings then root + [['SETTINGS', :settings], ['SOUND', :sound_settings]]
+      when :sound_settings then root + [['SETTINGS', :settings], ['AUDIO', :sound_settings]]
+      when :video_settings then root + [['SETTINGS', :settings], ['VIDEO', :video_settings]]
       when :deck then root + [['DECK', :deck]]
       when :glossary then root + [['GLOSSARY', :glossary]]
       when :play then root + [['PLAY', :play]]

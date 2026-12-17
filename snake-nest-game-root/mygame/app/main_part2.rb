@@ -120,7 +120,7 @@ module Main
   # the hunt itself, the auth screens are the way in, and the main menu and the
   # hub of a signed-in player are the roots of the tree: none of them shows the
   # button, because there is nothing above them to walk back to.
-  BACK_SCREENS = [:play, :difficulty, :settings, :sound_settings,
+  BACK_SCREENS = [:play, :difficulty, :settings, :sound_settings, :video_settings,
                   :account_settings, :account_devices, :accounts, :deck, :glossary,
                   :voucher_top].freeze
 
@@ -404,17 +404,64 @@ module Main
     end
   end
 
+  SETTINGS_BUTTONS = ['AUDIO', 'VIDEO', 'ACCOUNT'].freeze
+  SETTINGS_BUTTON_Y = [430, 345, 260].freeze
+
   def settings_menu
-    frame('SETTINGS', 'SOUND AND ACCOUNT')
-    with_button_group(['SOUND', 'ACCOUNT']) do
-      switch_screen(:sound_settings) if button(440, 430, 400, 55, 'SOUND')
-      if button(440, 345, 400, 55, 'ACCOUNT')
+    frame('SETTINGS', 'AUDIO, VIDEO AND ACCOUNT')
+    with_button_group(SETTINGS_BUTTONS) do
+      switch_screen(:sound_settings) if button(440, SETTINGS_BUTTON_Y[0], 400, 55, 'AUDIO')
+      switch_screen(:video_settings) if button(440, SETTINGS_BUTTON_Y[1], 400, 55, 'VIDEO')
+      if button(440, SETTINGS_BUTTON_Y[2], 400, 55, 'ACCOUNT')
         @profile_return = :settings
         account_open(:account_settings)
       end
     end
-    display_settings_row(@args, 230)
     set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 600, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
+  end
+
+  # VIDEO: one segmented control, four modes. Every segment is the same width
+  # and the chosen one is lit, so the whole row reads as a single switch. The
+  # labels all carry the same ten glyphs for that reason; the line underneath
+  # spells the chosen mode out and the caption says what pixel perfect means.
+  VIDEO_SEGMENT_X = 130
+  VIDEO_SEGMENT_W = 240
+  VIDEO_SEGMENT_H = 46
+  VIDEO_SEGMENT_PITCH = 260
+  VIDEO_SEGMENT_Y = 330
+
+  def video_settings_screen
+    frame('VIDEO', 'HOW THE WINDOW OF THE NEST IS DRAWN')
+    label(640, 470, 'Video:', 13, [0, 190, 190], 1)
+    with_button_group(SnakeNestDisplay::VIDEO_MODES) do
+      SnakeNestDisplay::VIDEO_MODES.each_with_index do |mode, index|
+        x = VIDEO_SEGMENT_X + index * VIDEO_SEGMENT_PITCH
+        chosen = video_mode == mode
+        clicked = video_segment(x, VIDEO_SEGMENT_Y, SnakeNestDisplay::VIDEO_MODE_BUTTONS[mode], chosen)
+        apply_video_mode(mode, @args) if clicked && !chosen
+      end
+    end
+    label(640, 260, translate(SnakeNestDisplay::VIDEO_MODE_LABELS[video_mode]), 12, [0, 220, 220], 1)
+    label(640, 220, 'Windowed modes keep one art pixel on exactly 1, 2 or 3 screen pixels.', 9, [0, 150, 150], 1)
+  end
+
+  # The chosen segment stays lit and does nothing when clicked: that mode is
+  # already on.
+  def video_segment(x, y, text, chosen)
+    w = VIDEO_SEGMENT_W
+    h = VIDEO_SEGMENT_H
+    hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w &&
+            @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
+    color = if chosen
+              [0, 255, 255]
+            else
+              hover ? [0, 190, 190] : [0, 110, 110]
+            end
+    ui_button_background(x, y, w, h, text, color)
+    sh = 10 * PIXEL_Y
+    by = y + (h - sh) / 2
+    pixel_grid_text(:nest_menu_text, translate(text), x + (w / 2.0), by + 2, w - 8, color)
+    hover && !chosen && @click
   end
 
   # A hunt that opened the settings comes back with its pause standing: the
@@ -435,7 +482,7 @@ module Main
   end
 
   def sound_settings_screen
-    frame('SOUND', 'MASTER, MUSIC, SOUND EFFECTS AND AMBIENT')
+    frame('AUDIO', 'MASTER, MUSIC, SOUND EFFECTS AND AMBIENT')
     volume_edit_update
     volume_mixer_columns
   end

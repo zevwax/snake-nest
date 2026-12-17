@@ -15,6 +15,27 @@ module SnakeNestDisplay
   # reintroduce the uneven strokes.
   PIXEL_PERFECT_STEPS = [[4.0, 400], [3.0, 300], [2.0, 200], [1.5, 150], [1.0, 100]]
 
+  # The video screen is a segmented control of four modes. The canvas is
+  # 1280x720 and one art pixel is two canvas pixels, so a mode that puts one art
+  # pixel on exactly N physical pixels asks the engine for a render scale of N/2
+  # and for a window the size of the canvas times that scale: 640x360 at 1x,
+  # 1280x720 at 2x and 1920x1080 at 3x. Fullscreen hands the scale back to the
+  # window manager.
+  VIDEO_MODES = [:fullscreen, :window_1x, :window_2x, :window_3x].freeze
+  VIDEO_MODE_BUTTONS = {
+    fullscreen: 'FULLSCREEN',
+    window_1x: 'WINDOW 1X',
+    window_2x: 'WINDOW 2X',
+    window_3x: 'WINDOW 3X'
+  }.freeze
+  VIDEO_MODE_LABELS = {
+    fullscreen: 'Fullscreen: the window manager picks the scale.',
+    window_1x: 'Windowed, Pixel-Perfect 1x: a 640x360 window.',
+    window_2x: 'Windowed, Pixel-Perfect 2x: a 1280x720 window.',
+    window_3x: 'Windowed, Pixel-Perfect 3x: a 1920x1080 window.'
+  }.freeze
+  VIDEO_MODE_SCALES = { window_1x: 0.5, window_2x: 1.0, window_3x: 1.5 }.freeze
+
   def display_setup
     @pixel_perfect = display_read
     @pixel_perfect_applied = nil
@@ -25,19 +46,34 @@ module SnakeNestDisplay
     @pixel_perfect == true
   end
 
-  def display_read
+  def display_data
     raw = DR.read_file(DISPLAY_FILE)
-    return true unless raw.is_a?(String) && !raw.empty?
+    return {} unless raw.is_a?(String) && !raw.empty?
     data = DR.parse_json(raw)
-    return true unless data.is_a?(Hash) && data.key?('pixel_perfect')
-    data['pixel_perfect'] == true
-  rescue
-    true
+    data.is_a?(Hash) ? data : {}
+  rescue StandardError
+    {}
+  end
+
+  def display_read
+    value = display_data['pixel_perfect']
+    value.nil? ? true : value == true
+  end
+
+  # A device that never picked a mode opens windowed at 2x: a 1280x720 window in
+  # which one art pixel is exactly two physical pixels, the size the canvas was
+  # authored for.
+  def video_mode
+    return @video_mode if @video_mode
+    saved = display_data['video']
+    name = saved.is_a?(String) ? saved.to_sym : nil
+    @video_mode = VIDEO_MODES.include?(name) ? name : :window_2x
   end
 
   def display_payload
     quot = 34.chr
-    '{' + quot + 'pixel_perfect' + quot + ':' + (pixel_perfect_enabled? ? 'true' : 'false') + '}'
+    '{' + quot + 'pixel_perfect' + quot + ':' + (pixel_perfect_enabled? ? 'true' : 'false') +
+      ',' + quot + 'video' + quot + ':' + quot + video_mode.to_s + quot + '}'
   end
 
   def display_write
@@ -112,11 +148,48 @@ module SnakeNestDisplay
   def display_update(args)
     return unless @ready && args
     @args = args
-    desired = pixel_perfect_enabled? ? pixel_perfect_enum(args) : 0
+    desired = video_desired_scale
     return if desired == @pixel_perfect_applied
     display_apply_cap(desired)
     @pixel_perfect_applied = desired
-    @pixel_perfect_limited = pixel_perfect_enabled? && desired == 0
+    @pixel_perfect_limited = false
+  end
+
+  # The render scale the window mode asks for, as hd_max_scale. Fullscreen takes
+  # no ceiling: the window manager picks the scale from the screen.
+  def video_desired_scale
+    step = VIDEO_MODE_SCALES[video_mode]
+    step ? (step * 100).round : 0
+  end
+
+  def video_call(name, *params)
+    dr = display_dr_module
+    return false unless dr && dr.respond_to?(name)
+    dr.public_send(name, *params)
+    true
+  rescue StandardError
+    false
+  end
+
+  # Picking a mode moves the window and the ceiling together, so one art pixel
+  # lands on exactly one, two or three physical pixels.
+  def apply_video_mode(mode, args = nil)
+    mode = mode.to_sym
+    return false unless VIDEO_MODES.include?(mode)
+    @args ||= args
+    @video_mode = mode
+    display_write
+    @pixel_perfect_applied = nil
+    if mode == :fullscreen
+      video_call(:set_window_fullscreen, true)
+      display_update(@args)
+      return true
+    end
+    scale = VIDEO_MODE_SCALES[mode]
+    video_call(:set_window_fullscreen, false)
+    video_call(:set_window_size, (1280 * scale).round, (720 * scale).round)
+    display_update(@args)
+    true
   end
 
   # A ceiling that the window never reaches does nothing, so the scale the engine
@@ -157,21 +230,4 @@ module SnakeNestDisplay
     format('%.3fx', actual)
   end
 
-  # One row of the settings screen: the switch shows the current state and
-  # toggles on click, matching the volume rows above it.
-  def display_settings_row(args, y)
-    @args ||= args
-    label(290, y, 'PIXEL PERFECT', 20, [0, 220, 220])
-    state = pixel_perfect_enabled? ? 'ON' : 'OFF'
-    label(640, y, state, 20, pixel_perfect_enabled? ? [0, 220, 220] : [0, 150, 150], 1)
-    toggle_pixel_perfect(args) if checkbox(790, y - 8, pixel_perfect_enabled?, true)
-    hint = if !pixel_perfect_enabled?
-             nil
-           elsif @pixel_perfect_limited
-             'WINDOW TOO SMALL FOR PIXEL PERFECT'
-           else
-             "#{translate('RENDER')} #{pixel_perfect_scale_label(args)}"
-           end
-    label(290, y - 26, hint, 12, [0, 150, 150]) if hint
-  end
 end
