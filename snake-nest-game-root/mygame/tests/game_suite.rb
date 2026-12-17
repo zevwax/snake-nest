@@ -7644,6 +7644,15 @@ def test_video_modes_pick_window_size_and_render_scale args, assert
   payload = DR.parse_json(game.display_payload)
   assert.equal! 'fullscreen', payload['video']
   assert.equal! true, payload['pixel_perfect']
+  # A saved mode is put back on the first frame, a device without one keeps the
+  # window it was given.
+  assert.equal! :fullscreen, game.instance_variable_get(:@video_applied_mode)
+  game.instance_variable_set(:@video_applied_mode, nil)
+  game.instance_variable_set(:@video_mode, nil)
+  game.define_singleton_method(:display_data) { {} }
+  game.display_update(args)
+  assert.equal! :window_2x, game.video_mode, 'no saved mode means the default'
+  assert.equal! 100, game.video_desired_scale
 end
 
 # The drop has two route lines: the bright one joins the node the pawn stands on

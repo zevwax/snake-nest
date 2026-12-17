@@ -148,6 +148,12 @@ module SnakeNestDisplay
   def display_update(args)
     return unless @ready && args
     @args = args
+    # A device that already picked a mode gets that window back on the first
+    # frame; a device that never did keeps the window the player gave it.
+    if @video_applied_mode.nil?
+      @video_applied_mode = video_mode
+      apply_video_mode(video_mode, args) if display_data['video']
+    end
     desired = video_desired_scale
     return if desired == @pixel_perfect_applied
     display_apply_cap(desired)
@@ -178,6 +184,7 @@ module SnakeNestDisplay
     return false unless VIDEO_MODES.include?(mode)
     @args ||= args
     @video_mode = mode
+    @video_applied_mode = mode
     display_write
     @pixel_perfect_applied = nil
     if mode == :fullscreen
