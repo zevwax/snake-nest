@@ -213,6 +213,7 @@ module Main
       render_dragged_card if interactive && @drag
       render_returning_card if @return_drag && @return_drag[:screen] == @screen
     end
+    back_button
     if @hunt_pause
       @click = @hunt_pause_click
       hunt_pause_overlay
@@ -352,6 +353,9 @@ module Main
       return
     end
     return if destination == @screen || @transition
+    # The player's own path, kept for the back button in the top-left corner:
+    # walking back undoes the move instead of remembering it again.
+    screen_history_remember unless @screen_back_navigating
     # A change of screen always drops the pause of a hunt; it only survives while
     # the player stays inside the settings it opened.
     @hunt_pause = nil
@@ -497,6 +501,8 @@ module Main
     progress_cloud_reset
     release_setup
     @screen = :auth_choice
+    @screen_history = []
+    @screen_back_navigating = false
     @difficulty = :novice
     @rank = :novice
     @master_unlocked = false

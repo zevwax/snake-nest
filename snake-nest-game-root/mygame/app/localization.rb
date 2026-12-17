@@ -48,7 +48,7 @@ module SnakeNestLocalization
     'BASICS' => 'ОСНОВЫ', 'NOVICE' => 'НОВИЧОК', 'SENIOR' => 'СТАРШИЙ', 'EXPERT' => 'ЭКСПЕРТ',
     'Novice' => 'Новичок', 'Senior' => 'Старший', 'Expert' => 'Эксперт', 'Master' => 'Мастер',
     'Reach the SENIOR rank to unlock EXPERT.' => 'Достигни ранга СТАРШИЙ, чтобы открыть ЭКСПЕРТ.', 'HUNT PAUSED' => 'ОХОТА НА ПАУЗЕ', 'SURRENDER' => 'СДАТЬСЯ',
-    'SURRENDER THE HUNT?' => 'СДАТЬСЯ В ОХОТЕ?', 'BACK TO THE HUNT' => 'НАЗАД В ОХОТУ',
+    'SURRENDER THE HUNT?' => 'СДАТЬСЯ В ОХОТЕ?',
     'The hunt waits while this panel is open.' => 'Охота ждёт, пока открыта эта панель.',
     'The hunt ends here, exactly as if you had lost' => 'Охота кончается здесь, как после поражения:',
     'the fight: the vouchers you staked are lost.' => 'ставленные ваучеры пропадут.',

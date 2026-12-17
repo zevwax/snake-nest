@@ -112,6 +112,53 @@ module Main
   end
 
   # Text glyphs use their source pixels at 2×2; positions are logical integers.
+  # Every menu carries the same way out in the same corner: the left arrow of
+  # the button walks back through the screens the player actually visited, so it
+  # needs no map of the menu tree and never dead-ends.
+  BACK_BUTTON = { x: 24, y: 648, w: 132, h: 46 }.freeze
+  # Screens a player navigates into as a menu. Battle, map, shop and bonus are
+  # the hunt itself, and the auth screens are the way in, not places to go back
+  # from: none of them shows the button.
+  BACK_SCREENS = [:sn_menu, :menu, :play, :difficulty, :settings, :sound_settings,
+                  :account_settings, :account_devices, :accounts, :deck, :glossary,
+                  :voucher_top].freeze
+
+  def screen_back_available?
+    BACK_SCREENS.include?(@screen) && @screen_history.is_a?(Array) && !@screen_history.empty?
+  end
+
+  def back_button
+    return unless screen_back_available?
+    screen_back if button(BACK_BUTTON[:x], BACK_BUTTON[:y], BACK_BUTTON[:w], BACK_BUTTON[:h], '< BACK')
+  end
+
+  def screen_history_remember
+    @screen_history ||= []
+    return if @screen_history.last == @screen
+    @screen_history << @screen
+    @screen_history.shift while @screen_history.length > 24
+  end
+
+  # The crumb strip follows the menu tree; this button follows the player. A
+  # hunt left for its settings comes back as the pause it was left in.
+  def screen_back
+    return false unless screen_back_available?
+    return false if @transition || @account_request || @progress_request || @device_request
+    target = @screen_history.pop
+    @screen_back_navigating = true
+    if HUNT_SCREENS.include?(target) && @hunt_resume_screen
+      hunt_resume_pause
+    elsif [:account_login, :account_password, :account_register, :auth_choice].include?(target)
+      account_open(target)
+    else
+      @hunt_resume_screen = nil if HUNT_SCREENS.include?(target)
+      @hunt_pause = nil if HUNT_SCREENS.include?(target)
+      switch_screen(target)
+    end
+    @screen_back_navigating = false
+    true
+  end
+
   def menu_pixel_text(text, center_x, bottom_y, max_width, color = [0, 220, 220])
     ok = pixel_grid_text(:nest_menu_text, translate(text), center_x, bottom_y, max_width, color)
     label(center_x, bottom_y + 34, text, 12, color, 1) unless ok
@@ -365,18 +412,6 @@ module Main
     end
     display_settings_row(@args, 230)
     set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 600, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
-    hunt_settings_back if @hunt_resume_screen
-  end
-
-  # The settings of a paused hunt close back into that hunt, not into the menu.
-  def hunt_settings_back
-    return unless button(440, 60, 400, 55, 'BACK TO THE HUNT')
-    destination = @hunt_resume_screen
-    @hunt_resume_screen = nil
-    @resume_screen = nil
-    @hunt_pause = nil
-    @hunt_pause_on_arrival = nil
-    switch_screen(destination)
   end
 
   # A hunt that opened the settings comes back with its pause standing: the

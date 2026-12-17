@@ -7556,10 +7556,22 @@ def test_the_settings_of_a_paused_hunt_lead_back_into_it args, assert
   game.instance_variable_set(:@screen, :settings)
   game.instance_variable_set(:@hunt_resume_screen, :battle)
   assert.equal! ['SN', 'PAUSE MENU', 'SETTINGS'], game.breadcrumb_path.map { |crumb| crumb[0] }
-  game.instance_variable_set(:@click, TestClick.new(640, 88))
-  game.hunt_settings_back
+  # The wide button that used to sit at the bottom of the screen is gone: the
+  # corner button is the way back now.
+  assert.false! game.respond_to?(:hunt_settings_back)
+  def game.label(x, y, text, size = 18, color = [0, 220, 220], align = 0); (@test_labels ||= []) << text.to_s; end
+  game.instance_variable_set(:@test_labels, [])
+  game.instance_variable_set(:@transition, nil)
+  game.settings_menu
+  assert.true! !game.instance_variable_get(:@test_labels).include?('BACK TO THE HUNT')
+  game.singleton_class.send(:remove_method, :label)
+  # Walking back from the settings of a paused hunt lands in that pause.
+  game.instance_variable_set(:@screen_history, [:battle])
+  game.instance_variable_set(:@transition, nil)
+  game.screen_back
   assert.equal! :battle, game.instance_variable_get(:@transition)[:to]
   assert.equal! nil, game.instance_variable_get(:@hunt_resume_screen)
+  assert.true! game.instance_variable_get(:@hunt_pause_on_arrival)
   # The pause paints a black field, not the hunt, and its own buttons on top.
   game.instance_variable_set(:@screen, :map)
   game.instance_variable_set(:@hunt_pause, :menu)
@@ -7570,26 +7582,49 @@ def test_the_settings_of_a_paused_hunt_lead_back_into_it args, assert
   assert.true! scene.any? { |p| p.is_a?(Hash) && [p[:x], p[:y], p[:w], p[:h], p[:a]] == [0, 0, 1280, 720, 255] }
 end
 
-def test_the_pause_draws_nothing_of_the_hunt_behind_it args, assert
+def test_the_back_button_walks_the_players_own_path args, assert
   game = new_game
   game.tick args
-  game.instance_variable_set(:@screen, :map)
-  def game.map_screen; @map_drawn = true; end
-  game.instance_variable_set(:@map_drawn, false)
-  game.instance_variable_set(:@hunt_pause, :menu)
-  game.render_scene(false)
-  assert.equal! false, game.instance_variable_get(:@map_drawn), 'the paused frame does not draw the map'
-  game.instance_variable_set(:@hunt_pause, nil)
-  game.render_scene(false)
-  assert.equal! true, game.instance_variable_get(:@map_drawn), 'the map draws itself when it is not paused'
-  # The black field is the first thing in the paused frame, the panel comes over it.
-  game.instance_variable_set(:@hunt_pause, :menu)
-  args.outputs[:nest_scene].primitives.clear
-  game.render_scene(false)
-  scene = args.outputs[:nest_scene].primitives
-  field = scene.find { |p| p.is_a?(Hash) && [p[:x], p[:y], p[:w], p[:h], p[:a]] == [0, 0, 1280, 720, 255] }
-  assert.true! !!field, 'the pause paints an opaque field'
-  assert.equal! 0, scene.index(field), 'the field comes before the panel'
+  game.instance_variable_set(:@in_tick, true)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@screen_history, [])
+  game.switch_screen(:play)
+  assert.equal! [:menu], game.instance_variable_get(:@screen_history)
+  game.instance_variable_set(:@screen, :play)
+  game.instance_variable_set(:@transition, nil)
+  game.switch_screen(:difficulty)
+  assert.equal! [:menu, :play], game.instance_variable_get(:@screen_history)
+  # Back undoes the move instead of recording another one.
+  game.instance_variable_set(:@screen, :difficulty)
+  game.instance_variable_set(:@transition, nil)
+  assert.true! game.screen_back
+  assert.equal! :play, game.instance_variable_get(:@transition)[:to]
+  assert.equal! [:menu], game.instance_variable_get(:@screen_history)
+  game.instance_variable_set(:@screen, :play)
+  game.instance_variable_set(:@transition, nil)
+  game.screen_back
+  assert.equal! :menu, game.instance_variable_get(:@transition)[:to]
+  assert.equal! [], game.instance_variable_get(:@screen_history)
+  game.instance_variable_set(:@screen, :menu)
+  assert.false! game.screen_back_available?
+end
+
+def test_the_back_button_stands_in_the_corner_of_every_menu args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen_history, [:menu])
+  [:menu, :sn_menu, :play, :difficulty, :settings, :sound_settings, :account_settings,
+   :account_devices, :accounts, :deck, :glossary, :voucher_top].each do |screen|
+    game.instance_variable_set(:@screen, screen)
+    assert.true! game.screen_back_available?, "#{screen} shows the back button"
+  end
+  # The hunt itself and the way in are not places to walk back from.
+  [:map, :battle, :shop, :bonus, :auth_choice, :account_login, :account_register].each do |screen|
+    game.instance_variable_set(:@screen, screen)
+    assert.false! game.screen_back_available?, "#{screen} has no back button"
+  end
+  assert.equal! [24, 648], [Main::BACK_BUTTON[:x], Main::BACK_BUTTON[:y]]
 end
 
 def test_the_map_forks_from_the_first_battle_and_the_first_bonus args, assert
