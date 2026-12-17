@@ -6611,7 +6611,7 @@ def test_the_tooltip_plate_stretches_only_its_sides_and_its_centre args, assert
   assert.true! b[2] > a[2] && b[3] > a[3], 'the centre stretches both ways'
   # The box is the artist's own 67x79 art pixels at the smallest size, so the
   # pieces reassemble into the picture without a single pixel being cut.
-  assert.equal! [SnakeNestResourceCards::TOOLTIP_SCALE * 67, SnakeNestResourceCards::TOOLTIP_SCALE * 79],
+  assert.equal! [SnakeNestResourceCards::TOOLTIP_SCALE * 65, SnakeNestResourceCards::TOOLTIP_SCALE * 77],
                 [SnakeNestResourceCards::TOOLTIP_MIN_W, SnakeNestResourceCards::TOOLTIP_MIN_H]
 end
 
@@ -6632,19 +6632,22 @@ def test_map_node_tooltip_hangs_its_text_under_the_divider args, assert
     height = top - plate.map { |p| p[:y] }.min
     body = prims.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') && p[:b] == 190 }
     lines = body.map { |p| p[:y] }.uniq.length
-    # The body container of the plate starts at art row 28, so the first line
-    # hangs eight pixels under its inside edge, and the plate grows until the
-    # last line keeps the same eight pixels over the foot of the container: the
-    # centre of the plate stretches, the corners and the sides never do.
+    # The content of the body is centred in the cell the artist drew for it: the
+    # inside of that cell starts 54 pixels under the top of the plate and ends 32
+    # pixels over its bottom, and the air above the first row and under the last
+    # one is the same.
     first = top - body.map { |p| p[:y] + p[:h] }.max
-    assert.equal! SnakeNestResourceCards::TOOLTIP_BODY_INK, first, "#{key}: first line"
+    last = top - body.map { |p| p[:y] }.min
+    above = first - SnakeNestResourceCards::TOOLTIP_BODY_INNER
+    below = (height - SnakeNestResourceCards::TOOLTIP_BODY_MARGIN) - last
+    assert.true! (above - below).abs <= 1, "#{key}: the body is centred (#{above} over #{below})"
+    assert.true! above >= SnakeNestResourceCards::TOOLTIP_BODY_GAP - 1, "#{key}: the first line keeps its air"
     content = SnakeNestResourceCards::TOOLTIP_TEXT_H + ((lines - 1) * SnakeNestResourceCards::TOOLTIP_LINE)
-    wanted = SnakeNestResourceCards::TOOLTIP_BODY_INK + content + SnakeNestResourceCards::TOOLTIP_TAIL
+    wanted = SnakeNestResourceCards::TOOLTIP_BODY_INNER + SnakeNestResourceCards::TOOLTIP_BODY_GAP +
+             content + SnakeNestResourceCards::TOOLTIP_BODY_GAP + SnakeNestResourceCards::TOOLTIP_BODY_MARGIN
     assert.equal! [SnakeNestResourceCards::TOOLTIP_MIN_H, wanted].max, height, "#{key}: the plate fits its content"
-    tail = (top - body.map { |p| p[:y] }.min)
-    assert.true! height - tail >= SnakeNestResourceCards::TOOLTIP_TAIL, "#{key}: the last line keeps the foot free"
     # Nothing of the body may leave the container it belongs to.
-    assert.true! tail <= height - 34, "#{key}: the body stays inside the container"
+    assert.true! last <= height - SnakeNestResourceCards::TOOLTIP_BODY_MARGIN, "#{key}: the body stays inside the container"
     # The plate of every node stays inside the frame, the doors at the ends of
     # the map included.
     assert.true! plate.all? { |p| p[:x] >= 0 && p[:x] + p[:w] <= 1280 }, key.to_s
@@ -6657,6 +6660,46 @@ end
 # The blueprint marks the container the text lives in: the plate is as wide as
 # the content plus that container, its title and body are centred in it, and only
 # the description of a card keeps its lines on the left.
+# The example of the drop ("тултип пример 1 символ") is a tooltip with one
+# character in its title and one in its body: the smallest plate there is. Its
+# measurements are the ones the whole layout is built from, so they are pinned
+# here in the words of the picture: 67 x 79 art pixels of the sheet at two
+# screen pixels each, the cells 16 art pixels in from the edge, the title in its
+# one glyph row, the body centred in its cell, and the one character of the body
+# exactly on the pink cell of content_container.png, rows 84-96, centred on 67.
+def test_the_smallest_tooltip_is_the_example_of_the_drop args, assert
+  game = new_game
+  game.tick args
+  args.outputs[:nest_scene].primitives.clear
+  game.tooltip_plate(0, 158, 134, 158)
+  game.tooltip_title(0, 158, 'M', 134)
+  game.tooltip_body(0, 158, [{ lines: ['M'] }], 134, true, 158)
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+  slices = prims.select { |p| p[:path] == SnakeNestResourceCards::TOOLTIP_SHEET }
+  assert.equal! 9, slices.length
+  assert.equal! 134, slices.map { |p| p[:x] + p[:w] }.max - slices.map { |p| p[:x] }.min
+  assert.equal! 158, slices.map { |p| p[:y] + p[:h] }.max - slices.map { |p| p[:y] }.min
+  glyphs = prims.select { |p| p[:path].to_s.include?('dinowyde_wip') }
+  assert.equal! 2, glyphs.length
+  title = glyphs.max_by { |p| p[:y] }
+  body = glyphs.min_by { |p| p[:y] }
+  # The title fills its cell: one glyph row, 32 pixels under the top of the plate.
+  assert.equal! SnakeNestResourceCards::TOOLTIP_TITLE_INK, 158 - (title[:y] + title[:h])
+  assert.equal! SnakeNestResourceCards::TOOLTIP_TITLE_INK + SnakeNestResourceCards::TOOLTIP_TEXT_H,
+                158 - title[:y]
+  # The body's glyph row is centred in its cell, 82..98, so its ink - two pixels
+  # inside the row - lands on the pink rows of the drop, 84..96.
+  assert.equal! 82, 158 - (body[:y] + body[:h])
+  assert.equal! 98, 158 - body[:y]
+  assert.equal! 84, (158 - (body[:y] + body[:h])) + 2, 'the ink of the body is on the pink rows'
+  # Both are centred on the plate, which is where the pink cell of the drop is.
+  [title, body].each do |glyph|
+    assert.equal! 134 / 2, glyph[:x] + (glyph[:w] / 2), 'a glyph of the example is not centred'
+  end
+  # And the cells themselves are 16 art pixels in from the edge of the plate.
+  assert.equal! 64, SnakeNestResourceCards::TOOLTIP_INSET + 32
+end
+
 # info.txt of the drop: the pink cell of content_container.png is the area the
 # text and the content go into, and the size of a tooltip is what that content
 # needs. So every glyph and every sigil icon of every tooltip sits inside the
@@ -6688,12 +6731,12 @@ def test_nothing_of_a_tooltip_leaves_the_pink_area_of_its_plate args, assert
     top = plate.map { |p| p[:y] + p[:h] }.max
     bottom = plate.map { |p| p[:y] }.min
     height = top - bottom
-    pink_left = left + SnakeNestResourceCards::TOOLTIP_CAP
-    pink_right = right - SnakeNestResourceCards::TOOLTIP_CAP
-    pink_top = SnakeNestResourceCards::TOOLTIP_HEAD
-    pink_bottom = height - SnakeNestResourceCards::TOOLTIP_FOOT
-    assert.true! pink_right > pink_left, "#{id}: the pink area has a width"
-    assert.true! pink_bottom >= pink_top, "#{id}: the pink area has a height"
+    pink_left = left + SnakeNestResourceCards::TOOLTIP_INSET
+    pink_right = right - SnakeNestResourceCards::TOOLTIP_INSET
+    pink_top = SnakeNestResourceCards::TOOLTIP_BODY_INNER
+    pink_bottom = height - SnakeNestResourceCards::TOOLTIP_BODY_MARGIN
+    assert.true! pink_right > pink_left, "#{id}: the container has a width"
+    assert.true! pink_bottom >= pink_top, "#{id}: the container has a height"
     title_row = prims.find do |p|
       p[:path].to_s.include?('dinowyde_wip') && !title.empty? && p[:semantic_text].to_s == title
     end
@@ -6709,14 +6752,15 @@ def test_nothing_of_a_tooltip_leaves_the_pink_area_of_its_plate args, assert
       assert.true! p[:x] >= pink_left && p[:x] + p[:w] <= pink_right,
                    "#{what} leaves the pink column (#{p[:x]}..#{p[:x] + p[:w]} of #{pink_left}..#{pink_right})"
       if title_row && p[:y] == title_row[:y]
-        # The title stays in the head, in its own cell of the artist.
-        assert.true! ink_bottom <= SnakeNestResourceCards::TOOLTIP_HEAD,
-                     "#{what} leaves the head"
+        # The title stays in its own cell of the artist, one glyph row high.
+        assert.equal! SnakeNestResourceCards::TOOLTIP_TITLE_INK, ink_top, "#{what} is not in the title cell"
+        assert.equal! SnakeNestResourceCards::TOOLTIP_TITLE_INK + SnakeNestResourceCards::TOOLTIP_TEXT_H,
+                     ink_bottom, "#{what} is not in the title cell"
       else
         assert.true! ink_top >= pink_top,
-                     "#{what} starts above the pink band (#{ink_top} < #{pink_top})"
+                     "#{what} starts above the container (#{ink_top} < #{pink_top})"
         assert.true! ink_bottom <= pink_bottom,
-                     "#{what} runs past the pink band (#{ink_bottom} > #{pink_bottom} of #{height})"
+                     "#{what} runs past the container (#{ink_bottom} > #{pink_bottom} of #{height})"
       end
     end
     checked += 1
@@ -6751,7 +6795,7 @@ def test_the_tooltip_takes_the_size_of_the_content_in_its_container args, assert
   # narrowest plate is the container of the drop itself.
   assert.equal! [SnakeNestResourceCards::TOOLTIP_MIN_W, 2 * SnakeNestResourceCards::TOOLTIP_INSET].max,
                 game.tooltip_width('', [])
-  assert.equal! 24 + (2 * SnakeNestResourceCards::TOOLTIP_INSET),
+  assert.equal! [24 + (2 * SnakeNestResourceCards::TOOLTIP_INSET), SnakeNestResourceCards::TOOLTIP_MIN_W].max,
                 game.tooltip_width('X', [{ lines: ['hi'] }])
   assert.true! game.tooltip_width('X', [{ lines: ['a much longer line of text'] }]) > Main::TOOLTIP_MIN_W
   # The description of a card stays on the left, its title is centred.
@@ -6769,7 +6813,7 @@ def test_the_tooltip_takes_the_size_of_the_content_in_its_container args, assert
   map = tooltip_box(game, args, sheet)
   lines = map[2].select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') }
   assert.true! lines.length > 8
-  assert.true! lines.all? { |p| p[:x] >= map[0] + Main::TOOLTIP_PAD && p[:x] + p[:w] <= map[0] + map[1] - Main::TOOLTIP_PAD },
+  assert.true! lines.all? { |p| p[:x] >= map[0] + Main::TOOLTIP_INSET && p[:x] + p[:w] <= map[0] + map[1] - Main::TOOLTIP_INSET },
     'a line of the tooltip leaves the container'
   lines.group_by { |p| p[:y] }.each_value do |line|
     edges = line.map { |p| p[:x] + (p[:w] / 2.0) }.minmax

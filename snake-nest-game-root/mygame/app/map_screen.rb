@@ -271,7 +271,7 @@ module SnakeNestMapScreen
     x, top = tooltip_position([node[:x] - (BOX_W / 2), node[:y] - (BOX_H / 2), BOX_W, BOX_H], width, height)
     tooltip_plate(x, top, width, height)
     tooltip_title(x, top, title, width)
-    tooltip_body(x, top, blocks, width)
+    tooltip_body(x, top, blocks, width, true, height)
   end
 
   # The drop has two lines: the bright one joins the node the pawn stands on with

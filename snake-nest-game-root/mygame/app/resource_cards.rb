@@ -100,37 +100,39 @@ module SnakeNestResourceCards
   TOOLTIP_SCALE = 2
   TOOLTIP_COLUMNS = [[1, 30], [32, 5], [38, 30]].freeze
   TOOLTIP_BANDS = [[39, 41], [32, 6], [1, 30]].freeze
-  # info.txt of the drop: the pink cell of content_container.png is the area the
-  # text and the content go into, and the size of every tooltip is what that
-  # content needs. On the sheet the pink cell is art columns 32-36 and art rows
-  # 43-48 - the only parts the nine slice stretches - so once the plate is built
-  # the pink area is the plate without its caps, its head and its foot:
-  #   x: cap .. width - cap        (cap = 30 art pixels = 60 screen pixels)
-  #   y: head .. height - foot     (head = 41 art rows = 82, foot = 30 = 60)
-  # Nothing a tooltip carries may leave that area, and the plate takes the size
-  # the content needs, so the title, the stats and the sigil icons are laid out
-  # inside it with the eight pixel breathing room of the drop.
-  TOOLTIP_CAP = TOOLTIP_COLUMNS[0][1] * TOOLTIP_SCALE
-  TOOLTIP_HEAD = TOOLTIP_BANDS[0][1] * TOOLTIP_SCALE
-  TOOLTIP_FOOT = TOOLTIP_BANDS[2][1] * TOOLTIP_SCALE
-  TOOLTIP_PAD = 8
-  TOOLTIP_INSET = TOOLTIP_CAP + TOOLTIP_PAD
-  TOOLTIP_INK_TOP = TOOLTIP_HEAD + TOOLTIP_PAD
-  TOOLTIP_INK_BOTTOM = TOOLTIP_FOOT + TOOLTIP_PAD
-  TOOLTIP_TITLE_INK = 34
+  # The example of the drop ("тултип пример 1 символ") is the smallest tooltip:
+  # one character in the title and one in the body. Read off it, in screen
+  # pixels under the top left corner of the plate, the nine slice of the sheet
+  # being drawn at two pixels per art pixel:
+  #   plate        65 x 77 art pixels = 130 x 154 (the 67 x 79 of the sheet
+  #                without its two one pixel cut columns and rows)
+  #   cells        16 art pixels in from the edge: x 32 .. width - 32
+  #   title cell   art rows 16-25: its inside 32 .. 48, one glyph row exactly
+  #   body cell    art rows 27-64: its inside 54 .. height - 32
+  #   one row of the font (16 px) with one row of air (26 px) above it and one
+  #   below it is what the body cell holds at the smallest size: 54 + 26 + 16 +
+  #   26 + 32 = 154, so a plate is never shorter than the 158 of the drop.
+  # The pink cell of content_container.png marks that frame - art columns 32-36,
+  # rows 18-23 and 43-48 - which is exactly where the one character of the
+  # example sits: the title's ink on rows 34-46 and the body's on rows 84-96.
+  # So the content of a tooltip is centred in its cells, the plate grows by what
+  # the content needs, and nothing it carries ever leaves those cells.
+  TOOLTIP_INSET = 32
+  TOOLTIP_TITLE_INK = 32
+  TOOLTIP_BODY_INNER = 54
+  TOOLTIP_BODY_MARGIN = 32
+  TOOLTIP_BODY_GAP = 26
   TOOLTIP_TEXT_H = 16
   TOOLTIP_TITLE_BOTTOM = TOOLTIP_TITLE_INK - 5
-  TOOLTIP_BODY_INK = TOOLTIP_INK_TOP
-  TOOLTIP_TAIL = TOOLTIP_INK_BOTTOM
   TOOLTIP_PLATE_W = 470
   # Prose keeps the column the tooltips have always been wrapped to, and a line
   # that does not fit it widens the plate (up to TOOLTIP_MAX_W) instead of
   # leaving the pink area.
   TOOLTIP_WRAP_W = TOOLTIP_PLATE_W
   TOOLTIP_MAX_W = 900
-  TOOLTIP_MIN_W = TOOLTIP_SCALE * 67
+  TOOLTIP_MIN_W = TOOLTIP_SCALE * 65
   TOOLTIP_GLYPH_W = 12
-  TOOLTIP_MIN_H = TOOLTIP_SCALE * 79
+  TOOLTIP_MIN_H = TOOLTIP_SCALE * 77
 
   def tooltip_plate(x, top, width = TOOLTIP_PLATE_W, height = nil)
     height = [[height || TOOLTIP_MIN_H, TOOLTIP_MIN_H].max, 690].min
@@ -192,14 +194,30 @@ module SnakeNestResourceCards
     block[:icon] ? [ink, TOOLTIP_ICON].max : ink
   end
 
-  # The plate is as tall as the first row of the body, the content itself and the
-  # foot of the container under the last row, and never shorter than the box the
+  # The height of the body's content: its blocks, ten pixels apart.
+  def tooltip_body_height(blocks)
+    return 0 if blocks.empty?
+    blocks.inject(0) { |sum, block| sum + tooltip_block_height(block) + TOOLTIP_BLOCK_GAP } -
+      TOOLTIP_BLOCK_GAP
+  end
+
+  # The plate is as tall as the inside of the body cell, the content itself and
+  # one row of air above it and one below it, and never shorter than the box the
   # artist drew: content of any size is fitted by the centre of the plate, and
   # neither the corners nor the sides take part in that.
   def tooltip_content_height(blocks)
-    return TOOLTIP_BODY_INK + TOOLTIP_TAIL if blocks.empty?
-    body = blocks.inject(0) { |sum, block| sum + tooltip_block_height(block) + TOOLTIP_BLOCK_GAP }
-    TOOLTIP_BODY_INK + body - TOOLTIP_BLOCK_GAP + TOOLTIP_TAIL
+    wanted = TOOLTIP_BODY_INNER + TOOLTIP_BODY_GAP + tooltip_body_height(blocks) +
+             TOOLTIP_BODY_GAP + TOOLTIP_BODY_MARGIN
+    [wanted, TOOLTIP_MIN_H].max
+  end
+
+  # The content of the body is centred in the cell the artist drew for it, so the
+  # space above it and under it inside that cell is the same: at the smallest
+  # size that is one row of air on each side, and the plate grows by exactly what
+  # the content needs, so it stays one row at any size.
+  def tooltip_body_top(height, blocks)
+    room = height - TOOLTIP_BODY_INNER - TOOLTIP_BODY_MARGIN
+    TOOLTIP_BODY_INNER + ((room - tooltip_body_height(blocks)) / 2.0).round
   end
 
   # The title is centred in its own cell of the plate, whose inside is exactly
@@ -211,8 +229,8 @@ module SnakeNestResourceCards
   # Every line is centred in the container of the plate. A block that carries an
   # icon keeps its lines to the right of the icon, and a description that is a
   # list rather than a sentence is passed in left aligned.
-  def tooltip_body(x, top, blocks, width = TOOLTIP_WRAP_W, centred = true)
-    at = TOOLTIP_BODY_INK
+  def tooltip_body(x, top, blocks, width = TOOLTIP_WRAP_W, centred = true, height = nil)
+    at = tooltip_body_top(height || tooltip_content_height(blocks), blocks)
     blocks.each do |block|
       height = tooltip_block_height(block)
       ink = TOOLTIP_TEXT_H + ((block[:lines].length - 1) * TOOLTIP_LINE)
@@ -337,7 +355,7 @@ module SnakeNestResourceCards
     blocks = resource_tooltip_blocks(tip, resource_tooltip_sigils(tip))
     title = Main::CARDS[tip[:id]][:name]
     width = tooltip_width(title, blocks)
-    height = [[tooltip_content_height(blocks), TOOLTIP_MIN_H].max, 690].min
+    height = tooltip_content_height(blocks)
     if tip[:rect]
       x, y = tooltip_position(tip[:rect], width, height)
     else
@@ -349,6 +367,6 @@ module SnakeNestResourceCards
     tooltip_title(x, y, title, width)
     # The card description is a list of sigils with their rules, so it keeps its
     # lines aligned to the left of the container.
-    tooltip_body(x, y, blocks, width, false)
+    tooltip_body(x, y, blocks, width, false, height)
   end
 end
