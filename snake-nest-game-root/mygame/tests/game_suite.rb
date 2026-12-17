@@ -1068,6 +1068,29 @@ def test_location_generation_and_render args, assert
   assert.equal! :map, game.instance_variable_get(:@screen)
 end
 
+def test_the_boss_stands_on_the_row_of_the_doors args, assert
+  game = new_game
+  game.tick args
+  door_in = Main::MAP_NODES[:door_in]
+  door_out = Main::MAP_NODES[:door_out]
+  boss = Main::MAP_NODES[:boss]
+  skull2 = Main::MAP_NODES[:skull2]
+  # The map of the drop is one middle row and two routes over and under it: the
+  # doors sit at the ends of that row and the boss ends the hunt on it, right of
+  # the last battle and left of the exit door. Nothing may lift it onto the row
+  # of the skulls.
+  assert.equal! door_in[:y], door_out[:y], 'the doors share one row'
+  assert.equal! door_in[:y], boss[:y], 'the boss stands on the row of the doors'
+  assert.true! boss[:x] > skull2[:x], 'the boss is right of the battles'
+  assert.true! boss[:x] < door_out[:x], 'the boss is left of the exit door'
+  # One plate of the drop is 256x192, so the boss keeps its plate clear of the
+  # plate of the door it hands the hunt to.
+  assert.true! boss[:x] + (Main::MAP_BOX_W / 2) < door_out[:x] - (Main::MAP_BOX_W / 2) + 1,
+                'the plate of the boss does not run into the plate of the exit door'
+  assert.true! boss[:y] + (Main::MAP_BOX_H / 2) <= skull2[:y] - (Main::MAP_BOX_H / 2),
+                'the plate of the boss does not run into the plate of the last battle'
+end
+
 def test_playable_map_shop_and_boss_loop args, assert
   game = new_game
   game.tick args

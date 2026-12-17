@@ -73,7 +73,7 @@ module Main
     door_in: { x: 144, y: 360, art: 'Door', description: 'Door: the way into this location.' },
     skull1: { x: 416, y: 552, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
     skull2: { x: 688, y: 552, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
-    boss: { x: 960, y: 552, art: 'Bossbattle', description: 'Boss: battle, then a shop.' },
+    boss: { x: 864, y: 360, art: 'Bossbattle', description: 'Boss: battle, then a shop.' },
     door_out: { x: 1136, y: 360, art: 'Door', description: 'Door: leaves the location.' },
     bonus1: { x: 416, y: 168, art: nil, description: 'A bonus encounter.' },
     bonus2: { x: 688, y: 168, art: nil, description: 'A bonus encounter.' }
