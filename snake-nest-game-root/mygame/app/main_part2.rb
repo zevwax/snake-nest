@@ -306,15 +306,16 @@ module Main
     @hunt_pause_click = nil
   end
 
-  # The pause is a panel over the hunt's own last frame: the board or the map
-  # stays visible behind a dim, and the three buttons are the only live things.
+  # The pause is a screen of its own: a black field with the panel on it. The
+  # hunt's frame is not drawn under it at all - a dimmed map or board behind the
+  # buttons only made the text harder to read.
   HUNT_PAUSE_X = 440
   HUNT_PAUSE_W = 400
   HUNT_PAUSE_H = 55
   HUNT_PAUSE_Y = [420, 350, 280]
 
   def hunt_pause_overlay
-    rect(0, 0, LOGICAL_W, LOGICAL_H, [0, 0, 0], 190)
+    rect(0, 0, LOGICAL_W, LOGICAL_H, [0, 0, 0], 255)
     @hunt_pause == :surrender ? hunt_surrender_panel : hunt_pause_panel
     # The captions of the panel live in the shared menu-text target, exactly as
     # they do in the main menu, and come in over the dim.

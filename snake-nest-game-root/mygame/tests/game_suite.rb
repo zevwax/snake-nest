@@ -7560,14 +7560,36 @@ def test_the_settings_of_a_paused_hunt_lead_back_into_it args, assert
   game.hunt_settings_back
   assert.equal! :battle, game.instance_variable_get(:@transition)[:to]
   assert.equal! nil, game.instance_variable_get(:@hunt_resume_screen)
-  # The pause paints a dim over the hunt and its own buttons on top of it.
+  # The pause paints a black field, not the hunt, and its own buttons on top.
   game.instance_variable_set(:@screen, :map)
   game.instance_variable_set(:@hunt_pause, :menu)
   scene = []
   game.instance_variable_set(:@scene_primitive_target, scene)
   game.hunt_pause_overlay
   assert.true! scene.length > 10
-  assert.true! scene.any? { |p| p.is_a?(Hash) && [p[:x], p[:y], p[:w], p[:h], p[:a]] == [0, 0, 1280, 720, 190] }
+  assert.true! scene.any? { |p| p.is_a?(Hash) && [p[:x], p[:y], p[:w], p[:h], p[:a]] == [0, 0, 1280, 720, 255] }
+end
+
+def test_the_pause_draws_nothing_of_the_hunt_behind_it args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :map)
+  def game.map_screen; @map_drawn = true; end
+  game.instance_variable_set(:@map_drawn, false)
+  game.instance_variable_set(:@hunt_pause, :menu)
+  game.render_scene(false)
+  assert.equal! false, game.instance_variable_get(:@map_drawn), 'the paused frame does not draw the map'
+  game.instance_variable_set(:@hunt_pause, nil)
+  game.render_scene(false)
+  assert.equal! true, game.instance_variable_get(:@map_drawn), 'the map draws itself when it is not paused'
+  # The black field is the first thing in the paused frame, the panel comes over it.
+  game.instance_variable_set(:@hunt_pause, :menu)
+  args.outputs[:nest_scene].primitives.clear
+  game.render_scene(false)
+  scene = args.outputs[:nest_scene].primitives
+  field = scene.find { |p| p.is_a?(Hash) && [p[:x], p[:y], p[:w], p[:h], p[:a]] == [0, 0, 1280, 720, 255] }
+  assert.true! !!field, 'the pause paints an opaque field'
+  assert.equal! 0, scene.index(field), 'the field comes before the panel'
 end
 
 def test_the_map_forks_from_the_first_battle_and_the_first_bonus args, assert

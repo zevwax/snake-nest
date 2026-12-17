@@ -178,37 +178,41 @@ module Main
     update_hacker_notice(interactive)
     panel_click = @click if hacker_notice_mouse_in_panel?
     @click = nil if hacker_notice_mouse_in_panel?
-    case @screen
-    when :auth_choice then auth_choice_screen
-    when :accounts then sessions_screen
-    when :account_login then account_login_screen
-    when :account_password then account_password_screen
-    when :account_register then account_register_screen
-    when :account_settings then account_settings_screen
-    when :account_devices then device_screen
-    when :account_loading then progress_loading_screen
-    when :menu then menu
-    when :sn_menu then sn_menu_screen
-    when :glossary then glossary_screen
-    when :play then play_menu
-    when :voucher_top then voucher_top_screen
-    when :difficulty then difficulty_screen
-    when :run_victory then run_victory_screen
-    when :settings then settings_menu
-    when :sound_settings then sound_settings_screen
-    when :deck then deck_screen
-    when :battle then battle_screen
-    when :map then map_screen
-    when :shop then shop_screen
-    when :bonus then bonus_screen
-    when :encounter_result then encounter_result_screen
-    when :result then result_screen
-    when :online then online_screen
-    when :online_battle then online_battle_screen
-    when :online_result then online_result_screen(@net_visual || @net_view)
+    # The pause never draws what it froze: the map, the board or the shop under
+    # the panel is skipped entirely, so the field behind it is black.
+    unless @hunt_pause
+      case @screen
+      when :auth_choice then auth_choice_screen
+      when :accounts then sessions_screen
+      when :account_login then account_login_screen
+      when :account_password then account_password_screen
+      when :account_register then account_register_screen
+      when :account_settings then account_settings_screen
+      when :account_devices then device_screen
+      when :account_loading then progress_loading_screen
+      when :menu then menu
+      when :sn_menu then sn_menu_screen
+      when :glossary then glossary_screen
+      when :play then play_menu
+      when :voucher_top then voucher_top_screen
+      when :difficulty then difficulty_screen
+      when :run_victory then run_victory_screen
+      when :settings then settings_menu
+      when :sound_settings then sound_settings_screen
+      when :deck then deck_screen
+      when :battle then battle_screen
+      when :map then map_screen
+      when :shop then shop_screen
+      when :bonus then bonus_screen
+      when :encounter_result then encounter_result_screen
+      when :result then result_screen
+      when :online then online_screen
+      when :online_battle then online_battle_screen
+      when :online_result then online_result_screen(@net_visual || @net_view)
+      end
+      render_dragged_card if interactive && @drag
+      render_returning_card if @return_drag && @return_drag[:screen] == @screen
     end
-    render_dragged_card if interactive && @drag
-    render_returning_card if @return_drag && @return_drag[:screen] == @screen
     if @hunt_pause
       @click = @hunt_pause_click
       hunt_pause_overlay
