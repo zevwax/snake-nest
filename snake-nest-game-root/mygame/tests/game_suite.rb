@@ -1278,10 +1278,11 @@ def test_map_tooltip_stays_inside_its_plate_and_over_the_breadcrumbs args, asser
   title = overlay.find { |p| p.is_a?(Hash) && p[:semantic_text].to_s == 'DOOR' }
   assert.true! !!title
   assert.true! title[:y] + title[:h] <= top, "title top #{title[:y] + title[:h]} over plate top #{top}"
-  # Inside the title cell of the plate: its inside is the two glyph rows under
-  # the fourteen-pixel margin of the container, at two pixels per art pixel.
-  assert.equal! 32, top - (title[:y] + title[:h])
-  assert.equal! 48, top - title[:y]
+  # Inside the title cell of the plate: art rows 17-24 of the sheet at two pixels
+  # per art pixel, which is one glyph row of the container exactly.
+  assert.equal! SnakeNestResourceCards::TOOLTIP_TITLE_INK, top - (title[:y] + title[:h])
+  assert.equal! SnakeNestResourceCards::TOOLTIP_TITLE_INK + SnakeNestResourceCards::TOOLTIP_TEXT_H,
+                top - title[:y]
   # The text under the title stays inside the plate too.
   body = overlay.select { |p| p.is_a?(Hash) && p[:semantic_text].to_s.start_with?('The way') }
   assert.true! body.any?
@@ -6567,6 +6568,53 @@ def test_tooltip_plate_is_the_nine_slice_of_the_drop args, assert
                 args.outputs[:nest_scene].primitives.find { |p| p[:source_y] == 32 }[:h]
 end
 
+def test_the_tooltip_plate_stretches_only_its_sides_and_its_centre args, assert
+  game = new_game
+  game.tick args
+  sheet = SnakeNestResourceCards::TOOLTIP_SHEET
+  # The nine pieces of one plate, as [source_x, source_y, w, h].
+  pieces = lambda do |width, height|
+    args.outputs[:nest_scene].primitives.clear
+    game.tooltip_plate(0, height + 20, width, height)
+    args.outputs[:nest_scene].primitives
+        .select { |p| p.is_a?(Hash) && p[:path] == sheet }
+        .map { |p| [p[:source_x], p[:source_y], p[:w], p[:h]] }
+  end
+  pick = ->(list, sx, sy) { list.find { |p| p[0] == sx && p[1] == sy } }
+  narrow = pieces.call(200, 300)
+  wide = pieces.call(400, 500)
+  assert.equal! 9, narrow.length
+  # A corner is used exactly as the artist drew it, at any size of the box.
+  [[1, 39], [38, 39], [1, 1], [38, 1]].each do |sx, sy|
+    a = pick.call(narrow, sx, sy)
+    b = pick.call(wide, sx, sy)
+    assert.true! !!a && !!b, "corner #{sx},#{sy} is drawn"
+    assert.equal! [a[2], a[3]], [b[2], b[3]], "the corner at #{sx},#{sy} never changes"
+  end
+  # The top and the bottom stretch along the top and the bottom only.
+  [39, 1].each do |sy|
+    a = pick.call(narrow, 32, sy)
+    b = pick.call(wide, 32, sy)
+    assert.equal! a[3], b[3], "the band at #{sy} keeps its height"
+    assert.true! b[2] > a[2], "the band at #{sy} grows along its own side"
+  end
+  # The left and the right stretch along the left and the right only.
+  [1, 38].each do |sx|
+    a = pick.call(narrow, sx, 32)
+    b = pick.call(wide, sx, 32)
+    assert.equal! a[2], b[2], "the side at #{sx} keeps its width"
+    assert.true! b[3] > a[3], "the side at #{sx} grows along its own side"
+  end
+  # Only the centre takes both directions, and that is how the content fits.
+  a = pick.call(narrow, 32, 32)
+  b = pick.call(wide, 32, 32)
+  assert.true! b[2] > a[2] && b[3] > a[3], 'the centre stretches both ways'
+  # The box is the artist's own 67x79 art pixels at the smallest size, so the
+  # pieces reassemble into the picture without a single pixel being cut.
+  assert.equal! [SnakeNestResourceCards::TOOLTIP_SCALE * 67, SnakeNestResourceCards::TOOLTIP_SCALE * 79],
+                [SnakeNestResourceCards::TOOLTIP_MIN_W, SnakeNestResourceCards::TOOLTIP_MIN_H]
+end
+
 def test_map_node_tooltip_hangs_its_text_under_the_divider args, assert
   game = new_game
   game.tick args
@@ -6584,14 +6632,19 @@ def test_map_node_tooltip_hangs_its_text_under_the_divider args, assert
     height = top - plate.map { |p| p[:y] }.min
     body = prims.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') && p[:b] == 190 }
     lines = body.map { |p| p[:y] }.uniq.length
-    # The body cell of the container starts 54 pixels under the top of the plate,
-    # so the first line hangs in it, and the plate ends eighteen pixels below the
-    # last one: the content container stops at the foot of the plate.
+    # The body container of the plate starts at art row 28, so the first line
+    # hangs eight pixels under its inside edge, and the plate grows until the
+    # last line keeps the same eight pixels over the foot of the container: the
+    # centre of the plate stretches, the corners and the sides never do.
     first = top - body.map { |p| p[:y] + p[:h] }.max
-    assert.true! first >= 54 && first <= 60, "#{key}: first line at #{first}"
-    last = (top - body.map { |p| p[:y] }.min) + 18
-    assert.equal! [SnakeNestResourceCards::TOOLTIP_MIN_H, last].max, height
-    assert.equal! [SnakeNestResourceCards::TOOLTIP_MIN_H, 88 + ((lines - 1) * 26)].max, height
+    assert.equal! SnakeNestResourceCards::TOOLTIP_BODY_INK, first, "#{key}: first line"
+    content = SnakeNestResourceCards::TOOLTIP_TEXT_H + ((lines - 1) * SnakeNestResourceCards::TOOLTIP_LINE)
+    wanted = SnakeNestResourceCards::TOOLTIP_BODY_INK + content + SnakeNestResourceCards::TOOLTIP_TAIL
+    assert.equal! [SnakeNestResourceCards::TOOLTIP_MIN_H, wanted].max, height, "#{key}: the plate fits its content"
+    tail = (top - body.map { |p| p[:y] }.min)
+    assert.true! height - tail >= SnakeNestResourceCards::TOOLTIP_TAIL, "#{key}: the last line keeps the foot free"
+    # Nothing of the body may leave the container it belongs to.
+    assert.true! tail <= height - 34, "#{key}: the body stays inside the container"
     # The plate of every node stays inside the frame, the doors at the ends of
     # the map included.
     assert.true! plate.all? { |p| p[:x] >= 0 && p[:x] + p[:w] <= 1280 }, key.to_s

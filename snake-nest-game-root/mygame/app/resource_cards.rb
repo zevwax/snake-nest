@@ -86,31 +86,38 @@ module SnakeNestResourceCards
 
   TOOLTIP_GAP = 6
 
-  # The plate of the drop is 69x81 with a frame of one art pixel, a margin of
-  # fourteen and a cell of one: the artist cut it at columns 31 and 37 and at
-  # rows 42 and 49, so the corners are 30x41 art pixels, the rows under the
-  # title cell 30, and only the 5x6 centre may stretch. Every piece already
-  # holds its own part of the picture - the outer frame, the title cell, the top
-  # of the body cell in the head, the bottom of it in the foot - so the plate
-  # grows by its middle and nothing has to be drawn by hand.
+  # The plate of the drop is one box, 69x81 art pixels, cut into nine pieces with
+  # a one pixel gap between them: columns 1-30, 32-36 and 38-67 and rows 1-41,
+  # 43-48 and 50-79, counted from the top of the picture. Every piece is used as
+  # the artist drew it - a corner never changes, a side is stretched with nearest
+  # neighbour along its own side only, and the 5x6 centre is stretched both ways
+  # until the whole of the content fits in the container underneath it. The box
+  # itself is rows 1-79 of the sheet, so the pieces reassembled without a stretch
+  # are its own 134x158 screen pixels at two screen pixels per art pixel.
   TOOLTIP_SHEET = 'sprites/nest/resources_c1f3ec3/ui/tooltips/box_spritesheet.png'
+  TOOLTIP_SHEET_W = 69
   TOOLTIP_SHEET_H = 81
   TOOLTIP_SCALE = 2
   TOOLTIP_COLUMNS = [[1, 30], [32, 5], [38, 30]].freeze
   TOOLTIP_BANDS = [[39, 41], [32, 6], [1, 30]].freeze
-  # Where the content goes, measured from the top of the plate at two screen
-  # pixels per art pixel: the title cell is art rows 17-24, the body cell runs
-  # from row 28, and the inside of the cells sits 17 art pixels in from the edge
-  # on both sides. A plate is as wide as the widest line in those cells plus the
-  # paddings, and never narrower or shorter than the container of the drop.
+  # What the art itself says, in screen pixels under the top of the box: the
+  # title cell is art rows 16-25 with its inside 17-24, the body container is
+  # art rows 27-64 with its inside 28-63, and both cells sit 17 art pixels in
+  # from the edge. The content keeps the same eight pixel padding inside those
+  # cells, which is where the first row of the title and of the body goes, and
+  # the body's last row keeps the same distance from the inside of its container.
   TOOLTIP_FRAME_W = 34
   TOOLTIP_PAD = 8
-  TOOLTIP_TITLE_BOTTOM = 27
+  TOOLTIP_TITLE_INK = 34
+  TOOLTIP_TEXT_H = 16
+  TOOLTIP_TITLE_BOTTOM = TOOLTIP_TITLE_INK - 5
+  TOOLTIP_BODY_INK = 64
+  TOOLTIP_TAIL = 42
   TOOLTIP_PLATE_W = 470
   TOOLTIP_MAX_W = TOOLTIP_PLATE_W
-  TOOLTIP_MIN_W = 138
+  TOOLTIP_MIN_W = TOOLTIP_SCALE * 67
   TOOLTIP_GLYPH_W = 12
-  TOOLTIP_MIN_H = 154
+  TOOLTIP_MIN_H = TOOLTIP_SCALE * 79
 
   def tooltip_plate(x, top, width = TOOLTIP_PLATE_W, height = nil)
     height = [[height || TOOLTIP_MIN_H, TOOLTIP_MIN_H].max, 690].min
@@ -161,27 +168,25 @@ module SnakeNestResourceCards
   # cell, and a body that starts in the cell under it. The body is a list of
   # blocks - a text line, a run of wrapped lines, or a sigil icon with its lines
   # beside it - each 10 pixels apart, and the plate ends far enough under the
-  # last one for the foot of the container. Nothing about a tooltip is specific
+  # last one for the foot of its container. Nothing about a tooltip is specific
   # to what it describes.
-  # 54 pixels down from the top of the plate is the first row of the body cell.
-  TOOLTIP_BODY_TOP = 54
   TOOLTIP_LINE = 26
   TOOLTIP_BLOCK_GAP = 10
   TOOLTIP_ICON = 38
-  # The bottom border of the body cell and the foot of the plate are 36 pixels
-  # under its last row, so the last line keeps eighteen of them free.
-  TOOLTIP_TAIL = 18
-  TOOLTIP_TEXT_H = 16
 
   def tooltip_block_height(block)
     ink = TOOLTIP_TEXT_H + ((block[:lines].length - 1) * TOOLTIP_LINE)
     block[:icon] ? [ink, TOOLTIP_ICON].max : ink
   end
 
+  # The plate is as tall as the first row of the body, the content itself and the
+  # foot of the container under the last row, and never shorter than the box the
+  # artist drew: content of any size is fitted by the centre of the plate, and
+  # neither the corners nor the sides take part in that.
   def tooltip_content_height(blocks)
-    return TOOLTIP_BODY_TOP + TOOLTIP_TAIL if blocks.empty?
+    return TOOLTIP_BODY_INK + TOOLTIP_TAIL if blocks.empty?
     body = blocks.inject(0) { |sum, block| sum + tooltip_block_height(block) + TOOLTIP_BLOCK_GAP }
-    TOOLTIP_BODY_TOP + body - TOOLTIP_BLOCK_GAP + TOOLTIP_TAIL
+    TOOLTIP_BODY_INK + body - TOOLTIP_BLOCK_GAP + TOOLTIP_TAIL
   end
 
   # The title is centred in its own cell of the plate, whose inside is exactly
@@ -194,19 +199,22 @@ module SnakeNestResourceCards
   # icon keeps its lines to the right of the icon, and a description that is a
   # list rather than a sentence is passed in left aligned.
   def tooltip_body(x, top, blocks, width = TOOLTIP_MAX_W, centred = true)
-    at = TOOLTIP_BODY_TOP
+    at = TOOLTIP_BODY_INK
     blocks.each do |block|
       height = tooltip_block_height(block)
       ink = TOOLTIP_TEXT_H + ((block[:lines].length - 1) * TOOLTIP_LINE)
-      cell = at + ((height - ink) / 2).to_i
       text_x = x + TOOLTIP_FRAME_W + TOOLTIP_PAD
       if block[:icon]
         scene_primitives << { x: text_x, y: top - at - TOOLTIP_ICON, w: TOOLTIP_ICON, h: TOOLTIP_ICON,
           path: block[:icon], scale_quality_enum: 0 }
         text_x += TOOLTIP_ICON + 8
       end
+      # The ink of a line starts five pixels under the distance its label is
+      # given, so a row is placed by the top of its own ink and never by the
+      # size of the cell around it.
+      ink_top = at + ((height - ink) / 2).to_i
       block[:lines].each_with_index do |line, index|
-        y = top - cell - (index * TOOLTIP_LINE) + 5
+        y = top - ink_top - (index * TOOLTIP_LINE) + 5
         if centred && !block[:icon]
           label(x + (width / 2.0), y, line, 13, [0, 190, 190], 1)
         else
