@@ -7448,6 +7448,12 @@ def test_hunt_pause_names_the_difficulty args, assert
   game.hunt_pause_panel
   texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   assert.true! texts.any? { |text| text.to_s.include?('СЛОЖНОСТЬ') && text.to_s.include?('СТАРШИЙ') }, 'the pause names the level'
+  # The level is a footnote on the bottom edge, under the buttons, not a title
+  # between the fire and them.
+  level = args.outputs[:nest_scene].primitives.grep(Hash).find { |p| p[:semantic_text].to_s.include?('СЛОЖНОСТЬ') }
+  assert.true! level[:y] < Main::HUNT_PAUSE_DIFFICULTY_Y, 'the level hangs on the bottom edge'
+  assert.true! level[:y] < Main::HUNT_PAUSE_Y[2], 'the level sits under the buttons'
+  assert.true! texts.none? { |text| text.to_s.include?('охоту') || text.to_s.include?('ждёт') }, 'no filler line on the pause'
 end
 
 def test_the_hunt_pause_shows_the_campfire_above_its_text args, assert
@@ -7465,7 +7471,7 @@ def test_the_hunt_pause_shows_the_campfire_above_its_text args, assert
   assert.true! prims.index(fire) > 0
   # Above every label and button of the panel.
   texts = prims.select { |p| p[:semantic_text] }
-  assert.true! texts.length >= 2
+  assert.true! !texts.empty?
   assert.true! texts.all? { |t| t[:y] <= fire[:y] }, 'the fire stands above the panel text'
   # The animation walks the twenty frames of the GIF, three ticks each.
   frames = (0..59).map { |t| game.campfire_frame_name_for(t) }.uniq

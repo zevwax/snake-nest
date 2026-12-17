@@ -361,6 +361,7 @@ module Main
   HUNT_PAUSE_W = 400
   HUNT_PAUSE_H = 55
   HUNT_PAUSE_Y = [420, 350, 280]
+  HUNT_PAUSE_DIFFICULTY_Y = 74
 
   def hunt_pause_overlay
     rect(0, 0, LOGICAL_W, LOGICAL_H, [0, 0, 0], 255)
@@ -374,7 +375,6 @@ module Main
     # The fire stands over the panel, above the title and the buttons.
     campfire(640 - SnakeNestCampfire::CAMPFIRE_ART_W * PIXEL_X / 2, 576)
     menu_pixel_text('HUNT PAUSED', 640, 560, 500, [0, 255, 255])
-    label(640, 522, "#{translate('DIFFICULTY')}: #{difficulty_title(@run_difficulty || @difficulty)}", 13, [0, 190, 190], 1)
     with_button_group(['CONTINUE HUNT', 'SURRENDER', 'SETTINGS']) do
       hunt_pause_close if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[0], HUNT_PAUSE_W, HUNT_PAUSE_H, 'CONTINUE HUNT')
       hunt_pause_open(:surrender) if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[1], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SURRENDER')
@@ -388,7 +388,9 @@ module Main
         switch_screen(:settings)
       end
     end
-    label(640, 220, 'The hunt waits while this panel is open.', 12, [0, 150, 150], 1)
+    # The level of the hunt is a footnote, not a title: it sits on the bottom
+    # edge of the screen, clear of the buttons and the fire.
+    label(640, HUNT_PAUSE_DIFFICULTY_Y, "#{translate('DIFFICULTY')}: #{difficulty_title(@run_difficulty || @difficulty)}", 13, [0, 190, 190], 1)
   end
 
   def hunt_surrender_panel
