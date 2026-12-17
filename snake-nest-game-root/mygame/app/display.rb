@@ -22,17 +22,11 @@ module SnakeNestDisplay
   # 1280x720 at 2x and 1920x1080 at 3x. Fullscreen hands the scale back to the
   # window manager.
   VIDEO_MODES = [:fullscreen, :window_1x, :window_2x, :window_3x].freeze
-  VIDEO_MODE_BUTTONS = {
-    fullscreen: 'FULLSCREEN',
-    window_1x: 'WINDOW 1X',
-    window_2x: 'WINDOW 2X',
-    window_3x: 'WINDOW 3X'
-  }.freeze
   VIDEO_MODE_LABELS = {
-    fullscreen: 'Fullscreen: the window manager picks the scale.',
-    window_1x: 'Windowed, Pixel-Perfect 1x: a 640x360 window.',
-    window_2x: 'Windowed, Pixel-Perfect 2x: a 1280x720 window.',
-    window_3x: 'Windowed, Pixel-Perfect 3x: a 1920x1080 window.'
+    fullscreen: 'Fullscreen',
+    window_1x: 'Windowed, Pixel-Perfect 1x',
+    window_2x: 'Windowed, Pixel-Perfect 2x',
+    window_3x: 'Windowed, Pixel-Perfect 3x'
   }.freeze
   VIDEO_MODE_SCALES = { window_1x: 0.5, window_2x: 1.0, window_3x: 1.5 }.freeze
 
@@ -178,7 +172,9 @@ module SnakeNestDisplay
   end
 
   # Picking a mode moves the window and the ceiling together, so one art pixel
-  # lands on exactly one, two or three physical pixels.
+  # lands on exactly one, two or three physical pixels. The choice is stored
+  # first: a platform that refuses to move its window still switches the scale,
+  # and nothing there may undo the pick.
   def apply_video_mode(mode, args = nil)
     mode = mode.to_sym
     return false unless VIDEO_MODES.include?(mode)
@@ -187,16 +183,22 @@ module SnakeNestDisplay
     @video_applied_mode = mode
     display_write
     @pixel_perfect_applied = nil
+    video_apply_window(mode)
+    display_update(@args)
+    true
+  rescue StandardError
+    @video_mode = mode if VIDEO_MODES.include?(mode)
+    true
+  end
+
+  def video_apply_window(mode)
     if mode == :fullscreen
       video_call(:set_window_fullscreen, true)
-      display_update(@args)
-      return true
+      return
     end
     scale = VIDEO_MODE_SCALES[mode]
     video_call(:set_window_fullscreen, false)
     video_call(:set_window_size, (1280 * scale).round, (720 * scale).round)
-    display_update(@args)
-    true
   end
 
   # A ceiling that the window never reaches does nothing, so the scale the engine

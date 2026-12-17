@@ -7750,9 +7750,115 @@ def test_pixel_perfect_never_claims_a_scale_the_engine_did_not_render args, asse
   assert.equal! nil, game.pixel_perfect_step_for(1.4977)
 end
 
-# The video screen is one segmented control of four modes, and the mode drives
-# both the window and the render ceiling, so one art pixel is one, two or three
-# physical pixels exactly.
+# The video screen is one segmented control: four equal segments that share
+# their edges, one caption per segment and the single word above them. Nothing
+# else is on the screen, and a click on a segment chooses it.
+def test_the_video_screen_is_one_segmented_control args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@screen, :video_settings)
+  game.instance_variable_set(:@video_mode, :window_2x)
+  args.inputs.mouse.x = -10
+  args.inputs.mouse.y = -10
+  game.instance_variable_set(:@click, nil)
+  args.outputs[:nest_scene].primitives.clear
+  game.video_settings_screen
+  texts = args.outputs[:nest_scene].primitives.grep(Hash).select { |p| p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.equal! ['Fullscreen', 'Windowed, Pixel-Perfect 1x', 'Windowed, Pixel-Perfect 2x',
+                 'Windowed, Pixel-Perfect 3x', 'Video'], texts
+  # One segment per mode, all of one width, stacked without a gap. A frame is
+  # three pieces of the button art: two 2 px caps and a stretched middle.
+  frames = args.outputs[:nest_scene].primitives.grep(Hash).select { |p| p[:path].to_s.include?('ui/buttons') }
+  rows = frames.map { |p| p[:y] }.uniq.sort
+  assert.equal! 4, rows.length, 'four segments'
+  spans = rows.map do |row|
+    pieces = frames.select { |p| p[:y] == row }
+    [pieces.map { |p| p[:x] }.min, pieces.map { |p| p[:x] + p[:w] }.max]
+  end
+  assert.equal! 1, spans.map { |a, b| b - a }.uniq.length, 'every segment is as wide as the others'
+  padding = Main::VIDEO_SEGMENT_PADDING
+  assert.equal! ('Windowed, Pixel-Perfect 2x'.length * 12) + (2 * padding), spans[0][1] - spans[0][0],
+                'the widest option fits with room to spare on both sides'
+  assert.equal! [game.video_control_x, game.video_control_x + game.video_segment_width], spans[0]
+  rows.each_cons(2) { |a, b| assert.equal! game.video_segment_height, b - a, 'the segments share their edges' }
+  assert.equal! game.video_control_bottom, rows.first
+  # Every glyph of every option is inside the frame of its own segment: the
+  # words never spill over the border or into the next segment.
+  glyphs = args.outputs[:nest_scene].primitives.grep(Hash)
+             .select { |p| p[:path].to_s.include?('fonts/dinowyde') }
+  SnakeNestDisplay::VIDEO_MODES.each_with_index do |mode, index|
+    text = SnakeNestDisplay::VIDEO_MODE_LABELS[mode]
+    height = game.video_segment_height
+    top = game.video_segment_y(index) # index 0 sits at the top of the stack
+    own = glyphs.select { |p| p[:y] >= top && p[:y] < top + height }
+    assert.equal! text.length, own.length, "#{text}: all of its glyphs belong to its own segment"
+    assert.true! own.map { |p| p[:x] }.min >= spans[0][0] + 2, "#{text} keeps clear of the left border"
+    assert.true! own.map { |p| p[:x] + p[:w] }.max <= spans[0][1] - 2, "#{text} keeps clear of the right border"
+    assert.true! own.map { |p| p[:y] }.min > top, "#{text} keeps a margin above"
+    assert.true! own.map { |p| p[:y] + p[:h] }.max < top + height, "#{text} keeps a margin below"
+  end
+  # A click on the third segment chooses it and nothing else.
+  height = game.video_segment_height
+  game.instance_variable_set(:@video_mode, :window_2x)
+  args.inputs.mouse.x = game.video_control_x + 10
+  args.inputs.mouse.y = game.video_segment_y(3) + (height / 2)
+  game.instance_variable_set(:@click, args.inputs.mouse)
+  game.video_settings_screen
+  assert.equal! :window_3x, game.video_mode
+  args.outputs[:nest_scene].primitives.clear
+  game.instance_variable_set(:@click, nil)
+  args.inputs.mouse.x = -10
+  args.inputs.mouse.y = -10
+  game.video_settings_screen
+  bright = args.outputs[:nest_scene].primitives.grep(Hash)
+             .select { |p| p[:semantic_text] && [p[:r], p[:g], p[:b]] == [0, 255, 255] }
+             .map { |p| p[:semantic_text] }
+  assert.equal! ['Windowed, Pixel-Perfect 3x'], bright.uniq
+  # The chosen mode survives the screen and is written to the local file.
+  assert.equal! 'window_3x', DR.parse_json(game.display_payload)['video']
+  # Put the device back the way it was found: the file is shared by the suite.
+  game.instance_variable_set(:@video_mode, :window_2x)
+  game.instance_variable_set(:@video_applied_mode, :window_2x)
+  game.display_write
+end
+
+# The mode drives both the window and the render ceiling, so one art pixel is
+# one, two or three physical pixels exactly.
+# The whole way from a click to the stored mode, through a real tick of the
+# game: this is what the player does on the video screen.
+def test_a_click_on_a_segment_switches_the_video_mode args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@screen, :video_settings)
+  game.instance_variable_set(:@video_mode, :window_2x)
+  game.instance_variable_set(:@video_applied_mode, :window_2x)
+  [1, 3].each do |index|
+    expected = SnakeNestDisplay::VIDEO_MODES[index]
+    args.inputs.mouse.x = game.video_control_x + 10
+    args.inputs.mouse.y = game.video_segment_y(index) + (game.video_segment_height / 2)
+    args.inputs.mouse.click = TestClick.new(args.inputs.mouse.x, args.inputs.mouse.y)
+    game.tick args
+    args.inputs.mouse.click = nil
+    assert.equal! expected, game.video_mode, "a click on segment #{index}"
+    assert.equal! expected.to_s, DR.parse_json(game.display_payload)['video']
+  end
+  # A click on the segment that is already chosen changes nothing.
+  game.instance_variable_set(:@video_mode, :window_2x)
+  args.inputs.mouse.x = game.video_control_x + 10
+  args.inputs.mouse.y = game.video_segment_y(2) + (game.video_segment_height / 2)
+  args.inputs.mouse.click = TestClick.new(args.inputs.mouse.x, args.inputs.mouse.y)
+  game.tick args
+  args.inputs.mouse.click = nil
+  assert.equal! :window_2x, game.video_mode
+  # Leave the device as it was found.
+  game.instance_variable_set(:@video_mode, :window_2x)
+  game.instance_variable_set(:@video_applied_mode, :window_2x)
+  game.display_write
+end
+
 def test_video_modes_pick_window_size_and_render_scale args, assert
   game = new_game
   game.tick args

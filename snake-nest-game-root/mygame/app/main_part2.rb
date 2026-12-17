@@ -427,48 +427,64 @@ module Main
     set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 600, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
   end
 
-  # VIDEO: one segmented control, four modes. Every segment is the same width
-  # and the chosen one is lit, so the whole row reads as a single switch. The
-  # labels all carry the same ten glyphs for that reason; the line underneath
-  # spells the chosen mode out and the caption says what pixel perfect means.
-  VIDEO_SEGMENT_X = 130
-  VIDEO_SEGMENT_W = 240
-  VIDEO_SEGMENT_H = 46
-  VIDEO_SEGMENT_PITCH = 260
-  VIDEO_SEGMENT_Y = 330
+  # VIDEO is one control and nothing else: a segmented control of four equal
+  # segments that share their edges, the chosen one lit. The caption of the
+  # control is the single word above it.
+  VIDEO_CONTROL_LABEL = 'Video'
+  VIDEO_SEGMENT_PADDING = 12
 
-  def video_settings_screen
-    frame('VIDEO', 'HOW THE WINDOW OF THE NEST IS DRAWN')
-    label(640, 470, 'Video:', 13, [0, 190, 190], 1)
-    with_button_group(SnakeNestDisplay::VIDEO_MODES) do
-      SnakeNestDisplay::VIDEO_MODES.each_with_index do |mode, index|
-        x = VIDEO_SEGMENT_X + index * VIDEO_SEGMENT_PITCH
-        chosen = video_mode == mode
-        clicked = video_segment(x, VIDEO_SEGMENT_Y, SnakeNestDisplay::VIDEO_MODE_BUTTONS[mode], chosen)
-        apply_video_mode(mode, @args) if clicked && !chosen
-      end
-    end
-    label(640, 260, translate(SnakeNestDisplay::VIDEO_MODE_LABELS[video_mode]), 12, [0, 220, 220], 1)
-    label(640, 220, 'Windowed modes keep one art pixel on exactly 1, 2 or 3 screen pixels.', 9, [0, 150, 150], 1)
+  # One glyph cell is 12x16, so a segment is as wide as its longest option plus
+  # a margin on each side: the text never touches the frame it belongs to.
+  def video_segment_width
+    widest = SnakeNestDisplay::VIDEO_MODES.map do |mode|
+      editor_chars(translate(SnakeNestDisplay::VIDEO_MODE_LABELS[mode])).length
+    end.max
+    (widest * 12) + (2 * VIDEO_SEGMENT_PADDING)
   end
 
-  # The chosen segment stays lit and does nothing when clicked: that mode is
-  # already on.
+  def video_segment_height
+    10 * PIXEL_Y
+  end
+
+  def video_control_x
+    (Main::LOGICAL_W - video_segment_width) / 2
+  end
+
+  def video_control_bottom
+    (Main::LOGICAL_H - (SnakeNestDisplay::VIDEO_MODES.length * video_segment_height)) / 2
+  end
+
+  def video_segment_y(index)
+    video_control_bottom + (SnakeNestDisplay::VIDEO_MODES.length - 1 - index) * video_segment_height
+  end
+
+  def video_settings_screen
+    frame('VIDEO', '')
+    labels = SnakeNestDisplay::VIDEO_MODES.map { |mode| SnakeNestDisplay::VIDEO_MODE_LABELS[mode] }
+    with_button_group(labels, [], video_segment_width) do
+      SnakeNestDisplay::VIDEO_MODES.each_with_index do |mode, index|
+        clicked = video_segment(video_control_x, video_segment_y(index),
+                                SnakeNestDisplay::VIDEO_MODE_LABELS[mode], video_mode == mode)
+        apply_video_mode(mode) if clicked && video_mode != mode
+      end
+    end
+    label(video_control_x + (video_segment_width / 2.0),
+          video_control_bottom + (SnakeNestDisplay::VIDEO_MODES.length * video_segment_height) + 26,
+          VIDEO_CONTROL_LABEL, 13, [0, 190, 190], 1)
+  end
+
+  # One segment: the chosen one carries the lit frame and the bright text, a
+  # segment under the cursor answers with bright text alone.
   def video_segment(x, y, text, chosen)
-    w = VIDEO_SEGMENT_W
-    h = VIDEO_SEGMENT_H
+    w = video_segment_width
+    h = video_segment_height
     hover = @args.inputs.mouse.x >= x && @args.inputs.mouse.x < x + w &&
             @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
-    color = if chosen
-              [0, 255, 255]
-            else
-              hover ? [0, 190, 190] : [0, 110, 110]
-            end
-    ui_button_background(x, y, w, h, text, color)
-    sh = 10 * PIXEL_Y
-    by = y + (h - sh) / 2
-    pixel_grid_text(:nest_menu_text, translate(text), x + (w / 2.0), by + 2, w - 8, color)
-    hover && !chosen && @click
+    frame_colour = chosen || hover ? [0, 255, 255] : [0, 145, 145]
+    text_colour = chosen || hover ? [0, 255, 255] : [0, 145, 145]
+    ui_button_background(x, y, w, h, text, frame_colour)
+    label(x + (w / 2.0), y + ((h - 16) / 2.0) + 21, text, 12, text_colour, 1)
+    hover && @click && !chosen
   end
 
   # A hunt that opened the settings comes back with its pause standing: the
