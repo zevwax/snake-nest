@@ -6726,6 +6726,108 @@ def test_vertical_breadcrumbs_rotate_and_link_from_bottom args, assert
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'ЗВУК' && p[:angle] == 90 }
 end
 
+# The drop ships the strip's palette as three swatches and an arrow swatch:
+# ui/text/breadcrumbs/text_color/{can_be_chosen,cant_be_chosen,hover}.png and
+# ui/text/breadcrumbs/arrow.png. A crumb that leads somewhere is painted with
+# the first, the one under the cursor with the third, and a crumb that leads
+# nowhere - the current screen, and both crumbs of an open pause - with the
+# second. Arrows never change colour.
+def test_breadcrumbs_use_the_palette_of_the_drop args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@screen, :sound_settings)
+  assert.equal! [0, 170, 170], SnakeNestBreadcrumbs::CRUMB_CAN
+  assert.equal! [0, 85, 85], SnakeNestBreadcrumbs::CRUMB_CANT
+  assert.equal! [0, 255, 255], SnakeNestBreadcrumbs::CRUMB_HOVER
+  assert.equal! [0, 85, 85], SnakeNestBreadcrumbs::CRUMB_ARROW
+  colours = lambda do
+    args.outputs[:nest_scene].primitives.grep(Hash)
+        .select { |p| p[:angle] == 90 && p[:path].to_s.include?('dinowyde_wip') }
+        .map { |p| [[p[:r], p[:g], p[:b]], p[:semantic_text]] }
+  end
+  args.inputs.mouse.x = -10
+  args.inputs.mouse.y = -10
+  args.outputs[:nest_scene].primitives.clear
+  game.breadcrumbs(false)
+  glyphs = colours.call
+  # SN is a link, AUDIO is the screen the player is on, and both arrows are dim.
+  first = glyphs.find { |colour, text| text == 'SN' }
+  last = glyphs.find { |colour, text| text == 'AUDIO' }
+  assert.equal! SnakeNestBreadcrumbs::CRUMB_CAN, first[0]
+  assert.equal! SnakeNestBreadcrumbs::CRUMB_CANT, last[0]
+  arrows = glyphs.select { |colour, text| text == ' > ' }.map { |colour, _| colour }
+  assert.equal! 3, arrows.length
+  assert.equal! [SnakeNestBreadcrumbs::CRUMB_ARROW], arrows.uniq
+  # The crumb under the cursor takes the hover colour, arrows included.
+  args.inputs.mouse.x = 12
+  args.inputs.mouse.y = 19
+  args.outputs[:nest_scene].primitives.clear
+  game.breadcrumbs(false)
+  glyphs = colours.call
+  assert.equal! SnakeNestBreadcrumbs::CRUMB_HOVER, glyphs.find { |_, text| text == 'SN' }[0]
+  assert.equal! [SnakeNestBreadcrumbs::CRUMB_ARROW],
+               glyphs.select { |_, text| text == ' > ' }.map { |colour, _| colour }.uniq
+  # The current screen never answers the cursor.
+  args.inputs.mouse.y = 18 + 24 + 36 + 48 + 36 + 96 + 36 + 1
+  args.outputs[:nest_scene].primitives.clear
+  game.breadcrumbs(false)
+  assert.equal! SnakeNestBreadcrumbs::CRUMB_CANT, colours.call.find { |_, text| text == 'AUDIO' }[0]
+end
+
+# The pause of a hunt is a state of its own: while it stands, neither SN nor
+# PAUSE MENU can be chosen, so both are painted as "cant be chosen" and neither
+# answers a click.
+def test_breadcrumbs_of_the_pause_menu_are_not_choosable args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@hunt_pause, :menu)
+  def game.breadcrumb_navigate(destination); (@crumb_clicks ||= []) << destination; end
+  args.inputs.mouse.x = 12
+  args.inputs.mouse.y = 19
+  game.instance_variable_set(:@click, args.inputs.mouse)
+  args.outputs[:nest_scene].primitives.clear
+  game.breadcrumbs(true)
+  assert.equal! nil, game.instance_variable_get(:@crumb_clicks)
+  glyphs = args.outputs[:nest_scene].primitives.grep(Hash)
+              .select { |p| p[:angle] == 90 && p[:path].to_s.include?('dinowyde_wip') }
+  colours = glyphs.map { |p| [[p[:r], p[:g], p[:b]], p[:semantic_text]] }
+  assert.equal! SnakeNestBreadcrumbs::CRUMB_CANT, colours.find { |_, text| text == 'SN' }[0]
+  assert.equal! SnakeNestBreadcrumbs::CRUMB_CANT, colours.find { |_, text| text == 'PAUSE MENU' }[0]
+  # Without the pause the same crumb is a link again.
+  game.instance_variable_set(:@hunt_pause, nil)
+  game.instance_variable_set(:@screen, :battle)
+  args.outputs[:nest_scene].primitives.clear
+  game.breadcrumbs(true)
+  assert.equal! [:auth_choice], game.instance_variable_get(:@crumb_clicks)
+end
+
+# The drop deleted the Removecard symbol altogether and wrote "remove 1 card"
+# into the Campfire node: the node that takes a card out of the hunt is the fire.
+def test_the_removal_node_is_the_campfire_of_the_drop args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  assert.equal! 'Campfire', Main::BONUS_ART[:remove]
+  game.instance_variable_set(:@map, { bonuses: [:cards, :remove] })
+  assert.equal! 'CAMPFIRE', game.map_node_title(:bonus2)
+  assert.true! game.map_node_text(:bonus2).to_s.downcase.include?('remove one card')
+  # The deleted symbol is not a symbol of the game any more: it left the hue
+  # table with its art, and the campfire took its place there.
+  assert.true! !Main::BONUS_ART.values.include?('Removecard')
+  tables = SnakeNestHueAssets.constants.map { |name| SnakeNestHueAssets.const_get(name) }
+                               .select { |value| value.is_a?(Hash) }
+  assert.true! tables.any? { |table| table.key?('map/nodes/Campfire.png') }, 'the fire is a symbol of the drop'
+  assert.true! tables.none? { |table| table.key?('map/nodes/Removecard.png') }, 'the deleted symbol left with its art'
+  # Every symbol of the map still has its art, and the set is the drop's set:
+  # three battle symbols and the seven encounters, no orphan.
+  symbols = (Main::MAP_NODES.values.map { |node| node[:art] }.compact + Main::BONUS_ART.values).uniq.sort
+  assert.equal! %w[Backpack Bossbattle Campfire Cardbattle Cardchoice Cardmerge Door
+                   Duplicatecard Egress Mushrooms].sort, symbols
+end
+
 def test_01ed866_card_and_voucher_use_exact_new_layers_and_cyan_text args, assert
   game = new_game
   game.tick args

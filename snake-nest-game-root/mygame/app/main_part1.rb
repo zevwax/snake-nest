@@ -92,7 +92,9 @@ module Main
   MAP_ART_SIZE = { 'Cardbattle' => [146, 98], 'Bossbattle' => [166, 98] }
   MAP_ART_SIZE_DEFAULT = [98, 98]
   MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :duplicate, :treasure]
-  BONUS_ART = { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Removecard', sacrifice: 'Cardmerge', river: 'Egress', duplicate: 'Duplicatecard', treasure: 'Backpack' }
+  # The drop removed the Removecard symbol: the node that takes a card out of
+  # the hunt is the Campfire, the fire the card is burned on.
+  BONUS_ART = { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Campfire', sacrifice: 'Cardmerge', river: 'Egress', duplicate: 'Duplicatecard', treasure: 'Backpack' }
   MAP_MOVE_TICKS = 42
   MAP_HOLD_TICKS = 18
 

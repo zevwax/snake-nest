@@ -44,18 +44,17 @@ module SnakeNestMapScreen
   # them in the tooltip of every node, reachable or not.
   NODE_TITLES = {
     'Door' => 'DOOR', 'Campfire' => 'CAMPFIRE', 'Cardbattle' => 'CARD BATTLE',
-    'Bossbattle' => 'BOSS BATTLE', 'Cardchoice' => 'CHOOSE CARDS', 'Removecard' => 'REMOVE CARD',
+    'Bossbattle' => 'BOSS BATTLE', 'Cardchoice' => 'CHOOSE CARDS',
     'Duplicatecard' => 'DUPLICATE CARD', 'Cardmerge' => 'SACRIFICE', 'Mushrooms' => 'SEW CARDS',
     'Egress' => 'EGRESS', 'Backpack' => 'BACKPACK'
   }
 
   NODE_TEXTS = {
     'Door' => 'The way between locations. The left door opens a location, the right one closes it and leads on.',
-    'Campfire' => 'The start of every location. The pawn stands here before the first pick.',
+    'Campfire' => 'Remove one card from the hunt. The card is burned on the fire.',
     'Cardbattle' => 'A normal round. Lose it and the hunt ends: every voucher, found or taken, is lost.',
     'Bossbattle' => 'The boss round of the location. Lose it and the hunt ends: every voucher is lost.',
     'Cardchoice' => 'Take one card out of three.',
-    'Removecard' => 'Remove one card from the hunt.',
     'Duplicatecard' => 'Pick a card and take a copy of it.',
     'Cardmerge' => 'Two slots: drag a card of the hunt into either one. Sacrifice merges the left card into the right one, which keeps its sigils and gains those of the left.',
     'Mushrooms' => 'Two slots: sew two cards of the same name into one, with the sigils of both and their damage and health added up.',
@@ -76,6 +75,10 @@ module SnakeNestMapScreen
 
   def map_node_title(key)
     NODE_TITLES[map_node_art(key)].to_s
+  end
+
+  def map_node_text(key)
+    NODE_TEXTS[map_node_art(key)].to_s
   end
 
   def map_screen
@@ -256,7 +259,7 @@ module SnakeNestMapScreen
   # of the node under the cursor, laid out like the tooltip of the cards.
   def map_node_tooltip(key)
     title = map_node_title(key)
-    text = NODE_TEXTS[map_node_art(key)].to_s
+    text = map_node_text(key)
     return if title.empty? || text.empty?
     # A node tooltip is the card tooltip: same plate, same title, same body that
     # hangs off the divider and ends above the foot. The plate takes the size of

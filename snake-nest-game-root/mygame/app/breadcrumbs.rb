@@ -13,6 +13,31 @@ module SnakeNestBreadcrumbs
     end
   end
 
+  # Three text colours and one for the arrows, straight from the swatches of the
+  # drop: ui/text/breadcrumbs/text_color/{can_be_chosen,cant_be_chosen,hover}.png
+  # and ui/text/breadcrumbs/arrow.png. Every arrow is the dim colour, whatever
+  # the crumbs around it are.
+  CRUMB_CAN = [0, 170, 170]
+  CRUMB_CANT = [0, 85, 85]
+  CRUMB_HOVER = [0, 255, 255]
+  CRUMB_ARROW = [0, 85, 85]
+  CRUMB_STRIP_W = 30
+
+  def breadcrumb_hover?(y, height)
+    mouse = @args && @args.inputs.mouse
+    return false unless mouse
+    mouse.x >= 0 && mouse.x < CRUMB_STRIP_W && mouse.y >= y && mouse.y < y + height
+  end
+
+  # A crumb leads somewhere only when it is above the screen of the strip. The
+  # pause of a hunt is a state of its own: while it stands, neither SN nor PAUSE
+  # MENU leads anywhere, so both of them read as "cant be chosen".
+  def breadcrumb_clickable?(index, path)
+    return false if index >= path.length - 1
+    return false if @hunt_pause && path.length == 2 && path[1][0] == Main::PAUSE_CRUMB
+    true
+  end
+
   # Breadcrumbs never take part in the screen transition fade: they are drawn
   # into their own list and composited above the fade, so opening a screen from
   # the strip does not make the strip itself vanish.
@@ -29,17 +54,25 @@ module SnakeNestBreadcrumbs
     return if @screen == :quit
     path = breadcrumb_path
     # Reserve the bottom 16 pixels for the always-visible version stamp.
-    rect(0, 16, 30, 704, [0, 12, 12], 235)
+    rect(0, 16, CRUMB_STRIP_W, 704, [0, 12, 12], 235)
     y = 18
     path.each_with_index do |entry, index|
       title, destination = entry
       text = translate(title)
       height = editor_chars(text).length * 12
-      breadcrumb_text(text, y, index == path.length - 1 ? [0, 220, 220] : [0, 150, 150])
-      breadcrumb_navigate(destination) if interactive && index < path.length - 1 && hit?(0, y, 30, height)
+      link = breadcrumb_clickable?(index, path)
+      colour = if !link
+                 CRUMB_CANT
+               elsif breadcrumb_hover?(y, height)
+                 CRUMB_HOVER
+               else
+                 CRUMB_CAN
+               end
+      breadcrumb_text(text, y, colour)
+      breadcrumb_navigate(destination) if interactive && link && hit?(0, y, CRUMB_STRIP_W, height)
       y += height
       if index < path.length - 1
-        breadcrumb_text(' > ', y, [0, 130, 130])
+        breadcrumb_text(' > ', y, CRUMB_ARROW)
         y += 36
       end
     end
