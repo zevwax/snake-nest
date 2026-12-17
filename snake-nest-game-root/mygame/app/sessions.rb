@@ -49,7 +49,13 @@ module SnakeNestSessions
 
   # A player name is never printed without its rank: the brackets ride along in
   # the badge of the menu, the battle table and the duel alike.
-  PROFILE_LABEL_RIGHT = 1272
+  # The tag of the corner hangs on a fixed gap from the right edge and grows to
+  # the left; the icon is centred on whatever length the tag came out, so a long
+  # name pulls both of them inward together.
+  PROFILE_MARGIN = 24
+  PROFILE_ICON = 56
+  PROFILE_LABEL_Y = 625
+  PROFILE_ICON_Y = 655
   PROFILE_LABEL_MAX = 22
 
   def profile_label
@@ -64,21 +70,41 @@ module SnakeNestSessions
     name.join + tag.join
   end
 
+  # One glyph of the badge is 12 px wide, so the width of the tag is its length.
+  def profile_label_width
+    editor_chars(profile_label).length * 12
+  end
+
+  # The right edge of the tag is a fixed margin from the screen edge.
+  def profile_label_right
+    Main::LOGICAL_W - PROFILE_MARGIN
+  end
+
+  def profile_icon_rect
+    centre = profile_label_right - (profile_label_width / 2)
+    [centre - (PROFILE_ICON / 2), PROFILE_ICON_Y, PROFILE_ICON, PROFILE_ICON]
+  end
+
   def profile_menu
     return unless @account_id
-    # A small head-and-shoulders icon and the username are one hit target.
-    rect(1152, 655, 56, 56, [0, 25, 25])
-    border(1152, 655, 56, 56, [0, 190, 190])
-    rect(1171, 683, 18, 18, [0, 190, 190])
-    rect(1163, 662, 34, 16, [0, 190, 190])
+    # A small head-and-shoulders icon and the username are one hit target, and
+    # the icon is centred over the tag instead of sitting at a fixed corner.
+    icon = profile_icon_rect
+    rect(*icon, [0, 25, 25])
+    border(*icon, [0, 190, 190])
+    rect(icon[0] + 19, icon[1] + 28, 18, 18, [0, 190, 190])
+    rect(icon[0] + 11, icon[1] + 7, 34, 16, [0, 190, 190])
     shown_username = profile_label
     unless shown_username.empty?
-      width = editor_chars(shown_username).length * 12
-      # The label hangs from the corner under the icon, so a long name grows to
-      # the left instead of running off the screen.
-      pixel_grid_text(:nest_profile_text, shown_username, PROFILE_LABEL_RIGHT - width / 2, 625, width + 8, [0, 190, 190])
+      width = profile_label_width
+      # The label hangs on the right margin under the icon, so a long name grows
+      # to the left instead of running off the screen.
+      pixel_grid_text(:nest_profile_text, shown_username, profile_label_right - (width / 2),
+                      PROFILE_LABEL_Y, width + 8, [0, 190, 190])
     end
-    @profile_menu_open = !@profile_menu_open if hit?(1060, 610, 220, 103)
+    badge_left = [icon[0], profile_label_right - profile_label_width].min
+    @profile_menu_open = !@profile_menu_open if hit?(badge_left - 8, PROFILE_LABEL_Y - 7,
+                                                    profile_label_right + 8 - badge_left + 8, 103)
     if @profile_menu_open
       rows = sessions_read
       last_page = [((rows.length - 1) / 5).to_i, 0].max

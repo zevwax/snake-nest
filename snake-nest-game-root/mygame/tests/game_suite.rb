@@ -7322,6 +7322,43 @@ def test_the_menu_badge_prints_the_rank_after_the_name args, assert
   assert.equal! '', game.profile_label, 'no name, no label'
 end
 
+# The corner badge is one block: the tag hangs on the right margin and the icon
+# is centred over the tag, so a longer name pulls both of them inward together.
+def test_the_menu_badge_hangs_on_the_right_margin_with_the_icon_over_it args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@rank, :novice)
+  game.instance_variable_set(:@account_id, '12345678-1234-1234-1234-123456789abc')
+  names = ['Zev', 'snake_test', 'a_very_long_player_name']
+  widths = names.map do |name|
+    game.instance_variable_get(:@account_fields)[:username] = name
+    label = game.profile_label
+    width = label.length * 12
+    icon = game.profile_icon_rect
+    args.inputs.mouse.x = -10
+    args.inputs.mouse.y = -10
+    args.outputs.clear
+    game.instance_variable_set(:@profile_menu_open, false)
+    game.profile_menu
+    prims = args.outputs[:nest_profile_text].primitives.grep(Hash)
+    assert.equal! label.length, prims.length, name
+    left = prims.map { |p| p[:x] }.min
+    right = prims.map { |p| p[:x] + p[:w] }.max
+    # The right edge of the tag is the same margin from the screen for every name.
+    assert.equal! Main::PROFILE_MARGIN, Main::LOGICAL_W - right, name
+    # The icon is centred over the tag, whatever the tag turned out to be.
+    tag_centre = left + ((right - left) / 2)
+    assert.equal! tag_centre, icon[0] + (Main::PROFILE_ICON / 2), name
+    assert.equal! Main::PROFILE_ICON, icon[2], name
+    width
+  end
+  assert.equal! true, widths[0] < widths[1] && widths[1] < widths[2], 'the block follows the name'
+  # A long name still leaves the icon on the screen.
+  icon = game.profile_icon_rect
+  assert.true! icon[0] > 0 && icon[0] + icon[2] <= Main::LOGICAL_W, 'the icon stays on the screen'
+end
+
 def test_rank_rises_only_forward_and_prints_in_brackets args, assert
   game = new_game
   game.tick args
