@@ -7748,13 +7748,14 @@ def test_the_back_button_stands_in_the_corner_of_every_menu args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen_history, [:menu])
-  [:menu, :sn_menu, :play, :difficulty, :settings, :sound_settings, :account_settings,
+  [:play, :difficulty, :settings, :sound_settings, :account_settings,
    :account_devices, :accounts, :deck, :glossary, :voucher_top].each do |screen|
     game.instance_variable_set(:@screen, screen)
     assert.true! game.screen_back_available?, "#{screen} shows the back button"
   end
-  # The hunt itself and the way in are not places to walk back from.
-  [:map, :battle, :shop, :bonus, :auth_choice, :account_login, :account_register].each do |screen|
+  # The two roots - the main menu and the hub of a signed-in player - have no
+  # way back above them, and the hunt itself and the way in are not menus at all.
+  [:menu, :sn_menu, :map, :battle, :shop, :bonus, :auth_choice, :account_login, :account_register].each do |screen|
     game.instance_variable_set(:@screen, screen)
     assert.false! game.screen_back_available?, "#{screen} has no back button"
   end

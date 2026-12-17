@@ -117,9 +117,10 @@ module Main
   # needs no map of the menu tree and never dead-ends.
   BACK_BUTTON = { x: 24, y: 648, w: 132, h: 46 }.freeze
   # Screens a player navigates into as a menu. Battle, map, shop and bonus are
-  # the hunt itself, and the auth screens are the way in, not places to go back
-  # from: none of them shows the button.
-  BACK_SCREENS = [:sn_menu, :menu, :play, :difficulty, :settings, :sound_settings,
+  # the hunt itself, the auth screens are the way in, and the main menu and the
+  # hub of a signed-in player are the roots of the tree: none of them shows the
+  # button, because there is nothing above them to walk back to.
+  BACK_SCREENS = [:play, :difficulty, :settings, :sound_settings,
                   :account_settings, :account_devices, :accounts, :deck, :glossary,
                   :voucher_top].freeze
 
