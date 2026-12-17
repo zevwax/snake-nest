@@ -114,7 +114,14 @@ module SnakeNestResourceCards
   TOOLTIP_BODY_INK = 64
   TOOLTIP_TAIL = 42
   TOOLTIP_PLATE_W = 470
-  TOOLTIP_MAX_W = TOOLTIP_PLATE_W
+  # info.txt of the drop: the pink cell of content_container.png is where the
+  # text goes, and the size of every tooltip is what that content needs. The
+  # plate therefore grows with a line that is wider than the box it starts at,
+  # up to the widest it may be on screen; prose keeps the column the tooltips
+  # have always been wrapped to, so only a line of stats that does not fit the
+  # container makes a plate wider.
+  TOOLTIP_WRAP_W = TOOLTIP_PLATE_W
+  TOOLTIP_MAX_W = 900
   TOOLTIP_MIN_W = TOOLTIP_SCALE * 67
   TOOLTIP_GLYPH_W = 12
   TOOLTIP_MIN_H = TOOLTIP_SCALE * 79
@@ -191,14 +198,14 @@ module SnakeNestResourceCards
 
   # The title is centred in its own cell of the plate, whose inside is exactly
   # one glyph tall.
-  def tooltip_title(x, top, title, width = TOOLTIP_MAX_W)
+  def tooltip_title(x, top, title, width = TOOLTIP_WRAP_W)
     label(x + (width / 2.0), top - TOOLTIP_TITLE_BOTTOM, title, 16, [0, 255, 255], 1)
   end
 
   # Every line is centred in the container of the plate. A block that carries an
   # icon keeps its lines to the right of the icon, and a description that is a
   # list rather than a sentence is passed in left aligned.
-  def tooltip_body(x, top, blocks, width = TOOLTIP_MAX_W, centred = true)
+  def tooltip_body(x, top, blocks, width = TOOLTIP_WRAP_W, centred = true)
     at = TOOLTIP_BODY_INK
     blocks.each do |block|
       height = tooltip_block_height(block)
@@ -245,9 +252,17 @@ module SnakeNestResourceCards
     [[widest + (2 * (TOOLTIP_FRAME_W + TOOLTIP_PAD)), TOOLTIP_MIN_W].max, max_w].min
   end
 
+  # A line of stats stands on one row, and only a translation that would leave
+  # even the widest plate is wrapped.
+  def tooltip_line_block(line)
+    room = TOOLTIP_MAX_W - (2 * (TOOLTIP_FRAME_W + TOOLTIP_PAD))
+    return { lines: [line] } if tooltip_line_width(line) <= room
+    { text: line, lines: wrap_text(line, 13 * Main::TEXT_SCALE, room) }
+  end
+
   # A block of prose wraps inside the widest container its plate may have; a
   # block with an icon first gives the icon its cut.
-  def tooltip_wrap_block(block, max_w = TOOLTIP_MAX_W)
+  def tooltip_wrap_block(block, max_w = TOOLTIP_WRAP_W)
     return block unless block[:text]
     room = max_w - (2 * (TOOLTIP_FRAME_W + TOOLTIP_PAD)) - (block[:icon] ? TOOLTIP_ICON + 8 : 0)
     block.merge(lines: wrap_text(translate(block[:text].to_s), 13 * Main::TEXT_SCALE, room))
@@ -294,7 +309,7 @@ module SnakeNestResourceCards
 
   def resource_tooltip_blocks(tip, sigils)
     data = Main::CARDS[tip[:id]] || {}
-    blocks = tooltip_stat_lines(tip, data).map { |line| { lines: [line] } }
+    blocks = tooltip_stat_lines(tip, data).map { |line| tooltip_line_block(line) }
     blocks << { lines: ['IMMORTAL - Cannot be lost on defeat.'] } if tip[:immortal]
     blocks << { lines: ['NO SIGILS'] } if sigils.empty?
     sigils.each do |sigil|
