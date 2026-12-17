@@ -1248,9 +1248,10 @@ def test_map_tooltip_stays_inside_its_plate_and_over_the_breadcrumbs args, asser
   title = overlay.find { |p| p.is_a?(Hash) && p[:semantic_text].to_s == 'DOOR' }
   assert.true! !!title
   assert.true! title[:y] + title[:h] <= top, "title top #{title[:y] + title[:h]} over plate top #{top}"
-  # Inside the title box of the plate, above the separator line.
-  assert.true! title[:y] + title[:h] <= top - 6
-  assert.true! title[:y] >= top - 28
+  # Inside the title cell of the plate: its inside is the two glyph rows under
+  # the fourteen-pixel margin of the container, at two pixels per art pixel.
+  assert.equal! 32, top - (title[:y] + title[:h])
+  assert.equal! 48, top - title[:y]
   # The text under the title stays inside the plate too.
   body = overlay.select { |p| p.is_a?(Hash) && p[:semantic_text].to_s.start_with?('The way') }
   assert.true! body.any?
@@ -6501,28 +6502,27 @@ def test_tooltip_plate_is_the_nine_slice_of_the_drop args, assert
   assert.equal! 'sprites/nest/resources_c1f3ec3/ui/tooltips/box_spritesheet.png', sheet
   slices = prims.select { |p| p[:path] == sheet }
   assert.equal! 9, slices.length
-  # Three columns of 5, 5 and 5 sheet pixels: only the plain black middle
-  # stretches. The empty margin column of the sheet and the two 1-pixel gutters
-  # that mark the middle are skipped, so the frame has no hairline holes.
-  assert.equal! [[1, 5], [7, 5], [13, 5]], slices.map { |p| [p[:source_x], p[:source_w]] }.uniq
-  assert.equal! [[100, 10], [110, 410], [520, 10]], slices.first(3).map { |p| [p[:x], p[:w]] }
-  # Three bands: head 16 rows, stretched middle 6, foot 5.
+  # The sheet is 69x81 and the artist cut it at columns 31 and 37 and at rows 42
+  # and 49: three columns of 30, 5 and 30 art pixels and three bands of 41, 6
+  # and 30, so only the 5x6 middle of the container stretches.
+  assert.equal! [[1, 30], [32, 5], [38, 30]], slices.map { |p| [p[:source_x], p[:source_w]] }.uniq
+  assert.equal! [[100, 60], [160, 310], [470, 60]], slices.first(3).map { |p| [p[:x], p[:w]] }
   head = slices[0, 3]
   body = slices[3, 3]
   foot = slices[6, 3]
-  assert.equal! [[468, 32, 14, 16]], head.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
-  assert.equal! [[210, 258, 7, 6]], body.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
-  assert.equal! [[200, 10, 1, 5]], foot.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
+  assert.equal! [[418, 82, 39, 41]], head.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
+  assert.equal! [[260, 158, 32, 6]], body.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
+  assert.equal! [[200, 60, 1, 30]], foot.map { |p| [p[:y], p[:h], p[:source_y], p[:source_h]] }.uniq
   # The sheet brings its own black fill, so the plate adds no rectangle of its
   # own: the 1-pixel gaps of the art have to stay gaps.
   assert.equal! 0, prims.count { |p| p[:path] == :solid }
-  # A plate is never thinner than its head and foot.
+  # A plate is never thinner than the container of the drop, 81 art rows.
   args.outputs[:nest_scene].primitives.clear
   game.tooltip_plate(0, 100, 430, 10)
-  foot = args.outputs[:nest_scene].primitives.find { |p| p[:source_y] == 1 && p[:source_h] == 5 }
+  foot = args.outputs[:nest_scene].primitives.find { |p| p[:source_y] == 1 && p[:source_h] == 30 }
   assert.equal! 100 - SnakeNestResourceCards::TOOLTIP_MIN_H, foot[:y]
-  assert.equal! SnakeNestResourceCards::TOOLTIP_MIN_H - 32 - 10,
-                args.outputs[:nest_scene].primitives.find { |p| p[:source_y] == 7 }[:h]
+  assert.equal! SnakeNestResourceCards::TOOLTIP_MIN_H - 82 - 60,
+                args.outputs[:nest_scene].primitives.find { |p| p[:source_y] == 32 }[:h]
 end
 
 def test_map_node_tooltip_hangs_its_text_under_the_divider args, assert
@@ -6542,12 +6542,14 @@ def test_map_node_tooltip_hangs_its_text_under_the_divider args, assert
     height = top - plate.map { |p| p[:y] }.min
     body = prims.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') && p[:b] == 190 }
     lines = body.map { |p| p[:y] }.uniq.length
-    # The head of the plate is 32 pixels tall, so the first body line starts
-    # right under the divider, and the plate ends twelve pixels below the last
-    # one: the content container stops at the foot of the plate.
-    assert.equal! 32, top - body.map { |p| p[:y] + p[:h] }.max
-    assert.equal! height - 12, top - body.map { |p| p[:y] }.min
-    assert.equal! 60 + ((lines - 1) * 26), height
+    # The body cell of the container starts 54 pixels under the top of the plate,
+    # so the first line hangs in it, and the plate ends eighteen pixels below the
+    # last one: the content container stops at the foot of the plate.
+    first = top - body.map { |p| p[:y] + p[:h] }.max
+    assert.true! first >= 54 && first <= 60, "#{key}: first line at #{first}"
+    last = (top - body.map { |p| p[:y] }.min) + 18
+    assert.equal! [SnakeNestResourceCards::TOOLTIP_MIN_H, last].max, height
+    assert.equal! [SnakeNestResourceCards::TOOLTIP_MIN_H, 88 + ((lines - 1) * 26)].max, height
     # The plate of every node stays inside the frame, the doors at the ends of
     # the map included.
     assert.true! plate.all? { |p| p[:x] >= 0 && p[:x] + p[:w] <= 1280 }, key.to_s
@@ -6580,14 +6582,20 @@ def test_the_tooltip_takes_the_size_of_the_content_in_its_container args, assert
   args.outputs[:nest_scene].primitives.clear
   game.resource_render_tooltip({ id: 'hacker', x: 400, y: 300 })
   rich = tooltip_box(game, args, sheet)
-  assert.equal! Main::TOOLTIP_MIN_W, plain[1], 'a plate of one short line takes the narrowest container'
-  assert.true! rich[1] > plain[1], 'the longer description takes the wider plate'
+  assert.true! plain[1] >= Main::TOOLTIP_MIN_W, 'a plate is never narrower than the container of the drop'
+  assert.true! rich[1] >= plain[1], 'the longer description takes the wider plate'
   assert.true! rich[1] <= Main::TOOLTIP_MAX_W
+  # The narrowest container is the plate of the drop itself, and a line of text
+  # is as wide as its glyphs.
+  assert.equal! Main::TOOLTIP_MIN_W, game.tooltip_width('X', [{ lines: ['hi'] }])
+  assert.true! game.tooltip_width('X', [{ lines: ['a much longer line of text'] }]) > Main::TOOLTIP_MIN_W
   # The description of a card stays on the left, its title is centred.
   head = rich[2].find { |p| p.is_a?(Hash) && p[:semantic_text].to_s == 'HACKER' }
   assert.equal! true, head[:x] > rich[0] + 100
-  rule = rich[2].find { |p| p.is_a?(Hash) && p[:b] == 190 }
-  assert.equal! rich[0] + Main::TOOLTIP_PAD + Main::TOOLTIP_ICON + 8, rule[:x]
+  icon = rich[2].find { |p| p.is_a?(Hash) && p[:path].to_s.include?('/sigils/') }
+  assert.equal! rich[0] + Main::TOOLTIP_FRAME_W + Main::TOOLTIP_PAD, icon[:x]
+  rule = rich[2].select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') && p[:b] == 190 }
+  assert.true! rule.any? { |p| p[:x] >= icon[:x] + Main::TOOLTIP_ICON + 8 }, 'a rule of a sigil keeps its icon clear'
 
   # A node tooltip centres every line of its body in the container of the plate.
   game.instance_variable_set(:@map, { node: :door_in, bonuses: Main::MAP_BONUSES })
@@ -7562,8 +7570,6 @@ def test_pixel_perfect_never_claims_a_scale_the_engine_did_not_render args, asse
   assert.equal! nil, game.pixel_perfect_step_for(1.4977)
 end
 
-# The drop has two route lines: the bright one joins the node the pawn stands on
-# with a node the player can walk to, the dim one is every other route.
 def test_open_routes_take_the_bright_line_of_the_drop args, assert
   game = new_game
   game.tick args

@@ -86,35 +86,31 @@ module SnakeNestResourceCards
 
   TOOLTIP_GAP = 6
 
-  # The tooltip plate of the drop (ui/tooltips/box_spritesheet.png, 19×31). It is
-  # a nine-slice of 1-pixel art, so only the plain parts may stretch. The sheet
-  # surrounds its empty margin (column 0, row 0, column 18, row 30) and keeps a
-  # 1-pixel transparent gutter at columns 6 and 12 to mark where the middle may
-  # stretch; the margin and the two gutters are not sampled at all, otherwise
-  # hairlines of nothing would cut through the frame at every join. The head is
-  # the outer frame plus the title box (rows 1–16, 32 screen pixels), the foot
-  # the bottom of the body box and the outer frame (rows 25–29, 10 pixels), and
-  # the rows between them are plain black fill. A sheet pixel is two screen
-  # pixels, like every other sprite of the game.
+  # The plate of the drop is 69x81 with a frame of one art pixel, a margin of
+  # fourteen and a cell of one: the artist cut it at columns 31 and 37 and at
+  # rows 42 and 49, so the corners are 30x41 art pixels, the rows under the
+  # title cell 30, and only the 5x6 centre may stretch. Every piece already
+  # holds its own part of the picture - the outer frame, the title cell, the top
+  # of the body cell in the head, the bottom of it in the foot - so the plate
+  # grows by its middle and nothing has to be drawn by hand.
   TOOLTIP_SHEET = 'sprites/nest/resources_c1f3ec3/ui/tooltips/box_spritesheet.png'
-  TOOLTIP_SHEET_H = 31
+  TOOLTIP_SHEET_H = 81
   TOOLTIP_SCALE = 2
-  TOOLTIP_PLATE_W = 430
-  # The content container of the blueprint (box_content_containers.png) marks the
-  # area the text lives in: columns 7-11 of the sheet, seven sheet pixels in from
-  # the frame on both sides. A plate is exactly as large as the content that sits
-  # in that area plus the container itself.
-  TOOLTIP_PAD = 14
+  TOOLTIP_COLUMNS = [[1, 30], [32, 5], [38, 30]].freeze
+  TOOLTIP_BANDS = [[39, 41], [32, 6], [1, 30]].freeze
+  # Where the content goes, measured from the top of the plate at two screen
+  # pixels per art pixel: the title cell is art rows 17-24, the body cell runs
+  # from row 28, and the inside of the cells sits 17 art pixels in from the edge
+  # on both sides. A plate is as wide as the widest line in those cells plus the
+  # paddings, and never narrower or shorter than the container of the drop.
+  TOOLTIP_FRAME_W = 34
+  TOOLTIP_PAD = 8
+  TOOLTIP_TITLE_BOTTOM = 27
+  TOOLTIP_PLATE_W = 470
   TOOLTIP_MAX_W = TOOLTIP_PLATE_W
-  TOOLTIP_MIN_W = 150
+  TOOLTIP_MIN_W = 138
   TOOLTIP_GLYPH_W = 12
-  # Head 32 + tail 12 + foot 10: the smallest plate still holds one line.
-  TOOLTIP_MIN_H = 54
-  # Columns 1–5 and 13–17 hold the frame, the title box and the body box; only
-  # the plain 7–11 stretches. Bands are rows 1–16, 18–23 and 25–29, as
-  # source_y counts from the bottom of the sheet.
-  TOOLTIP_COLUMNS = [[1, 5], [7, 5], [13, 5]].freeze
-  TOOLTIP_BANDS = [[14, 16], [7, 6], [1, 5]].freeze
+  TOOLTIP_MIN_H = 154
 
   def tooltip_plate(x, top, width = TOOLTIP_PLATE_W, height = nil)
     height = [[height || TOOLTIP_MIN_H, TOOLTIP_MIN_H].max, 690].min
@@ -161,19 +157,20 @@ module SnakeNestResourceCards
     [x, y]
   end
 
-  # A tooltip is one thing, card or map node: the plate with its 32-pixel head,
-  # the title inside that head, and a body that starts right under the divider.
-  # The body is a list of blocks - a text line, a run of wrapped lines, or a
-  # sigil icon with its lines beside it - each 10 pixels apart, and the plate
-  # ends six pixels under the last one. Nothing about a tooltip is specific to
-  # what it describes.
-  TOOLTIP_BODY_TOP = 32
+  # A tooltip is one thing, card or map node: the plate, the title in its own
+  # cell, and a body that starts in the cell under it. The body is a list of
+  # blocks - a text line, a run of wrapped lines, or a sigil icon with its lines
+  # beside it - each 10 pixels apart, and the plate ends far enough under the
+  # last one for the foot of the container. Nothing about a tooltip is specific
+  # to what it describes.
+  # 54 pixels down from the top of the plate is the first row of the body cell.
+  TOOLTIP_BODY_TOP = 54
   TOOLTIP_LINE = 26
   TOOLTIP_BLOCK_GAP = 10
   TOOLTIP_ICON = 38
-  # The content container ends where the foot of the plate begins (10 pixels), and
-  # the last line keeps two of those pixels free.
-  TOOLTIP_TAIL = 12
+  # The bottom border of the body cell and the foot of the plate are 36 pixels
+  # under its last row, so the last line keeps eighteen of them free.
+  TOOLTIP_TAIL = 18
   TOOLTIP_TEXT_H = 16
 
   def tooltip_block_height(block)
@@ -187,11 +184,10 @@ module SnakeNestResourceCards
     TOOLTIP_BODY_TOP + body - TOOLTIP_BLOCK_GAP + TOOLTIP_TAIL
   end
 
-  # The title is centred in its own container: the glyph cell is sixteen pixels
-  # tall, so it starts eight below the top of the plate and the ink of the title
-  # box stays whole.
+  # The title is centred in its own cell of the plate, whose inside is exactly
+  # one glyph tall.
   def tooltip_title(x, top, title, width = TOOLTIP_MAX_W)
-    label(x + (width / 2.0), top - 3, title, 17, [0, 255, 255], 1)
+    label(x + (width / 2.0), top - TOOLTIP_TITLE_BOTTOM, title, 16, [0, 255, 255], 1)
   end
 
   # Every line is centred in the container of the plate. A block that carries an
@@ -203,11 +199,11 @@ module SnakeNestResourceCards
       height = tooltip_block_height(block)
       ink = TOOLTIP_TEXT_H + ((block[:lines].length - 1) * TOOLTIP_LINE)
       cell = at + ((height - ink) / 2).to_i
-      text_x = x + TOOLTIP_PAD
+      text_x = x + TOOLTIP_FRAME_W + TOOLTIP_PAD
       if block[:icon]
-        scene_primitives << { x: x + TOOLTIP_PAD, y: top - at - TOOLTIP_ICON, w: TOOLTIP_ICON, h: TOOLTIP_ICON,
+        scene_primitives << { x: text_x, y: top - at - TOOLTIP_ICON, w: TOOLTIP_ICON, h: TOOLTIP_ICON,
           path: block[:icon], scale_quality_enum: 0 }
-        text_x = x + TOOLTIP_PAD + TOOLTIP_ICON + 8
+        text_x += TOOLTIP_ICON + 8
       end
       block[:lines].each_with_index do |line, index|
         y = top - cell - (index * TOOLTIP_LINE) + 5
@@ -238,19 +234,59 @@ module SnakeNestResourceCards
   # paddings of the container, and never wider than the container may stretch.
   def tooltip_width(title, blocks, max_w = TOOLTIP_MAX_W)
     widest = [tooltip_content_width(blocks), tooltip_line_width(translate(title.to_s))].max
-    [[widest + (2 * TOOLTIP_PAD), TOOLTIP_MIN_W].max, max_w].min
+    [[widest + (2 * (TOOLTIP_FRAME_W + TOOLTIP_PAD)), TOOLTIP_MIN_W].max, max_w].min
   end
 
   # A block of prose wraps inside the widest container its plate may have; a
   # block with an icon first gives the icon its cut.
   def tooltip_wrap_block(block, max_w = TOOLTIP_MAX_W)
     return block unless block[:text]
-    room = max_w - (2 * TOOLTIP_PAD) - (block[:icon] ? TOOLTIP_ICON + 8 : 0)
+    room = max_w - (2 * (TOOLTIP_FRAME_W + TOOLTIP_PAD)) - (block[:icon] ? TOOLTIP_ICON + 8 : 0)
     block.merge(lines: wrap_text(translate(block[:text].to_s), 13 * Main::TEXT_SCALE, room))
   end
 
+  # The three lines every card tooltip opens with, in the words the drop uses.
+  # The card face shows the same numbers: the scales it costs, the wounds it
+  # deals, and either a fixed health or the roll it is played with.
+  TOOLTIP_WORDS = {
+    'en' => { cost: 'Cost', power: 'Power', health: 'Health', deals: 'deals',
+              rolled: 'rolled upon play', from: 'from', to: 'to',
+              scale: ['scale', 'scales'], wound: ['wound', 'wounds'], die: ['die', 'dice'] },
+    'ru' => { cost: 'Стоимость', power: 'Сила', health: 'Здоровье', deals: 'наносит',
+              rolled: 'выпадает при розыгрыше', from: 'от', to: 'до',
+              scale: ['чешуйка', 'чешуйки'], wound: ['рану', 'раны'], die: ['кубик', 'кубика'] }
+  }.freeze
+
+  def tooltip_words
+    TOOLTIP_WORDS[@language == 'ru' ? 'ru' : 'en']
+  end
+
+  def tooltip_count(count, forms)
+    "#{count} #{count == 1 ? forms[0] : forms[1]}"
+  end
+
+  def tooltip_stat_lines(tip, data)
+    words = tooltip_words
+    entry = tip[:entry]
+    cost = data[:cost].to_i
+    wounds = data[:atk].to_i * ((entry && entry[:attack_multiplier]) || 1)
+    power = data[:atk_label] ? translate(data[:atk_label]) : "#{words[:deals]} #{tooltip_count(wounds, words[:wound])}"
+    dice = (entry && entry[:dice]) || 1
+    health = if tip[:id] == 'mouse'
+               '1'
+             elsif dice > 1
+               "#{words[:rolled]}, #{tooltip_count(dice, words[:die])} (#{words[:from]} #{dice} #{words[:to]} #{dice * 6})"
+             else
+               "#{words[:rolled]} (#{words[:from]} 1 #{words[:to]} 6)"
+             end
+    ["#{words[:cost]}: #{tooltip_count(cost, words[:scale])}",
+     "#{words[:power]}: #{power}",
+     "#{words[:health]}: #{health}"]
+  end
+
   def resource_tooltip_blocks(tip, sigils)
-    blocks = []
+    data = Main::CARDS[tip[:id]] || {}
+    blocks = tooltip_stat_lines(tip, data).map { |line| { lines: [line] } }
     blocks << { lines: ['IMMORTAL - Cannot be lost on defeat.'] } if tip[:immortal]
     blocks << { lines: ['NO SIGILS'] } if sigils.empty?
     sigils.each do |sigil|
