@@ -13,7 +13,12 @@
 # swaps the plain path for the copy of the palette the screen wears. Every
 # sprite of the game that the pass swaps lives in a folder of its own under
 # sprites/nest - cards/, pixel_grid/, logo/, resources_<hash>/ - and the fire is
-# drawn the same way: one plain path, nothing locked, no work of its own.
+# drawn the same way: a plain path, no work of its own.
+#
+# Nothing here touches the engine's sprite cache: no $gtk.reset_sprite and no
+# $gtk.get_sprite_rect, before or after a draw. Both were tried and both are what
+# left the checkerboard on the pause: the engine writes what it is asked into the
+# cache, and the fire was the only sprite of the game that asked.
 module SnakeNestCampfire
   CAMPFIRE_PATH = 'sprites/nest/campfire/'
   CAMPFIRE_FRAMES = 20
@@ -39,11 +44,18 @@ module SnakeNestCampfire
     campfire_frame_name_for(Kernel.tick_count)
   end
 
-  # A frame is drawn only from a file that is on the disk and, when the engine
-  # can be asked at all, that the engine itself reports as a sprite it can load.
-  # The palette copy comes first, the plain frame of the drop in the documented
-  # colours second, and the flame of the token when a build has neither.
-  # The answer is kept per frame: twenty short questions in a whole session.
+  # A frame is a plain path, the same way every other sprite of the game is a
+  # plain path: the palette copy of the drop's frame when the pass has one, the
+  # drop's own red art locked to its documented colours when it has not, and the
+  # flame of the burning token when the campfire art is not part of the build at
+  # all. The answer comes from the files on the disk and from nowhere else, which
+  # is exactly how the wordmark of the menu is drawn - and the fire was the only
+  # sprite of the game that asked the engine about itself first, with
+  # get_sprite_rect (and, before that, reset_sprite). The engine records whatever
+  # it answers in its sprite cache, and a fire that was quizzed before its first
+  # draw came out as the missing-sprite checkerboard on the pause and on the
+  # remove screen while the twenty frames sat on the disk and the battle drew the
+  # same art of the drop ten times a second.
   def campfire_frame_path(index)
     @campfire_frame_paths ||= {}
     cached = @campfire_frame_paths[index]
@@ -51,9 +63,9 @@ module SnakeNestCampfire
     plain = "#{CAMPFIRE_PATH}#{index.to_s.rjust(2, '0')}.png"
     shifted = hue_shift_asset_path(plain)
     path, locked =
-      if shifted != plain && campfire_drawable?(shifted)
+      if shifted != plain && campfire_on_disk?(shifted)
         [shifted, false]
-      elsif campfire_drawable?(plain)
+      elsif campfire_on_disk?(plain)
         [plain, true]
       else
         [campfire_standin_path(index), false]
@@ -76,35 +88,16 @@ module SnakeNestCampfire
     "#{CAMPFIRE_STANDIN_PATH}#{(index % CAMPFIRE_STANDIN_FRAMES).to_s.rjust(2, '0')}.png"
   end
 
-  def campfire_drawable?(path)
-    return true if $gtk.nil?
-    return false unless campfire_on_disk?(path)
-    return true unless campfire_engine_answers?
-    campfire_sprite?(path)
-  end
-
+  # A file is there when the engine says the path is a regular file. Nothing here
+  # asks the engine to load the picture: a query is a cache record, and a draw is
+  # the only thing that may write one.
   def campfire_on_disk?(path)
     return true if $gtk.nil?
-    !$gtk.stat_file(path).nil?
-  rescue StandardError
-    false
-  end
-
-  # DragonRuby reports the size of a sprite it can load and 0x0 of one it
-  # cannot, which is the only way to know that the picture behind a path is
-  # really there. A build whose question is answered with 0x0 for art that is on
-  # the screen of every battle cannot answer it at all, and then the files on
-  # the disk are the whole answer.
-  def campfire_engine_answers?
-    return @campfire_engine_answers unless @campfire_engine_answers.nil?
-    return true if $gtk.nil?
-    return false unless $gtk.respond_to?(:get_sprite_rect)
-    @campfire_engine_answers = campfire_sprite?("#{CAMPFIRE_STANDIN_PATH}00.png")
-  end
-
-  def campfire_sprite?(path)
-    rect = $gtk.get_sprite_rect(path)
-    !rect.nil? && rect.w.to_i.positive? && rect.h.to_i.positive?
+    return false unless $gtk.respond_to?(:stat_file)
+    info = $gtk.stat_file(path)
+    return false if info.nil?
+    return true unless info.respond_to?(:file_type)
+    info.file_type.to_s == 'regular'
   rescue StandardError
     false
   end
@@ -122,9 +115,9 @@ module SnakeNestCampfire
   end
 
   # One line in the boot log the first time a fire is drawn: which file the
-  # pause and the remove screen take their frame from and what the engine said
-  # about the flame of the token, the palette copy and the plain frame. A build
-  # that shows the checkerboard again can then be read instead of guessed at.
+  # pause and the remove screen take their frame from and which of the three the
+  # build carries. A build that shows the checkerboard again can then be read
+  # instead of guessed at.
   def campfire_report
     return if @campfire_reported
     @campfire_reported = true
@@ -132,10 +125,9 @@ module SnakeNestCampfire
     plain = "#{CAMPFIRE_PATH}00.png"
     shifted = hue_shift_asset_path(plain)
     words = ["SNAKE NEST FIRE draws=#{campfire_frame_path(0)}",
-             "engine=#{campfire_engine_answers? ? 'answers' : 'silent'}",
-             "flame=#{campfire_sprite?("#{CAMPFIRE_STANDIN_PATH}00.png") ? 'ok' : 'no'}",
-             "hue=#{campfire_sprite?(shifted) ? 'ok' : 'no'}",
-             "plain=#{campfire_sprite?(plain) ? 'ok' : 'no'}"]
+             "hue=#{campfire_on_disk?(shifted) ? 'on disk' : 'missing'}",
+             "plain=#{campfire_on_disk?(plain) ? 'on disk' : 'missing'}",
+             "flame=#{campfire_on_disk?("#{CAMPFIRE_STANDIN_PATH}00.png") ? 'on disk' : 'missing'}"]
     SnakeNestBoot.mark(words.join(' '))
   rescue StandardError
     nil

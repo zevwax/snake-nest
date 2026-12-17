@@ -8460,3 +8460,99 @@ def test_the_pause_menu_is_its_own_crumb args, assert
   game.instance_variable_set(:@screen, :deck)
   assert.equal! ['SN', 'MENU', 'DECK'], game.breadcrumb_path.map { |crumb| crumb[0] }
 end
+
+# The fire of the drop and of the remove screen draws a plain sprite path and
+# reads the files on the disk to pick it. It never asks the engine about a
+# sprite: get_sprite_rect loads the picture and reset_sprite unloads it, and the
+# answer of either lands in the sprite cache, which is how the pause and the
+# remove encounter kept drawing the missing-sprite checkerboard while the frames
+# sat on the disk. The wordmark of the menu is drawn the same way - stat_file and
+# a plain path - and it is on the screen.
+class FakeFireGtk
+  attr_reader :calls
+
+  def initialize(present)
+    @present = present
+    @calls = []
+  end
+
+  def stat_file(path)
+    @calls << [:stat_file, path]
+    return nil unless @present.any? { |root| path.to_s.start_with?(root) }
+    { file_type: :regular }
+  end
+
+  def method_missing(name, *args)
+    @calls << [name, args]
+    raise NoMethodError, "#{$gtk.class} has no #{name}"
+  end
+
+  def respond_to_missing?(*)
+    true
+  end
+end
+
+def test_the_fire_is_chosen_from_the_disk_and_never_from_the_sprite_cache args, assert
+  game = new_game
+  game.tick args
+  saved = $gtk
+  fake = nil
+  begin
+    drawn = lambda do |present, index|
+      fake = FakeFireGtk.new(present)
+      $gtk = fake
+      game.instance_variable_set(:@campfire_frame_paths, {})
+      game.instance_variable_set(:@campfire_reported, nil)
+      args.outputs[:nest_scene].primitives.clear
+      game.campfire(592, 576)
+      prim = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.include?('.png') && p[:w] == 96 }
+      [prim, fake.calls]
+    end
+
+    # The palette copy of the drop's frame is what a build with the hue tool run
+    # draws, and it is not locked: the path is already the palette's.
+    prim, calls = drawn.call(['sprites/nest/hue5/', 'sprites/nest/campfire/',
+                              'sprites/nest/resources_0e32418/fire/'], 0)
+    assert.equal! 'sprites/nest/hue5/campfire/00.png', prim[:path]
+    assert.equal! nil, prim[:hue_locked]
+    assert.equal! [96, 144], [prim[:w], prim[:h]]
+    assert.true! calls.select { |name, _| name == :stat_file }.all? { |_, path| path.to_s.end_with?('.png') }
+    assert.equal! 0, calls.count { |name, _| [:get_sprite_rect, :calcspritebox, :reset_sprite, :reset_sprites].include?(name) },
+                  'the sprite cache is never touched'
+
+    # A build whose palette folder lacks the frame draws the drop's own red art
+    # in its documented colours, which the sprite pass must leave alone.
+    $gtk = FakeFireGtk.new(['sprites/nest/campfire/', 'sprites/nest/resources_0e32418/fire/'])
+    game.instance_variable_set(:@campfire_frame_paths, {})
+    assert.equal! 'sprites/nest/campfire/03.png', game.campfire_frame_path(3)
+    assert.equal! true, game.campfire_frame_locked?(3)
+
+    # A build without the campfire art at all burns the flame of the token, the
+    # art the battle draws on every burn.
+    $gtk = FakeFireGtk.new(['sprites/nest/resources_0e32418/fire/'])
+    game.instance_variable_set(:@campfire_frame_paths, {})
+    assert.equal! 'sprites/nest/resources_0e32418/fire/03.png', game.campfire_frame_path(13)
+    assert.equal! false, game.campfire_frame_locked?(13)
+    assert.equal! [], $gtk.calls.map(&:first).select { |n| [:get_sprite_rect, :calcspritebox, :reset_sprite].include?(n) }
+  ensure
+    $gtk = saved
+  end
+end
+
+# A frame is a whole number and a two digit name: tick_count is a Float in the
+# player build, and "5.0.png" is a missing sprite.
+def test_every_fire_frame_is_a_two_digit_name args, assert
+  game = new_game
+  (0..59).each do |tick|
+    name = game.campfire_frame_name_for(tick)
+    assert.equal! 2, name.length, "frame of tick #{tick}"
+    assert.true! name.to_i.between?(0, 19)
+  end
+  assert.equal! '00', game.campfire_frame_name_for(0)
+  assert.equal! '01', game.campfire_frame_name_for(3)
+  assert.equal! '19', game.campfire_frame_name_for(57)
+  assert.equal! '00', game.campfire_frame_name_for(60)
+  # A float tick is cut to a whole frame before it becomes a name: "4.0.png" is a
+  # missing sprite, and that was the bug of the wordmark of the menu.
+  assert.equal! '04', game.campfire_frame_name_for(12.9)
+end
