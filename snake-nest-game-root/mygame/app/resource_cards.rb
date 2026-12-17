@@ -100,26 +100,32 @@ module SnakeNestResourceCards
   TOOLTIP_SCALE = 2
   TOOLTIP_COLUMNS = [[1, 30], [32, 5], [38, 30]].freeze
   TOOLTIP_BANDS = [[39, 41], [32, 6], [1, 30]].freeze
-  # What the art itself says, in screen pixels under the top of the box: the
-  # title cell is art rows 16-25 with its inside 17-24, the body container is
-  # art rows 27-64 with its inside 28-63, and both cells sit 17 art pixels in
-  # from the edge. The content keeps the same eight pixel padding inside those
-  # cells, which is where the first row of the title and of the body goes, and
-  # the body's last row keeps the same distance from the inside of its container.
-  TOOLTIP_FRAME_W = 34
+  # info.txt of the drop: the pink cell of content_container.png is the area the
+  # text and the content go into, and the size of every tooltip is what that
+  # content needs. On the sheet the pink cell is art columns 32-36 and art rows
+  # 43-48 - the only parts the nine slice stretches - so once the plate is built
+  # the pink area is the plate without its caps, its head and its foot:
+  #   x: cap .. width - cap        (cap = 30 art pixels = 60 screen pixels)
+  #   y: head .. height - foot     (head = 41 art rows = 82, foot = 30 = 60)
+  # Nothing a tooltip carries may leave that area, and the plate takes the size
+  # the content needs, so the title, the stats and the sigil icons are laid out
+  # inside it with the eight pixel breathing room of the drop.
+  TOOLTIP_CAP = TOOLTIP_COLUMNS[0][1] * TOOLTIP_SCALE
+  TOOLTIP_HEAD = TOOLTIP_BANDS[0][1] * TOOLTIP_SCALE
+  TOOLTIP_FOOT = TOOLTIP_BANDS[2][1] * TOOLTIP_SCALE
   TOOLTIP_PAD = 8
+  TOOLTIP_INSET = TOOLTIP_CAP + TOOLTIP_PAD
+  TOOLTIP_INK_TOP = TOOLTIP_HEAD + TOOLTIP_PAD
+  TOOLTIP_INK_BOTTOM = TOOLTIP_FOOT + TOOLTIP_PAD
   TOOLTIP_TITLE_INK = 34
   TOOLTIP_TEXT_H = 16
   TOOLTIP_TITLE_BOTTOM = TOOLTIP_TITLE_INK - 5
-  TOOLTIP_BODY_INK = 64
-  TOOLTIP_TAIL = 42
+  TOOLTIP_BODY_INK = TOOLTIP_INK_TOP
+  TOOLTIP_TAIL = TOOLTIP_INK_BOTTOM
   TOOLTIP_PLATE_W = 470
-  # info.txt of the drop: the pink cell of content_container.png is where the
-  # text goes, and the size of every tooltip is what that content needs. The
-  # plate therefore grows with a line that is wider than the box it starts at,
-  # up to the widest it may be on screen; prose keeps the column the tooltips
-  # have always been wrapped to, so only a line of stats that does not fit the
-  # container makes a plate wider.
+  # Prose keeps the column the tooltips have always been wrapped to, and a line
+  # that does not fit it widens the plate (up to TOOLTIP_MAX_W) instead of
+  # leaving the pink area.
   TOOLTIP_WRAP_W = TOOLTIP_PLATE_W
   TOOLTIP_MAX_W = 900
   TOOLTIP_MIN_W = TOOLTIP_SCALE * 67
@@ -210,7 +216,7 @@ module SnakeNestResourceCards
     blocks.each do |block|
       height = tooltip_block_height(block)
       ink = TOOLTIP_TEXT_H + ((block[:lines].length - 1) * TOOLTIP_LINE)
-      text_x = x + TOOLTIP_FRAME_W + TOOLTIP_PAD
+      text_x = x + TOOLTIP_INSET
       if block[:icon]
         scene_primitives << { x: text_x, y: top - at - TOOLTIP_ICON, w: TOOLTIP_ICON, h: TOOLTIP_ICON,
           path: block[:icon], scale_quality_enum: 0 }
@@ -249,13 +255,13 @@ module SnakeNestResourceCards
   # paddings of the container, and never wider than the container may stretch.
   def tooltip_width(title, blocks, max_w = TOOLTIP_MAX_W)
     widest = [tooltip_content_width(blocks), tooltip_line_width(translate(title.to_s))].max
-    [[widest + (2 * (TOOLTIP_FRAME_W + TOOLTIP_PAD)), TOOLTIP_MIN_W].max, max_w].min
+    [[widest + (2 * TOOLTIP_INSET), TOOLTIP_MIN_W].max, max_w].min
   end
 
   # A line of stats stands on one row, and only a translation that would leave
   # even the widest plate is wrapped.
   def tooltip_line_block(line)
-    room = TOOLTIP_MAX_W - (2 * (TOOLTIP_FRAME_W + TOOLTIP_PAD))
+    room = TOOLTIP_MAX_W - (2 * TOOLTIP_INSET)
     return { lines: [line] } if tooltip_line_width(line) <= room
     { text: line, lines: wrap_text(line, 13 * Main::TEXT_SCALE, room) }
   end
@@ -264,7 +270,7 @@ module SnakeNestResourceCards
   # block with an icon first gives the icon its cut.
   def tooltip_wrap_block(block, max_w = TOOLTIP_WRAP_W)
     return block unless block[:text]
-    room = max_w - (2 * (TOOLTIP_FRAME_W + TOOLTIP_PAD)) - (block[:icon] ? TOOLTIP_ICON + 8 : 0)
+    room = max_w - (2 * TOOLTIP_INSET) - (block[:icon] ? TOOLTIP_ICON + 8 : 0)
     block.merge(lines: wrap_text(translate(block[:text].to_s), 13 * Main::TEXT_SCALE, room))
   end
 

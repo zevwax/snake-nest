@@ -6657,6 +6657,73 @@ end
 # The blueprint marks the container the text lives in: the plate is as wide as
 # the content plus that container, its title and body are centred in it, and only
 # the description of a card keeps its lines on the left.
+# info.txt of the drop: the pink cell of content_container.png is the area the
+# text and the content go into, and the size of a tooltip is what that content
+# needs. So every glyph and every sigil icon of every tooltip sits inside the
+# pink area of its own plate, and the plate is exactly that area plus the caps,
+# the head and the foot that the nine slice never stretches.
+def test_nothing_of_a_tooltip_leaves_the_pink_area_of_its_plate args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  sheet = SnakeNestResourceCards::TOOLTIP_SHEET
+  checked = 0
+  visits = Main::CARDS.keys.map { |id| [:card, id] }
+  game.instance_variable_set(:@map, { node: :door_in, bonuses: Main::MAP_BONUSES })
+  visits += Main::MAP_NODES.each_key.map { |key| [:node, key] }
+  visits.each do |kind, id|
+    args.outputs[:nest_scene].primitives.clear
+    if kind == :card
+      game.resource_render_tooltip({ id: id, x: 400, y: 300 })
+      title = game.translate(Main::CARDS[id][:name].to_s)
+    else
+      game.map_node_tooltip(id)
+      title = game.translate(game.map_node_title(id))
+    end
+    prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+    plate = prims.select { |p| p[:path] == sheet }
+    next if plate.empty?
+    left = plate.map { |p| p[:x] }.min
+    right = plate.map { |p| p[:x] + p[:w] }.max
+    top = plate.map { |p| p[:y] + p[:h] }.max
+    bottom = plate.map { |p| p[:y] }.min
+    height = top - bottom
+    pink_left = left + SnakeNestResourceCards::TOOLTIP_CAP
+    pink_right = right - SnakeNestResourceCards::TOOLTIP_CAP
+    pink_top = SnakeNestResourceCards::TOOLTIP_HEAD
+    pink_bottom = height - SnakeNestResourceCards::TOOLTIP_FOOT
+    assert.true! pink_right > pink_left, "#{id}: the pink area has a width"
+    assert.true! pink_bottom >= pink_top, "#{id}: the pink area has a height"
+    title_row = prims.find do |p|
+      p[:path].to_s.include?('dinowyde_wip') && !title.empty? && p[:semantic_text].to_s == title
+    end
+    assert.true! !!title_row, "#{id}: the plate carries its title"
+    carried = prims.select do |p|
+      path = p[:path].to_s
+      path.include?('dinowyde_wip') || path.include?('/sigils/')
+    end
+    carried.each do |p|
+      ink_top = top - (p[:y] + p[:h])
+      ink_bottom = top - p[:y]
+      what = "#{id}: #{p[:semantic_text] || p[:path]}"
+      assert.true! p[:x] >= pink_left && p[:x] + p[:w] <= pink_right,
+                   "#{what} leaves the pink column (#{p[:x]}..#{p[:x] + p[:w]} of #{pink_left}..#{pink_right})"
+      if title_row && p[:y] == title_row[:y]
+        # The title stays in the head, in its own cell of the artist.
+        assert.true! ink_bottom <= SnakeNestResourceCards::TOOLTIP_HEAD,
+                     "#{what} leaves the head"
+      else
+        assert.true! ink_top >= pink_top,
+                     "#{what} starts above the pink band (#{ink_top} < #{pink_top})"
+        assert.true! ink_bottom <= pink_bottom,
+                     "#{what} runs past the pink band (#{ink_bottom} > #{pink_bottom} of #{height})"
+      end
+    end
+    checked += 1
+  end
+  assert.true! checked > 20, "checked #{checked} tooltips"
+end
+
 def test_the_tooltip_takes_the_size_of_the_content_in_its_container args, assert
   game = new_game
   game.tick args
@@ -6680,15 +6747,18 @@ def test_the_tooltip_takes_the_size_of_the_content_in_its_container args, assert
   assert.true! plain[1] >= Main::TOOLTIP_MIN_W, 'a plate is never narrower than the container of the drop'
   assert.true! rich[1] >= plain[1], 'the longer description takes the wider plate'
   assert.true! rich[1] <= Main::TOOLTIP_MAX_W
-  # The narrowest container is the plate of the drop itself, and a line of text
-  # is as wide as its glyphs.
-  assert.equal! Main::TOOLTIP_MIN_W, game.tooltip_width('X', [{ lines: ['hi'] }])
+  # The plate is the content plus the two caps of the pink area, and the
+  # narrowest plate is the container of the drop itself.
+  assert.equal! [SnakeNestResourceCards::TOOLTIP_MIN_W, 2 * SnakeNestResourceCards::TOOLTIP_INSET].max,
+                game.tooltip_width('', [])
+  assert.equal! 24 + (2 * SnakeNestResourceCards::TOOLTIP_INSET),
+                game.tooltip_width('X', [{ lines: ['hi'] }])
   assert.true! game.tooltip_width('X', [{ lines: ['a much longer line of text'] }]) > Main::TOOLTIP_MIN_W
   # The description of a card stays on the left, its title is centred.
   head = rich[2].find { |p| p.is_a?(Hash) && p[:semantic_text].to_s == 'HACKER' }
   assert.equal! true, head[:x] > rich[0] + 100
   icon = rich[2].find { |p| p.is_a?(Hash) && p[:path].to_s.include?('/sigils/') }
-  assert.equal! rich[0] + Main::TOOLTIP_FRAME_W + Main::TOOLTIP_PAD, icon[:x]
+  assert.equal! rich[0] + SnakeNestResourceCards::TOOLTIP_INSET, icon[:x]
   rule = rich[2].select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') && p[:b] == 190 }
   assert.true! rule.any? { |p| p[:x] >= icon[:x] + Main::TOOLTIP_ICON + 8 }, 'a rule of a sigil keeps its icon clear'
 
