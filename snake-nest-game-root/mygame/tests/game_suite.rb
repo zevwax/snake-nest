@@ -6181,7 +6181,7 @@ def test_every_sprite_is_drawn_at_two_screen_pixels_per_art_pixel args, assert
   args.outputs[:nest_scene].primitives.clear
   game.hunt_pause_overlay
   scene = args.outputs[:nest_scene].primitives
-  check.call(find.call(scene, 'screens/other/campfire/'), 48, 72, 'the campfire')
+  check.call(find.call(scene, 'campfire/'), 48, 72, 'the campfire')
 
   # The remove encounter: the same fire, the card slot of the drop and the card.
   game.instance_variable_set(:@hunt_pause, nil)
@@ -6190,7 +6190,7 @@ def test_every_sprite_is_drawn_at_two_screen_pixels_per_art_pixel args, assert
   args.outputs[:nest_scene].primitives.clear
   game.bonus_remove_screen
   scene = args.outputs[:nest_scene].primitives
-  check.call(find.call(scene, 'screens/other/campfire/'), 48, 72, 'the fire of the remove screen')
+  check.call(find.call(scene, 'campfire/'), 48, 72, 'the fire of the remove screen')
   check.call(find.call(scene, 'card_slots/card_slot.png'), 43, 67, 'the slot frame')
   target = find.call(scene, 'nest_card_')
   assert.equal! [Main::CARD_W, Main::CARD_H], [target[:w], target[:h]]
@@ -6234,7 +6234,7 @@ def test_remove_card_slot_stands_on_the_campfire args, assert
   args.outputs[:nest_scene].primitives.clear
   game.bonus_remove_screen
   prims = args.outputs[:nest_scene].primitives.grep(Hash)
-  fires = prims.select { |p| p[:path].to_s.include?('screens/other/campfire/') }
+  fires = prims.select { |p| p[:path].to_s.include?('campfire/') }
   assert.equal! 1, fires.length
   fire = fires[0]
   # The fire comes first, so the card and the slot frame are painted over it.
@@ -7706,7 +7706,7 @@ def test_the_hunt_pause_shows_the_campfire_above_its_text args, assert
   args.outputs[:nest_scene].primitives.clear
   game.hunt_pause_overlay
   prims = args.outputs[:nest_scene].primitives.grep(Hash)
-  fires = prims.select { |p| p[:path].to_s.include?('screens/other/campfire/') }
+  fires = prims.select { |p| p[:path].to_s.include?('campfire/') }
   assert.equal! 1, fires.length
   fire = fires[0]
   # Drawn over the black field of the pause, so it cannot be swallowed by it.
@@ -7722,13 +7722,14 @@ def test_the_hunt_pause_shows_the_campfire_above_its_text args, assert
   assert.equal! '00', game.campfire_frame_name_for(0)
   assert.equal! '01', game.campfire_frame_name_for(3)
   assert.equal! '00', game.campfire_frame_name_for(60)
-  # Every frame is a path the build can serve: the palette copy of the frame or,
-  # when the palette folder lacks it, the plain art of the drop. The primitive
-  # carries that decision so the sprite pass cannot swap in a copy that is not
-  # there and leave the checkerboard of a missing sprite on the pause.
-  assert.equal! true, fire[:hue_locked]
-  assert.true! fire[:path].end_with?('screens/other/campfire/' + game.campfire_frame_name + '.png'), fire[:path]
-  assert.true! game.campfire_frame_path(0).end_with?('screens/other/campfire/00.png')
+  # Every frame is a path the build can serve, and the engine is asked which of
+  # them it can load: the palette copy of the frame first, the plain frame of the
+  # drop second, the flame of the token when neither loads. The headless run has
+  # no engine to ask, so the palette copy is the one it names.
+  assert.equal! nil, fire[:hue_locked]
+  assert.true! fire[:path].end_with?('campfire/' + game.campfire_frame_name + '.png'), fire[:path]
+  assert.true! fire[:path].include?('hue'), fire[:path]
+  assert.true! game.campfire_frame_path(0).end_with?('campfire/00.png')
   assert.equal! game.campfire_frame_path(0), game.campfire_frame_path(0)
 end
 
