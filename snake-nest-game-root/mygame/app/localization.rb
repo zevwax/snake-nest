@@ -92,7 +92,12 @@ module SnakeNestLocalization
 
     'Username changed.' => 'Имя изменено.', 'Password changed.' => 'Пароль изменён.',
     'Confirm your email change by email.' => 'Подтверди смену адреса по почте.',
-    'SETTINGS' => 'НАСТРОЙКИ', 'SOUND AND ACCOUNT' => 'ЗВУК И АККАУНТ',
+    'SETTINGS' => 'НАСТРОЙКИ',
+    'NEW VERSION AVAILABLE' => 'ДОСТУПНА НОВАЯ ВЕРСИЯ',
+    'ONLINE IS DISABLED' => 'ОНЛАЙН ОТКЛЮЧЁН',
+    'UNTIL YOU UPDATE' => 'ДО ОБНОВЛЕНИЯ',
+    'DOWNLOAD THE LATEST' => 'СКАЧАЙТЕ ПОСЛЕДНЮЮ',
+    'CLICK TO DOWNLOAD' => 'НАЖМИТЕ, ЧТОБЫ СКАЧАТЬ', 'SOUND AND ACCOUNT' => 'ЗВУК И АККАУНТ',
     'AUDIO AND ACCOUNT' => 'ЗВУК И АККАУНТ', 'AUDIO' => 'ЗВУК', 'VIDEO' => 'ВИДЕО',
     'AUDIO, VIDEO AND ACCOUNT' => 'ЗВУК, ВИДЕО И АККАУНТ',
     'HOW THE WINDOW OF THE NEST IS DRAWN' => 'КАК РИСУЕТСЯ ОКНО ГНЕЗДА',

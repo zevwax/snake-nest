@@ -2403,7 +2403,13 @@ def test_release_gate_and_banner args, assert
   args.outputs[:nest_scene].primitives.clear
   game.release_banner
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
-  assert.true! labels.include?('NEW VERSION AVAILABLE — DOWNLOAD THE LATEST')
+  assert.true! labels.include?('NEW VERSION AVAILABLE')
+  assert.true! labels.include?('DOWNLOAD THE LATEST')
+  # The banner is a corner box under the menu buttons, never a bar over them.
+  box = args.outputs[:nest_scene].primitives.grep(Hash).find { |p| p[:x] == Main::BANNER_X && p[:w] == Main::BANNER_W }
+  assert.true! !!box
+  assert.equal! Main::BANNER_Y, box[:y]
+  assert.true! box[:x] > 640, 'the banner sits in the right corner'
   assert.equal! 'https://www.snake-nest.zevwax.com/', game.instance_variable_get(:@release_url)
   def game.release_apply(data, persist = true); super(data, false); end
   game.online_response('poll', { 'error' => 'Update required', 'latest_version' => newer })

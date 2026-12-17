@@ -4,7 +4,7 @@ module SnakeNestRelease
   # gate, so it may go up, down or skip (V 0005, V 0100, ...). Keep it equal to
   # public.snake_nest_release.latest_version: a build may start an online match
   # only when its number is not below that row.
-  CLIENT_VERSION = 34
+  CLIENT_VERSION = 35
 
   def release_setup
     @release_latest = nil
@@ -70,12 +70,23 @@ module SnakeNestRelease
     end
   end
 
+  # The banner takes the lower-right corner the drop leaves free for it, mirror
+  # to the email reminder on the other side of the menu buttons.
+  BANNER_X = 806
+  BANNER_Y = 112
+  BANNER_W = 380
+  BANNER_H = 152
+
   def release_banner
     return unless release_outdated?
-    rect(135, 365, 1010, 68, [0, 0, 0])
-    border(135, 365, 1010, 68, [0, 190, 190])
-    label(640, 418, 'NEW VERSION AVAILABLE — DOWNLOAD THE LATEST', 13, [0, 220, 220], 1)
-    label(640, 389, 'ONLINE IS DISABLED UNTIL YOU UPDATE', 10, [0, 180, 180], 1)
-    $gtk.openurl(@release_url) if @release_url && hit?(135, 365, 1010, 68)
+    rect(BANNER_X, BANNER_Y, BANNER_W, BANNER_H, [0, 0, 0])
+    border(BANNER_X, BANNER_Y, BANNER_W, BANNER_H, [0, 190, 190])
+    centre = BANNER_X + BANNER_W / 2
+    label(centre, BANNER_Y + 138, 'NEW VERSION AVAILABLE', 11, [0, 220, 220], 1)
+    label(centre, BANNER_Y + 112, 'DOWNLOAD THE LATEST', 11, [0, 220, 220], 1)
+    label(centre, BANNER_Y + 86, 'ONLINE IS DISABLED', 9, [0, 180, 180], 1)
+    label(centre, BANNER_Y + 64, 'UNTIL YOU UPDATE', 9, [0, 180, 180], 1)
+    label(centre, BANNER_Y + 34, 'CLICK TO DOWNLOAD', 9, [0, 150, 150], 1)
+    $gtk.openurl(@release_url) if @release_url && hit?(BANNER_X, BANNER_Y, BANNER_W, BANNER_H)
   end
 end
