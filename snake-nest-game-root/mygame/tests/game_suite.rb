@@ -4994,7 +4994,7 @@ def test_deck_drag_highlights_hand_only_when_online_drop_allowed args, assert
   assert.equal! [], game.battle_drop_targets
 end
 
-def test_email_banner_preview_uses_glitch_without_tooltip args, assert
+def test_email_banner_preview_shows_the_glitch_voucher args, assert
   game = new_game
   game.tick args
   def game.playtime_total; 420; end
@@ -5008,8 +5008,13 @@ def test_email_banner_preview_uses_glitch_without_tooltip args, assert
   args.outputs[:nest_scene].primitives.clear
   game.password_reminder
   assert.equal! nil, game.instance_variable_get(:@tooltip)
-  assert.true! args.outputs[:nest_card_email_hacker_preview].primitives.any? { |p| p.is_a?(Hash) && p[:path].to_s.include?('resources_68567c3/cards/glitch_hacker') }
-  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:path] == :nest_card_email_hacker_preview }
+  preview = args.outputs[:nest_voucher_email_hacker_preview].primitives.map { |p| p.is_a?(Hash) ? p[:path].to_s : p.class.to_s }
+  # The reward is a voucher: the frame of a voucher, not the foil frame of a card.
+  assert.true! preview.any? { |path| path.include?('card/voucher_frame.png') }, preview.inspect
+  assert.true! preview.any? { |path| path.include?('resources_68567c3/cards/glitch_hacker') }, preview.inspect
+  assert.true! preview.none? { |path| path.include?('cards/frame') }, 'a card frame would make it a foil'
+  scene = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:path].to_s : p.class.to_s }
+  assert.true! scene.include?('nest_voucher_email_hacker_preview'), scene.inspect
   assert.equal! 'ПОЛУЧИТЬ ВАУЧЕР ХАКЕР', game.translate('GET HACKER VOUCHER') if game.instance_variable_get(:@language) == 'ru'
 end
 
