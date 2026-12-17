@@ -60,7 +60,9 @@ export async function deviceService(request: Request, env: Env, fetcher = fetch)
     // nothing about any account - and records the address for the next launch.
     if (input.action === 'seen') {
       const seen = await rpc('snake_nest_ip_seen', { client_ip: ip });
-      return typeof seen === 'boolean' ? reply({ seen }) : reply({ seen: true });
+      // Nothing readable from the table counts as "not seen": SIGN UP, where
+      // the sign-in link is one click away.
+      return typeof seen === 'boolean' ? reply({ seen }) : reply({ seen: false });
     }
     if (['trust', 'auto_login'].includes(input.action) && (typeof input.installation_id !== 'string' || !uuid.test(input.installation_id) || typeof input.installation_key !== 'string' || !secretPattern.test(input.installation_key))) return reply({ error: 'Invalid device' }, 400);
     if (input.action === 'auto_login') {

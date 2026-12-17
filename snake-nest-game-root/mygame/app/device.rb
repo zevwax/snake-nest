@@ -11,6 +11,8 @@ module SnakeNestDevice
     @device_installation = nil
     @device_auth_seen = nil
     @device_auth_asked = false
+    @device_auth_settled = false
+    @device_auth_requested_tick = nil
     begin
       raw = DR.read_file(DEVICE_FILE)
       data = DR.parse_json(raw) if raw && !raw.empty?
@@ -27,17 +29,33 @@ module SnakeNestDevice
   # The first screen of a launch depends on the address, not on the device: a
   # network that has started the game before opens SIGN IN, one that has not
   # opens SIGN UP. Only the server can tell, so it is asked once per launch,
-  # after any trusted-device login has had its say. A failed probe leaves the
-  # choice screen with both buttons, which is the only honest answer offline.
+  # after any trusted-device login has had its say.
+  #
+  # No answer counts as "not seen": the launch opens SIGN UP, where the line
+  # "Have an account? Sign in" is one click away. A probe that never comes back
+  # is dropped after AUTH_PROBE_TICKS instead of holding the choice screen, and
+  # a transport that hands back no request at all settles at once.
+  AUTH_PROBE_TICKS = 120 # 2 s at the fixed 60 Hz
+
   def device_auth_start
-    return if @device_auth_asked || @device_request || @account_request || @account_token
+    return if @device_auth_settled || @account_request || @account_token
     return unless @screen == :auth_choice
+    if @device_auth_asked
+      return unless @device_auth_requested_tick && Kernel.tick_count - @device_auth_requested_tick > AUTH_PROBE_TICKS
+      @device_request = nil if @device_action == :seen
+      device_auth_conclude(nil)
+      return
+    end
+    return if @device_request
     @device_auth_asked = true
+    @device_auth_requested_tick = Kernel.tick_count
     device_send(:seen)
+    device_auth_conclude(nil) if @device_request.nil?
   end
 
-  def device_open_auth
-    return unless @device_auth_seen == true || @device_auth_seen == false
+  def device_auth_conclude(seen)
+    @device_auth_seen = seen == true
+    @device_auth_settled = true
     return unless @screen == :auth_choice && !@account_request && !@account_token && !@transition
     account_open(@device_auth_seen ? :account_login : :account_register)
   end
@@ -156,8 +174,7 @@ module SnakeNestDevice
             @device_deadline_tick = (@device_sent_tick || Kernel.tick_count) + 75 * 60
             @device_heartbeat_at = now + 25
           elsif action == :seen
-            @device_auth_seen = data['seen'] == true
-            device_open_auth
+            device_auth_conclude(data['seen'] == true)
           elsif action == :list
             @device_rows = data['devices'].is_a?(Array) ? data['devices'] : []
           elsif action == :delete
@@ -177,9 +194,9 @@ module SnakeNestDevice
               @device_heartbeat_at = now + 5
             end
           elsif action == :seen
-            # The screen stays on the choice of both buttons; no toast for a
-            # background probe the player never asked for.
-            @device_auth_seen = nil
+            # No toast for a background probe the player never asked for: the
+            # launch simply opens SIGN UP as it does when the answer is missing.
+            device_auth_conclude(nil)
           elsif [:claim,:new_installation,:trust].include?(action)
             device_login_failed(e.message)
           else
@@ -190,6 +207,8 @@ module SnakeNestDevice
         @device_request = nil
         if action == :heartbeat
           @device_heartbeat_at = now + 5
+        elsif action == :seen
+          device_auth_conclude(nil)
         elsif [:claim,:new_installation,:trust].include?(action)
           device_login_failed('Device service unavailable')
         end

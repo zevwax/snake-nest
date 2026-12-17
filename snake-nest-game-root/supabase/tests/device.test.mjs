@@ -116,7 +116,7 @@ test('launch screen fails closed without a gateway address', async () => {
  assert.equal(r.status,503); assert.equal(calls,0);
 });
 
-test('an unreadable answer keeps the sign-in screen', async () => {
+test('an unreadable answer opens the sign-up screen', async () => {
  const r=await deviceService(request({action:'seen'},{'cf-connecting-ip':'192.0.2.1'}),env,async()=>ok(null));
- assert.equal(r.status,200); assert.deepEqual(await r.json(),{seen:true});
+ assert.equal(r.status,200); assert.deepEqual(await r.json(),{seen:false});
 });

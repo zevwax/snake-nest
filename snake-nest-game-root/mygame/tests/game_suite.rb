@@ -1797,7 +1797,8 @@ end
 def test_account_entry_and_json args, assert
   game = new_game
   game.tick args
-  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
+  # No answer from the address probe in the harness, so the launch opens SIGN UP.
+  assert.equal! :account_register, game.instance_variable_get(:@screen)
   assert.equal! '"a\\"b\\\\c"', game.account_json_string('a"b\\c')
   game.instance_variable_set(:@screen, :account_login)
   game.tick args
@@ -2100,6 +2101,10 @@ def test_signup_and_login_forms_and_success_transition args, assert
   game = new_game
   def game.sessions_read; []; end
   game.tick args
+  # The choice screen is what a launch shows while the address probe is out.
+  game.instance_variable_set(:@screen, :auth_choice)
+  game.instance_variable_set(:@device_auth_settled, true)
+  game.tick args
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   glyphs = args.outputs[:nest_auth_text].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
   assert.true! glyphs.length >= 'SIGN UPSIGN IN'.length
@@ -2125,8 +2130,8 @@ def test_startup_does_not_resume_unverified_profile args, assert
   def game.sessions_read; [{ 'id' => 'one', 'email' => 'e', 'username' => 'snake', 'refresh' => 'token' }]; end
   def game.session_resume(row); @resumed_test_row = row; end
   game.tick args
-  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
   assert.equal! nil, game.instance_variable_get(:@resumed_test_row)
+  assert.true! [:auth_choice, :account_login, :account_register].include?(game.instance_variable_get(:@screen))
 end
 
 def test_login_opens_menu_and_preserves_suspended_run args, assert
@@ -3990,6 +3995,7 @@ def test_seen_address_opens_sign_in args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :auth_choice)
+  game.instance_variable_set(:@transition, nil)
   game.instance_variable_set(:@device_action, :seen)
   game.instance_variable_set(:@device_sent_at, Time.now.to_i)
   game.instance_variable_set(:@device_request, { complete: true, http_response_code: 200, response_data: '{"seen":true}' })
@@ -4001,6 +4007,7 @@ def test_unseen_address_opens_sign_up args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :auth_choice)
+  game.instance_variable_set(:@transition, nil)
   game.instance_variable_set(:@device_action, :seen)
   game.instance_variable_set(:@device_sent_at, Time.now.to_i)
   game.instance_variable_set(:@device_request, { complete: true, http_response_code: 200, response_data: '{"seen":false}' })
@@ -4018,17 +4025,32 @@ def test_launch_asks_the_network_once args, assert
   assert.equal! nil, game.instance_variable_get(:@device_action)
 end
 
-def test_failed_probe_keeps_both_buttons args, assert
+def test_failed_probe_opens_sign_up args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :auth_choice)
+  game.instance_variable_set(:@transition, nil)
   game.instance_variable_set(:@device_action, :seen)
   game.instance_variable_set(:@device_sent_at, Time.now.to_i)
   game.instance_variable_set(:@device_request, { complete: true, http_response_code: 503, response_data: '{"error":"Device service unavailable"}' })
   game.device_update
-  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
+  assert.equal! :account_register, game.instance_variable_get(:@screen)
   assert.equal! '', game.instance_variable_get(:@account_message)
-  assert.equal! nil, game.instance_variable_get(:@device_auth_seen)
+end
+
+def test_probe_without_an_answer_opens_sign_up args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :auth_choice)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@device_auth_settled, false)
+  game.instance_variable_set(:@device_auth_asked, true)
+  game.instance_variable_set(:@device_auth_requested_tick, Kernel.tick_count - 500)
+  game.instance_variable_set(:@device_action, :seen)
+  game.instance_variable_set(:@device_request, { complete: false })
+  game.device_auth_start
+  assert.equal! nil, game.instance_variable_get(:@device_request)
+  assert.equal! :account_register, game.instance_variable_get(:@screen)
 end
 
 def test_device_busy_account_rejects_login args, assert
