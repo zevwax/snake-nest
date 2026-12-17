@@ -7462,6 +7462,14 @@ def test_the_hunt_pause_shows_the_campfire_above_its_text args, assert
   assert.equal! '00', game.campfire_frame_name_for(0)
   assert.equal! '01', game.campfire_frame_name_for(3)
   assert.equal! '00', game.campfire_frame_name_for(60)
+  # Every frame is a path the build can serve: the palette copy of the frame or,
+  # when the palette folder lacks it, the plain art of the drop. The primitive
+  # carries that decision so the sprite pass cannot swap in a copy that is not
+  # there and leave the checkerboard of a missing sprite on the pause.
+  assert.equal! true, fire[:hue_locked]
+  assert.true! fire[:path].end_with?('screens/other/campfire/' + game.campfire_frame_name + '.png'), fire[:path]
+  assert.true! game.campfire_frame_path(0).end_with?('screens/other/campfire/00.png')
+  assert.equal! game.campfire_frame_path(0), game.campfire_frame_path(0)
 end
 
 def test_expert_button_needs_the_senior_rank args, assert
