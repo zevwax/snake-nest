@@ -3986,6 +3986,51 @@ def test_device_claim_required_before_loading_account args, assert
   assert.true! game.account_headers('token').include?('x-snake-lease: ' + 'a' * 64)
 end
 
+def test_seen_address_opens_sign_in args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :auth_choice)
+  game.instance_variable_set(:@device_action, :seen)
+  game.instance_variable_set(:@device_sent_at, Time.now.to_i)
+  game.instance_variable_set(:@device_request, { complete: true, http_response_code: 200, response_data: '{"seen":true}' })
+  game.device_update
+  assert.equal! :account_login, game.instance_variable_get(:@screen)
+end
+
+def test_unseen_address_opens_sign_up args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :auth_choice)
+  game.instance_variable_set(:@device_action, :seen)
+  game.instance_variable_set(:@device_sent_at, Time.now.to_i)
+  game.instance_variable_set(:@device_request, { complete: true, http_response_code: 200, response_data: '{"seen":false}' })
+  game.device_update
+  assert.equal! :account_register, game.instance_variable_get(:@screen)
+end
+
+def test_launch_asks_the_network_once args, assert
+  game = new_game
+  game.tick args
+  assert.equal! :seen, game.instance_variable_get(:@device_action)
+  assert.true! game.instance_variable_get(:@device_auth_asked)
+  game.instance_variable_set(:@device_action, nil)
+  game.tick args
+  assert.equal! nil, game.instance_variable_get(:@device_action)
+end
+
+def test_failed_probe_keeps_both_buttons args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :auth_choice)
+  game.instance_variable_set(:@device_action, :seen)
+  game.instance_variable_set(:@device_sent_at, Time.now.to_i)
+  game.instance_variable_set(:@device_request, { complete: true, http_response_code: 503, response_data: '{"error":"Device service unavailable"}' })
+  game.device_update
+  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
+  assert.equal! '', game.instance_variable_get(:@account_message)
+  assert.equal! nil, game.instance_variable_get(:@device_auth_seen)
+end
+
 def test_device_busy_account_rejects_login args, assert
   game = new_game
   game.tick args

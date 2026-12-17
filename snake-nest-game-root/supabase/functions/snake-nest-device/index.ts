@@ -54,7 +54,14 @@ export async function deviceService(request: Request, env: Env, fetcher = fetch)
       return reply({ installation_id: crypto.randomUUID(), installation_key: Array.from(bytes, x => x.toString(16).padStart(2, '0')).join('') });
     }
     const ip = request.headers.get('cf-connecting-ip');
-    if (['trust', 'auto_login'].includes(input.action) && (!ip || !ipPattern.test(ip))) return reply({ error: 'Device service unavailable' }, 503);
+    if (['trust', 'auto_login', 'seen'].includes(input.action) && (!ip || !ipPattern.test(ip))) return reply({ error: 'Device service unavailable' }, 503);
+    // Which screen a launch opens: SIGN IN when this address has started the
+    // game before, SIGN UP when it has not. Needs no token - the answer says
+    // nothing about any account - and records the address for the next launch.
+    if (input.action === 'seen') {
+      const seen = await rpc('snake_nest_ip_seen', { client_ip: ip });
+      return typeof seen === 'boolean' ? reply({ seen }) : reply({ seen: true });
+    }
     if (['trust', 'auto_login'].includes(input.action) && (typeof input.installation_id !== 'string' || !uuid.test(input.installation_id) || typeof input.installation_key !== 'string' || !secretPattern.test(input.installation_key))) return reply({ error: 'Invalid device' }, 400);
     if (input.action === 'auto_login') {
       const matches = await rpc('snake_nest_find_trusted_device', { client_ip: ip, install_id: input.installation_id, install_key: input.installation_key });

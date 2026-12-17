@@ -9,6 +9,8 @@ module SnakeNestDevice
     @device_lease = nil
     @device_trust_checked = false
     @device_installation = nil
+    @device_auth_seen = nil
+    @device_auth_asked = false
     begin
       raw = DR.read_file(DEVICE_FILE)
       data = DR.parse_json(raw) if raw && !raw.empty?
@@ -19,6 +21,25 @@ module SnakeNestDevice
       @device_installation = nil
     end
     device_send(:auto_login) if @device_installation
+    device_auth_start
+  end
+
+  # The first screen of a launch depends on the address, not on the device: a
+  # network that has started the game before opens SIGN IN, one that has not
+  # opens SIGN UP. Only the server can tell, so it is asked once per launch,
+  # after any trusted-device login has had its say. A failed probe leaves the
+  # choice screen with both buttons, which is the only honest answer offline.
+  def device_auth_start
+    return if @device_auth_asked || @device_request || @account_request || @account_token
+    return unless @screen == :auth_choice
+    @device_auth_asked = true
+    device_send(:seen)
+  end
+
+  def device_open_auth
+    return unless @device_auth_seen == true || @device_auth_seen == false
+    return unless @screen == :auth_choice && !@account_request && !@account_token && !@transition
+    account_open(@device_auth_seen ? :account_login : :account_register)
   end
 
   def device_valid_uuid?(value)
@@ -134,6 +155,9 @@ module SnakeNestDevice
             @device_deadline = @device_sent_at + 75
             @device_deadline_tick = (@device_sent_tick || Kernel.tick_count) + 75 * 60
             @device_heartbeat_at = now + 25
+          elsif action == :seen
+            @device_auth_seen = data['seen'] == true
+            device_open_auth
           elsif action == :list
             @device_rows = data['devices'].is_a?(Array) ? data['devices'] : []
           elsif action == :delete
@@ -152,6 +176,10 @@ module SnakeNestDevice
             else
               @device_heartbeat_at = now + 5
             end
+          elsif action == :seen
+            # The screen stays on the choice of both buttons; no toast for a
+            # background probe the player never asked for.
+            @device_auth_seen = nil
           elsif [:claim,:new_installation,:trust].include?(action)
             device_login_failed(e.message)
           else
@@ -169,6 +197,7 @@ module SnakeNestDevice
     elsif @device_lease && now >= (@device_heartbeat_at || 0)
       device_send(:heartbeat)
     end
+    device_auth_start
   end
 
   def device_screen

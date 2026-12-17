@@ -103,3 +103,20 @@ test('failed last-online update releases newly claimed lease', async () => {
  };
  const r=await deviceService(request({action:'claim'}),env,fetcher); assert.equal(r.status,503); assert.equal(released,true);
 });
+
+test('launch screen takes the address from the gateway, never from the body', async () => {
+ const calls=[]; const fetcher=async(url,opts)=>{calls.push([url,opts]); if(url.endsWith('/snake_nest_ip_seen')) return ok(true); throw new Error('unexpected');};
+ const r=await deviceService(request({action:'seen',ip:'198.51.100.2'},{'cf-connecting-ip':'192.0.2.1','x-forwarded-for':'198.51.100.2'}),env,fetcher);
+ assert.equal(r.status,200); assert.deepEqual(await r.json(),{seen:true});
+ assert.equal(JSON.parse(calls[0][1].body).client_ip,'192.0.2.1');
+});
+
+test('launch screen fails closed without a gateway address', async () => {
+ let calls=0; const r=await deviceService(request({action:'seen',ip:'192.0.2.1'},{'x-forwarded-for':'192.0.2.1'}),env,async()=>{calls++;return ok(true)});
+ assert.equal(r.status,503); assert.equal(calls,0);
+});
+
+test('an unreadable answer keeps the sign-in screen', async () => {
+ const r=await deviceService(request({action:'seen'},{'cf-connecting-ip':'192.0.2.1'}),env,async()=>ok(null));
+ assert.equal(r.status,200); assert.deepEqual(await r.json(),{seen:true});
+});
