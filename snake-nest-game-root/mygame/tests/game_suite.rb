@@ -1163,6 +1163,13 @@ def test_crash_panel_shows_the_trace_and_the_build args, assert
   assert.true! !!build
   assert.true! build.include?(SnakeNestRelease::CLIENT_VERSION.to_s)
   assert.true! build.include?(SnakeNestBuild::ID)
+  # The version is printed once, whatever the id already carries: an archive is
+  # packed with "v27 <fingerprint>" and must not read "v27 v27 <fingerprint>".
+  version = SnakeNestRelease::CLIENT_VERSION.to_s
+  assert.equal! 1, build.scan(/v#{version}\b/).length, build
+  assert.equal! "v#{version} dev build", game.crash_build_stamp
+  stamp = game.crash_build_stamp
+  assert.equal! 1, stamp.scan("v#{version}").length
 end
 
 def test_draw_deny_flash_never_needs_even args, assert

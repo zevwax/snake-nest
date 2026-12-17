@@ -43,8 +43,13 @@
 - Никаких «локальных версий», «версий билда», «версии кода отдельно от версии
   архива» не существует. Если числа где-то разошлись — это поломка синхронизации,
   а не повод завести второй номер.
-- Подпись в углу экрана (`V 0031` + дата/хеш) и `app/build_id.rb` внутри архива —
-  это метка сборки, а не отдельная версия.
+- Подпись в левом нижнем углу (`V 0027  2026-11-22 18:38:34 UTC`) — это **та же
+  версия**, `CLIENT_VERSION` четырьмя цифрами, и текущее UTC-время кадра
+  (`build_stamp` в `main_part1.rb`). Второго номера в ней нет.
+- `app/build_id.rb` — не версия и не второй номер. Это отпечаток содержимого:
+  `package_release.py` кладёт в архив `ID = 'v<версия> <12 hex>'`, где hex — sha256
+  по `app/*.rb`. Он нужен только логам загрузки и панели падения
+  (`BUILD v0027 3f9a1c…`), чтобы по скриншоту было видно, какой код запущен.
 
 ## Корень репозитория
 
@@ -56,7 +61,7 @@
 ## Где что лежит
 
 - `snake-nest-game-root/mygame/app/release.rb` — `CLIENT_VERSION`.
-- `snake-nest-game-root/mygame/app/build_id.rb` — в репозитории `dev build`; `package_release.py` перезаписывает его внутри архива строкой `<версия> <короткий хеш коммита>`.
+- `snake-nest-game-root/mygame/app/build_id.rb` — в репозитории `dev build`; `package_release.py` перезаписывает его внутри архива отпечатком кода `v<версия> <12 hex sha256 по app/*.rb>` (не хеш коммита и не версия).
 - `snake-nest-download-root/package_release.py` — сборка архива; `snake-nest-download-root/index.html` всегда указывает на единственный актуальный архив в `snake-nest-download-root/download/`.
 - `public.snake_nest_release` в проекте Supabase `snake-nest-online` (`ieypkiicvvnmvnvkxlea`) — единственная строка: `latest_version`, `download_url`. Сервер допускает к онлайну клиента, чей `CLIENT_VERSION` не ниже `latest_version`.
 

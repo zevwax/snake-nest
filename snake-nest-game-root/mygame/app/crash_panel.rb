@@ -25,8 +25,12 @@ module SnakeNestCrashPanel
   end
 
   # Which build died: a screenshot alone then says whether the fix was in it.
+  # A packaged archive already carries the version in its id, so it is printed
+  # once, never as "v27 v27 3f9a1c".
   def crash_build_stamp
-    "v#{SnakeNestRelease::CLIENT_VERSION} #{SnakeNestBuild::ID}"
+    id = SnakeNestBuild::ID.to_s
+    version = "v#{SnakeNestRelease::CLIENT_VERSION}"
+    id.start_with?("#{version} ") ? id : "#{version} #{id}"
   end
 
   # The message is cut into consecutive chunks, so a long one (the engine's
