@@ -55,12 +55,22 @@ module SnakeNestDisplay
     0.0
   end
 
+  # `defined?(DR)` is a keyword in CRuby and a method call in the engine's
+  # mruby: the settings screen died on "Undefined method 'defined?' for main"
+  # the moment the scale label asked for it. An undefined constant is caught
+  # instead, which is the only thing the keyword was guarding here.
+  def display_dr_module
+    DR
+  rescue NameError
+    nil
+  end
+
   # hd_max_scale is only a ceiling: DragonRuby still picks its own render scale
   # from the window, so a 1917 px wide window renders at 1.4977 even when the
   # ceiling says 150. The engine's own scale is read back, so the setting can
   # never claim 1.5x while the frame is drawn at 1.4977.
   def display_render_scale
-    sources = [(@args && @args.grid), (DR if defined?(DR))]
+    sources = [(@args && @args.grid), display_dr_module]
     sources.each do |source|
       next unless source
       [:render_scale, :applied_scale, :native_scale].each do |name|

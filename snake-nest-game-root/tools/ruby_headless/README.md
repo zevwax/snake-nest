@@ -12,7 +12,11 @@ machine without the engine (Linux CI, a sandbox, a phone).
   recorded, never drawn or played; `DR.read_file`/`write_file` use an in-memory
   hash and `DR.http_post_body` returns `nil`.
 - `run.mjs` — splices `mygame/app/*.rb` in require order, appends the test file
-  and calls every `test_*` method with a fresh `args`.
+  and calls every `test_*` method with a fresh `args`. Before running anything
+  it refuses the sources that use `defined?`: CRuby accepts the keyword, the
+  engine's mruby compiles it into a method call on main and stops the frame,
+  so the suite would stay green while the shipped build shows the crash panel
+  (that is how the settings screen died in v0030).
 
 ```sh
 cd tools/ruby_headless

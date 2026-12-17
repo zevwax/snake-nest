@@ -28,6 +28,25 @@ const sources = new Map();
 for (const file of readdirSync(path.join(game, 'app')).filter((name) => name.endsWith('.rb'))) {
   sources.set(file, readFileSync(path.join(game, 'app', file), 'utf8'));
 }
+// The engine runs mruby, where `defined?` is not a keyword: it compiles into a
+// method call on main, so the frame stops with "Undefined method 'defined?'"
+// (that is how the settings screen died). CRuby accepts the keyword, so this
+// suite would stay green while the shipped build crashes - refuse the line.
+const MRUBY_TRAPS = [
+  [/(^|[^.\w])defined\?/, "defined? is a method call in the engine's mruby, not a keyword"],
+];
+for (const [file, source] of sources) {
+  source.split('\n').forEach((line, index) => {
+    if (/^\s*#/.test(line)) return;
+    for (const [pattern, reason] of MRUBY_TRAPS) {
+      if (pattern.test(line)) {
+        console.error(`${file}:${index + 1}: ${reason}`);
+        process.exit(1);
+      }
+    }
+  });
+}
+
 const order = [];
 const seen = new Set();
 const visit = (file) => {
