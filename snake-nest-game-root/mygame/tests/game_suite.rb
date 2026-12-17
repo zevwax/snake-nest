@@ -1010,7 +1010,7 @@ def test_location_routes_and_motion args, assert
   21.times { game.update_map_motion }
   assert.equal! 'sprites/nest/map/pawn/moving_04.png', game.map_pawn_path(map[:motion])
   21.times { game.update_map_motion }
-  assert.equal! [399.0, 439.0], game.map_position, 'the pawn lands on the first skull'
+  assert.equal! [416.0, 552.0], game.map_position, 'the pawn lands on the first skull'
   assert.equal! 'sprites/nest/map/pawn/moving_07.png', game.map_pawn_path(map[:motion])
   assert.equal! 'sprites/nest/map/pawn/idle.png', game.map_pawn_path(nil)
   assert.equal! nil, game.take_map_arrival
@@ -1337,7 +1337,7 @@ def test_map_conduit_is_a_thick_band_under_the_boxes args, assert
   length = Math.sqrt(((skull[:x] - door[:x])**2) + ((skull[:y] - door[:y])**2))
   band = bands.find { |b| (b[:w] - length).abs < 1.0 }
   assert.true! !!band
-  assert.true! (band[:angle] - 27.15).abs < 0.1
+  assert.true! (band[:angle] - 35.22).abs < 0.1
   # Under the plates: every band is drawn before the first box of a node.
   first_box = prims.index { |p| p.is_a?(Hash) && p[:path].to_s.include?('node/bg/box') }
   last_band = prims.rindex { |p| p.is_a?(Hash) && p[:path] == :solid && p[:h] == width }
@@ -4081,12 +4081,12 @@ def test_login_trust_switch_uses_the_drop_checkbox args, assert
     args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:path].to_s : '' }
                      .find { |p| p.include?('ui/checkboxes/regular/') }
   end
-  # Off by default: the empty box of the drop at 3x, not a hand-drawn square.
+  # Off by default: the empty box of the drop at 2x, not a hand-drawn square.
   path = render.call
   assert.true! path.to_s.include?('enabled_unchecked')
   box = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.include?('enabled_unchecked') }
-  assert.equal! 36, box[:w]
-  assert.equal! 36, box[:h]
+  assert.equal! 24, box[:w]
+  assert.equal! 24, box[:h]
   # Ticked: the box carries the drop's check mark.
   game.instance_variable_set(:@device_trust_checked, true)
   assert.true! render.call.to_s.include?('enabled_checked')
@@ -4097,7 +4097,7 @@ def test_login_trust_switch_uses_the_drop_checkbox args, assert
   game.instance_variable_set(:@account_request, nil)
   render.call
   caption = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:semantic_text].to_s.include?('Trust') }
-  assert.true! caption.nil? || caption[:x] >= 468
+  assert.true! caption.nil? || caption[:x] >= box[:x] + box[:w] + 8
 end
 
 def test_trust_choice_survives_password_prompt args, assert
@@ -4412,7 +4412,7 @@ def test_global_background_is_beneath_every_screen_and_transition args, assert
     flakes = game.snow_flakes || []
     snow_layer = args.outputs.primitives[1, flakes.length]
     assert.equal! flakes.length, snow_layer.length, screen.to_s
-    assert.true! snow_layer.all? { |p| p[:path].to_s.include?('/snowflake') && p[:w] == 3 && p[:h] == 3 }, screen.to_s + ' snow layer'
+    assert.true! snow_layer.all? { |p| p[:path].to_s.include?('/snowflake') && p[:w] == 6 && p[:h] == 6 }, screen.to_s + ' snow layer'
     assert.equal! :nest_scene, args.outputs.primitives[1 + flakes.length][:path], screen.to_s
     parts = args.outputs[:nest_scene].primitives
     assert.false! parts.any? { |p| p.is_a?(Hash) && p[:primitive_marker] == :solid && p[:x] == 0 && p[:y] == 0 && p[:w] == 1280 && p[:h] == 720 && (p[:a] || 255) == 255 }, screen.to_s
@@ -6096,6 +6096,72 @@ def test_burn_with_plates_still_runs_full_effect args, assert
   assert.equal! 0, game.instance_variable_get(:@energy)
 end
 
+# One art pixel is two screen pixels, everywhere and without exception. The
+# table is the size of each sprite on disk and the size it must be drawn at; the
+# only sprites that are drawn at 1:1 live inside the 43x67 card targets, which are
+# themselves drawn at 2x.
+def test_every_sprite_is_drawn_at_two_screen_pixels_per_art_pixel args, assert
+  game = new_game
+  game.tick args
+  find = lambda do |prims, needle|
+    prims.find { |p| p.is_a?(Hash) && p[:path].to_s.include?(needle) }
+  end
+  check = lambda do |prim, art_w, art_h, name|
+    assert.true! !!prim, "#{name} is drawn"
+    assert.equal! [art_w * 2, art_h * 2], [prim[:w], prim[:h]], "#{name} is twice its art"
+  end
+
+  # The pause: the campfire of the drop is a 48x72 canvas.
+  game.start_run
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@hunt_pause, :menu)
+  args.outputs[:nest_scene].primitives.clear
+  game.hunt_pause_overlay
+  scene = args.outputs[:nest_scene].primitives
+  check.call(find.call(scene, 'screens/other/campfire/'), 48, 72, 'the campfire')
+
+  # The remove encounter: the same fire, the card slot of the drop and the card.
+  game.instance_variable_set(:@hunt_pause, nil)
+  game.begin_bonus(:remove, :map)
+  game.bonus_select_run_card(0)
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_remove_screen
+  scene = args.outputs[:nest_scene].primitives
+  check.call(find.call(scene, 'screens/other/campfire/'), 48, 72, 'the fire of the remove screen')
+  check.call(find.call(scene, 'card_slots/card_slot.png'), 43, 67, 'the slot frame')
+  target = find.call(scene, 'nest_card_')
+  assert.equal! [Main::CARD_W, Main::CARD_H], [target[:w], target[:h]]
+  assert.equal! [43 * 2, 67 * 2], [Main::CARD_W, Main::CARD_H]
+
+  # The map: the plate, the symbols, the route dash and the pawn.
+  game.new_location
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@map_sprites_warm, true)
+  args.outputs[:nest_scene].primitives.clear
+  game.render_scene(false)
+  scene = args.outputs[:nest_scene].primitives
+  check.call(find.call(scene, 'node/bg/box/'), 128, 96, 'the plate of a node')
+  check.call(find.call(scene, 'fg/nodes/Door/mask.png'), 49, 49, 'the door symbol')
+  check.call(find.call(scene, 'other/line/'), 24, 16, 'the route dash')
+  check.call(find.call(scene, 'map/pawn/'), 34, 16, 'the pawn')
+  # A route tile repeats the dash instead of stretching it: every tile is the
+  # same size, whatever the distance between two nodes.
+  tiles = scene.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('other/line/') }
+  assert.true! tiles.length > 5
+  assert.equal! 1, tiles.map { |t| [t[:w], t[:h]] }.uniq.length
+  # The symbols of the map are as wide as their own art, the skull and the boss
+  # carrying the shop badge being wider than a single glyph.
+  assert.equal! [146, 98], Main::MAP_ART_SIZE['Cardbattle']
+  assert.equal! [166, 98], Main::MAP_ART_SIZE['Bossbattle']
+  assert.equal! [98, 98], Main::MAP_ART_SIZE_DEFAULT
+
+  # The checkbox of the drop is a 12x12 glyph and the snowflake a 3x3 one.
+  assert.equal! [24, 24], [game.checkbox_size, game.checkbox_size]
+  assert.equal! 6, SnakeNestHue::SNOW_SIZE
+  assert.equal! 6, game.snow_flakes[0][:w]
+  assert.equal! 6, game.snow_flakes[0][:h]
+end
+
 def test_remove_card_slot_stands_on_the_campfire args, assert
   game = new_game
   game.tick args
@@ -6115,8 +6181,11 @@ def test_remove_card_slot_stands_on_the_campfire args, assert
   slot = { x: Main::REMOVE_SLOT_X, y: Main::REMOVE_SLOT_Y, w: 86, h: 134 }
   assert.true! fire[:x] < slot[:x]
   assert.true! fire[:x] + fire[:w] > slot[:x] + slot[:w]
+  # The burning body of the fire is under the card's bottom edge, its flame
+  # reaches into the card and the embers rise above it.
   assert.true! fire[:y] < slot[:y]
-  assert.true! fire[:y] + fire[:h] > slot[:y] + slot[:h]
+  assert.true! fire[:y] + fire[:h] > slot[:y]
+  assert.true! fire[:y] + fire[:h] > slot[:y] + slot[:h] / 2
   # The chosen card is painted exactly in the slot, on top of the fire.
   cards = prims.select { |p| p[:path].to_s.start_with?('nest_card_') }
   assert.true! cards.any? { |c| (c[:x] - slot[:x]).abs <= 2 && c[:y] == slot[:y] }, 'the chosen card lies in the slot on the fire'
@@ -6460,6 +6529,10 @@ def test_map_node_tooltip_hangs_its_text_under_the_divider args, assert
     assert.equal! 32, top - body.map { |p| p[:y] + p[:h] }.max
     assert.equal! height - 12, top - body.map { |p| p[:y] }.min
     assert.equal! 60 + ((lines - 1) * 26), height
+    # The plate of every node stays inside the frame, the doors at the ends of
+    # the map included.
+    assert.true! plate.all? { |p| p[:x] >= 0 && p[:x] + p[:w] <= 1280 }, key.to_s
+    assert.true! plate.all? { |p| p[:y] >= 0 && p[:y] + p[:h] <= 720 }, key.to_s
     checked += 1
   end
   assert.true! checked > 4

@@ -20,7 +20,9 @@ module SnakeNestHue
   # the drop animates them on their own, so the hue pass leaves them alone.
   HUE_LOCKED = ['screens/map/other/line/']
   SNOW_SPRITE_ROOT = 'sprites/nest/resources_e3d2ddf/background/'
-  SNOW_SIZE = 3
+  # The drop ships each flake as a 3x3 sprite, so it is drawn 6x6: one art pixel
+  # is two screen pixels here exactly as everywhere else.
+  SNOW_SIZE = 6
   SNOW_FLAKES = 70
   # Three depth layers: the snow sits in front of the scenery, so a flake drifts
   # slower than the camera when it is far (0.6) and overtakes the scenery when it

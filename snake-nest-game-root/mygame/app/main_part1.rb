@@ -60,14 +60,23 @@ module Main
   # the location starts, the right door ends it. The upper route holds the two
   # battle skulls and the lower one the two changing bonus encounters; both meet
   # again on the boss, whose shop is the last thing before the right door.
+  # The drop draws the map on the same author grid as the rest of its art, a
+  # 640x360 canvas, and the game doubles every pixel of it: a plate of the drop
+  # is 128x96 author pixels, so it is drawn 256x192 here, an art pixel of the map
+  # being two screen pixels exactly like a card's or a glyph's. The lens keeps its
+  # shape: doors at the ends of the middle row, the two skulls on the upper
+  # route, the two bonuses on the lower one, and the boss on the right before the
+  # exit door.
+  MAP_BOX_W = 256
+  MAP_BOX_H = 192
   MAP_NODES = {
-    door_in: { x: 206, y: 340, art: 'Door', description: 'Door: the way into this location.' },
-    skull1: { x: 399, y: 439, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
-    skull2: { x: 640, y: 435, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
-    boss: { x: 870, y: 347, art: 'Bossbattle', description: 'Boss: battle, then a shop.' },
-    door_out: { x: 1126, y: 343, art: 'Door', description: 'Door: leaves the location.' },
-    bonus1: { x: 410, y: 249, art: nil, description: 'A bonus encounter.' },
-    bonus2: { x: 667, y: 246, art: nil, description: 'A bonus encounter.' }
+    door_in: { x: 144, y: 360, art: 'Door', description: 'Door: the way into this location.' },
+    skull1: { x: 416, y: 552, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
+    skull2: { x: 688, y: 552, art: 'Cardbattle', description: 'Skull: battle, then a shop.' },
+    boss: { x: 960, y: 552, art: 'Bossbattle', description: 'Boss: battle, then a shop.' },
+    door_out: { x: 1136, y: 360, art: 'Door', description: 'Door: leaves the location.' },
+    bonus1: { x: 416, y: 168, art: nil, description: 'A bonus encounter.' },
+    bonus2: { x: 688, y: 168, art: nil, description: 'A bonus encounter.' }
   }
   # A lens with two crossroads: the two routes leave the left door together and
   # meet on the boss, and every inner node also reaches across to the far one, so
@@ -77,10 +86,11 @@ module Main
                 skull2: [:skull1, :boss, :bonus1], boss: [:skull2, :bonus2, :door_out],
                 bonus1: [:door_in, :bonus2, :skull2], bonus2: [:bonus1, :boss, :skull1],
                 door_out: [:boss] }
-  # Every symbol of the drop is drawn at its own size: 49x49 for the single
-  # glyphs, wider for the skull and the boss with their shop badge.
-  MAP_ART_SIZE = { 'Cardbattle' => [73, 49], 'Bossbattle' => [83, 49] }
-  MAP_ART_SIZE_DEFAULT = [49, 49]
+  # Every symbol of the drop is drawn at twice its own size, the same 2x as the
+  # plates: 98x98 for the single glyphs, wider for the skull and the boss with
+  # their shop badge.
+  MAP_ART_SIZE = { 'Cardbattle' => [146, 98], 'Bossbattle' => [166, 98] }
+  MAP_ART_SIZE_DEFAULT = [98, 98]
   MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :duplicate, :treasure]
   BONUS_ART = { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Removecard', sacrifice: 'Cardmerge', river: 'Egress', duplicate: 'Duplicatecard', treasure: 'Backpack' }
   MAP_MOVE_TICKS = 42

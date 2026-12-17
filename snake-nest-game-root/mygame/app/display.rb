@@ -164,7 +164,7 @@ module SnakeNestDisplay
     label(290, y, 'PIXEL PERFECT', 20, [0, 220, 220])
     state = pixel_perfect_enabled? ? 'ON' : 'OFF'
     label(640, y, state, 20, pixel_perfect_enabled? ? [0, 220, 220] : [0, 150, 150], 1)
-    toggle_pixel_perfect(args) if checkbox(790, y - 14, pixel_perfect_enabled?, true)
+    toggle_pixel_perfect(args) if checkbox(790, y - 8, pixel_perfect_enabled?, true)
     hint = if !pixel_perfect_enabled?
              nil
            elsif @pixel_perfect_limited

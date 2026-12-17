@@ -28,6 +28,7 @@ require 'app/breadcrumbs.rb'
 require 'app/display.rb'
 require 'app/battle_fx.rb'
 require 'app/blood.rb'
+require 'app/campfire.rb'
 require 'app/map_pawn.rb'
 require 'app/map_screen.rb'
 require 'app/crash_panel.rb'
@@ -67,6 +68,7 @@ module Main
   include SnakeNestDisplay
   include SnakeNestBattleFx
   include SnakeNestBlood
+  include SnakeNestCampfire
   include SnakeNestMapPawn
   include SnakeNestMapScreen
   include SnakeNestCrashPanel

@@ -361,28 +361,6 @@ module Main
   HUNT_PAUSE_H = 55
   HUNT_PAUSE_Y = [420, 350, 280]
 
-  # The campfire of screens/other/campfire: 20 frames of 50 ms, three ticks per
-  # frame at the fixed 60 Hz. tools/gif_frames.py splits the GIF; the art is
-  # drawn at twice its size like every other sprite of the drop.
-  CAMPFIRE_PATH = 'sprites/nest/screens/other/campfire/'
-  CAMPFIRE_FRAMES = 20
-  CAMPFIRE_FRAME_TICKS = 3
-  CAMPFIRE_ART_W = 48
-  CAMPFIRE_ART_H = 72
-
-  def campfire_frame_name_for(tick)
-    ((tick.to_i / CAMPFIRE_FRAME_TICKS) % CAMPFIRE_FRAMES).to_s.rjust(2, '0')
-  end
-
-  def campfire_frame_name
-    campfire_frame_name_for(Kernel.tick_count)
-  end
-
-  def campfire(x, y, scale = PIXEL_X)
-    scene_primitives << { x: x, y: y, w: CAMPFIRE_ART_W * scale, h: CAMPFIRE_ART_H * scale,
-                         path: CAMPFIRE_PATH + campfire_frame_name + '.png', scale_quality_enum: 0 }
-  end
-
   def hunt_pause_overlay
     rect(0, 0, LOGICAL_W, LOGICAL_H, [0, 0, 0], 255)
     @hunt_pause == :surrender ? hunt_surrender_panel : hunt_pause_panel
@@ -393,7 +371,7 @@ module Main
 
   def hunt_pause_panel
     # The fire stands over the panel, above the title and the buttons.
-    campfire(640 - CAMPFIRE_ART_W * PIXEL_X / 2, 576)
+    campfire(640 - SnakeNestCampfire::CAMPFIRE_ART_W * PIXEL_X / 2, 576)
     menu_pixel_text('HUNT PAUSED', 640, 560, 500, [0, 255, 255])
     label(640, 522, "#{translate('DIFFICULTY')}: #{difficulty_title(@run_difficulty || @difficulty)}", 13, [0, 190, 190], 1)
     with_button_group(['CONTINUE HUNT', 'SURRENDER', 'SETTINGS']) do

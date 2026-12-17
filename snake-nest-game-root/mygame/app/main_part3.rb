@@ -649,13 +649,13 @@ module Main
   end
 
   # REMOVE CARD: the card is burned, so the slot it goes into stands right on
-  # the campfire. The fire is drawn at three screen pixels per art pixel - the
-  # slot is 86 wide, and at twice the size the flames would hide behind the
-  # card instead of surrounding it.
+  # the campfire. The fire is drawn at two screen pixels per art pixel like every
+  # other sprite, 96x144, and the slot stands on it: the burning body of the fire
+  # shows under the card's bottom edge, the flame behind it and the embers above.
   REMOVE_SLOT_X = 597
-  REMOVE_SLOT_Y = 398
-  REMOVE_FIRE_SCALE = PIXEL_X * 1.5
-  REMOVE_FIRE_X = 568
+  REMOVE_SLOT_Y = 388
+  REMOVE_FIRE_SCALE = PIXEL_X
+  REMOVE_FIRE_X = 592
   REMOVE_FIRE_Y = 330
 
   def bonus_remove_ready?
@@ -685,7 +685,7 @@ module Main
       begin_card_drag(:bonus_slot, 0, card_id(entry), REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H, false)
       card(REMOVE_SLOT_X, REMOVE_SLOT_Y, card_id(entry), false, false, CARD_W, CARD_H, nil, true, entry) unless reserve_drag_render_slot?(:bonus_slot, 0)
     else
-      label(640, 460, 'Drag a card onto the fire.', 12, [0, 170, 170], 1)
+      label(640, 452, 'Drag a card onto the fire.', 12, [0, 170, 170], 1)
     end
     pages = [((@run_deck.length - 1) / 8).to_i, 0].max
     @bonus_page = [[@bonus_page || 0, 0].max, pages].min

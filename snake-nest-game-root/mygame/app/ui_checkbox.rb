@@ -3,7 +3,10 @@
 # frame; the eye set is the password toggle and only exists enabled.
 module SnakeNestUiCheckbox
   CHECKBOX_PX = 12
-  CHECKBOX_SCALE = 3
+  # One art pixel is two screen pixels, the rule every sprite of the game
+  # follows: the 12x12 box of the drop is drawn at 24x24, the size the password
+  # eye has always used.
+  CHECKBOX_SCALE = 2
   CHECKBOX_DIR = 'sprites/nest/ui/checkboxes/'
 
   def checkbox_size

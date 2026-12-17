@@ -13,8 +13,11 @@ require 'app/map_pawn.rb'
 # with the colour of node/fg/color: dim, open or hovered.
 module SnakeNestMapScreen
   MAP_ART = 'sprites/nest/screens/map/'
-  BOX_W = 128
-  BOX_H = 96
+  # The plate of the drop is 128x96 author pixels; the map doubles every pixel
+  # like the rest of the game, so the plate covers 256x192 screen pixels. The
+  # numbers are repeated here because this module is loaded before Main exists.
+  BOX_W = 256
+  BOX_H = 192
   TILE_W = 24 # the tile of the drop is a 24x4 dash
   TILE_H = 4
   # The frames are stored as 24x16 palette PNGs with the dash centred, because
@@ -33,8 +36,8 @@ module SnakeNestMapScreen
   OPEN_COLOR = [0, 170, 170]
   HOVER_COLOR = [0, 255, 255]
   # The conduit between two boxes is three route dashes thick (3 x 8), the 25
-  # pixels of the drop.
-  CONNECTOR_WIDTH = 25
+  # author pixels of the drop, so 50 screen pixels at the map's 2x.
+  CONNECTOR_WIDTH = 50
   TOOLTIP_W = 380
 
   # The drop ships one description per node kind in desc.txt; the map repeats
