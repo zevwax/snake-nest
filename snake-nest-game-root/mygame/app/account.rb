@@ -32,24 +32,34 @@ module SnakeNestAccount
     !@account_id.nil? && (@account_confirmed_email || '').empty? && (playtime_total || 0) >= 420
   end
 
+  # The reminder sits in the lower-left corner the drop leaves free for it,
+  # under the menu buttons and over the scenery: the voucher it grants on the
+  # left, the field and the button that sends the address on the right.
+  REMINDER_X = 104
+  REMINDER_Y = 96
+  REMINDER_W = 408
+  REMINDER_H = 210
+
   # Email reminder artwork is interactive, but is not a card tooltip target.
   def password_reminder
     return unless password_reminder_active?
-    rect(90, 510, 1000, 170, [0, 15, 15])
-    border(90, 510, 1000, 170, [0, 190, 190])
-    menu_pixel_text('LINK YOUR EMAIL TO YOUR ACCOUNT', 645, 650, 840, [0, 220, 220])
+    rect(REMINDER_X, REMINDER_Y, REMINDER_W, REMINDER_H, [0, 15, 15])
+    border(REMINDER_X, REMINDER_Y, REMINDER_W, REMINDER_H, [0, 190, 190])
+    menu_pixel_text('LINK YOUR EMAIL TO YOUR ACCOUNT', REMINDER_X + REMINDER_W / 2,
+                    REMINDER_Y + REMINDER_H - 34, REMINDER_W - 12, [0, 220, 220])
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
     old_tooltip = @tooltip
-    card(110, 528, 'glitch_hacker', true, false, Main::CARD_W, Main::CARD_H, nil, true, { sigils: ['GLITCH'] }, nil, :email_hacker_preview)
+    card(REMINDER_X + 12, REMINDER_Y + 4, 'glitch_hacker', true, false, Main::CARD_W, Main::CARD_H,
+         nil, true, { sigils: ['GLITCH'] }, nil, :email_hacker_preview)
     @tooltip = old_tooltip
     account_text_input if @account_focus == :email
-    label(214, 579, 'Email:', 13, [0, 220, 220])
-    editor_draw(:email, 290, 548, 300, 42, 33)
+    label(REMINDER_X + 122, REMINDER_Y + 110, 'Email:', 13, [0, 220, 220])
+    editor_draw(:email, REMINDER_X + 122, REMINDER_Y + 62, 272, 34, 26)
     DR.start_text_input if @account_focus == :email
     enabled = !@account_request && hacker_voucher_email_valid?(@account_fields[:email])
-    account_send(:link_email, @account_fields[:email].strip) if account_field_submit?(:email, auth_submit_button(610, 548, 455, 42, 'GET HACKER VOUCHER', enabled), enabled)
+    account_send(:link_email, @account_fields[:email].strip) if account_field_submit?(:email, auth_submit_button(REMINDER_X + 122, REMINDER_Y + 16, 272, 34, 'GET HACKER VOUCHER', enabled), enabled)
     auth_present_text
-    paragraph(230, 533, @account_message, 9, 830) unless @account_message.to_s.empty? || @account_message_error
+    paragraph(REMINDER_X, REMINDER_Y - 46, @account_message, 9, REMINDER_W) unless @account_message.to_s.empty? || @account_message_error
   end
 
   AUTH_ROOT = 'https://ieypkiicvvnmvnvkxlea.supabase.co'

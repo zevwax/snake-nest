@@ -5003,8 +5003,8 @@ def test_email_banner_preview_uses_glitch_without_tooltip args, assert
   game.instance_variable_set(:@completed_runs, 0)
   game.instance_variable_set(:@account_confirmed_email, '')
   game.instance_variable_set(:@tooltip, nil)
-  args.inputs.mouse.x = 150
-  args.inputs.mouse.y = 580
+  args.inputs.mouse.x = Main::REMINDER_X + 20
+  args.inputs.mouse.y = Main::REMINDER_Y + 20
   args.outputs[:nest_scene].primitives.clear
   game.password_reminder
   assert.equal! nil, game.instance_variable_get(:@tooltip)
@@ -5519,7 +5519,7 @@ def test_hacker_voucher_email_button_requires_address_shape args, assert
   fields = game.instance_variable_get(:@account_fields)
   ['', 'a', 'a@', '@b.c', 'a@b', 'a@b.', 'a@.c', 'a@@b.c', 'a b@c.d'].each do |invalid|
     fields[:email] = invalid
-    game.instance_variable_set(:@click, TestClick.new(650, 560))
+    game.instance_variable_set(:@click, TestClick.new(Main::REMINDER_X + 130, Main::REMINDER_Y + 20))
     args.inputs.keyboard.key_down.enter = true
     game.password_reminder
     assert.equal! false, game.instance_variable_get(:@voucher_enabled), invalid
@@ -5527,7 +5527,7 @@ def test_hacker_voucher_email_button_requires_address_shape args, assert
     args.inputs.keyboard.clear
   end
   fields[:email] = 'a@b.c'
-  game.instance_variable_set(:@click, TestClick.new(650, 560))
+  game.instance_variable_set(:@click, TestClick.new(Main::REMINDER_X + 130, Main::REMINDER_Y + 20))
   game.password_reminder
   assert.equal! true, game.instance_variable_get(:@voucher_enabled)
   assert.equal! [[:link_email, 'a@b.c']], game.instance_variable_get(:@voucher_submits)
@@ -6824,7 +6824,7 @@ def test_menu_screens_show_the_snake_nest_wordmark args, assert
   end
 end
 
-def test_the_email_reminder_hides_the_wordmark args, assert
+def test_the_email_reminder_keeps_to_its_corner args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :menu)
@@ -6836,9 +6836,12 @@ def test_the_email_reminder_hides_the_wordmark args, assert
   assert.equal! true, game.password_reminder_active?
   args.outputs[:nest_scene].primitives.clear
   game.menu
-  logo = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/menu_logo.png' }
-  assert.nil! logo
-  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:w] == 1000 && p[:h] == 170 }
+  box = args.outputs[:nest_scene].primitives.grep(Hash).find { |p| p[:x] == Main::REMINDER_X && p[:w] == Main::REMINDER_W }
+  assert.true! !!box, 'the reminder is a corner box'
+  assert.true! box[:x] < 640 && box[:y] < 360, 'the reminder sits in the lower-left corner'
+  # It leaves the top of the menu alone, so the wordmark is drawn again.
+  assert.true! box[:y] + box[:h] < 452, 'the reminder stays under the wordmark'
+  assert.true! box[:x] + box[:w] <= Main::MENU_BUTTON_X, 'the reminder stops short of the buttons'
 end
 
 def test_sn_crumb_opens_the_account_hub_for_a_signed_in_player args, assert

@@ -254,8 +254,13 @@ module Main
     true
   end
 
+  MENU_BUTTON_X = 520
+  MENU_BUTTON_W = 240
+  MENU_BUTTON_H = 46
+
   def menu
-    menu_logo unless password_reminder_active?
+    # The reminder sits in the lower-left corner, so the wordmark keeps the top.
+    menu_logo
     items = ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT']
     # A saved run puts CONTINUE on top of PLAY; nothing else moves down, and
     # without a save the list is just PLAY and the rest.
