@@ -1073,7 +1073,7 @@ module Main
         if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[d[:index]]) == d[:id]
           entry = @hand.delete_at(d[:index])
           @discard << entry
-          [1, sigil_count(entry, 'NUTRITIOUS') * 2].max.times { @animation_queue << { type: :plate, duration: 30 } }
+          discard_hand_plates(entry).times { @animation_queue << { type: :plate, duration: 30 } }
           play_card_sound
           return true
         elsif d[:kind] == :offline_board && @screen == :battle && !battle_busy? && @player[d[:index]] && @player[d[:index]][:id] == d[:id]
@@ -1081,7 +1081,7 @@ module Main
           return false if sigil_count(u, 'BALLAST') > 0
           @discard << copy_run_card(u[:entry] || u)
           @player[d[:index]] = nil
-          2.times { @animation_queue << { type: :plate, duration: 30 } }
+          DISCARD_BOARD_PLATES.times { @animation_queue << { type: :plate, duration: 30 } }
           play_card_sound
           return true
         elsif @screen == :online_battle && @net_view && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving

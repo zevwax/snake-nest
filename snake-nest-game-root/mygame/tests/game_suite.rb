@@ -763,7 +763,9 @@ def test_the_lit_discard_slot_says_what_a_card_pays args, assert
   args.outputs[:nest_scene].primitives.clear
   game.render_battle_drop_captions
   prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }
-  assert.equal! ['Pitch a', 'card to', 'gain 2', 'scales'], prims.map { |p| p[:semantic_text] }
+  # A card of the hand pays one plate, and the caption says one: the drop grants
+  # exactly what the box promises.
+  assert.equal! ['Pitch a', 'card to', 'gain 1', 'scale'], prims.map { |p| p[:semantic_text] }
   assert.equal! [[0, 220, 220]], prims.map { |p| [p[:r], p[:g], p[:b]] }.uniq
   box_x = Main::RIGHT_PILE_X
   box_w = Main::CARD_W
@@ -771,7 +773,24 @@ def test_the_lit_discard_slot_says_what_a_card_pays args, assert
     'the hint of the slot stays inside its frame'
   assert.true! prims.all? { |p| p[:y] >= Main::PLAYER_HAND_Y && p[:y] + Main::GLYPH_CELL_H <= Main::PLAYER_HAND_Y + Main::CARD_H },
     'the hint of the slot stays inside its frame'
+  # A card of the table pays two plates, and the caption follows the card under
+  # the cursor instead of being fixed.
+  game.instance_variable_set(:@player, [game.make_unit('alpha'), nil, nil, nil])
+  game.instance_variable_set(:@drag, { kind: :offline_board, index: 0, id: 'alpha' })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_drop_captions
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }
+  assert.equal! ['Pitch a', 'card to', 'gain 2', 'scales'], prims.map { |p| p[:semantic_text] }
+  # A hand card with NUTRITIOUS pays two plates from the hand as well.
+  game.instance_variable_set(:@player, [nil, nil, nil, nil])
+  game.instance_variable_set(:@hand, [{ id: 'snake', sigils: ['NUTRITIOUS'] }])
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake' })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_drop_captions
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }
+  assert.equal! ['Pitch a', 'card to', 'gain 2', 'scales'], prims.map { |p| p[:semantic_text] }
   # A card that cannot be discarded keeps the red refusal instead.
+  game.instance_variable_set(:@hand, [{ id: 'snake' }])
   game.instance_variable_set(:@player, [nil, game.make_unit('hacker'), nil, nil])
   game.instance_variable_set(:@drag, { kind: :offline_board, index: 1, id: 'hacker' })
   args.outputs[:nest_scene].primitives.clear

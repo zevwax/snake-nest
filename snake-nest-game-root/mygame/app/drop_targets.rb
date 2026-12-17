@@ -117,7 +117,8 @@ module SnakeNestDropTargets
         targets << { x: board_lane_x(visual_lane), y: Main::PLAYER_ROW_Y, w: Main::CARD_W, h: Main::CARD_H, kind: :lane, lane: visual_lane, reason: reason }
       end
     end
-    targets << { x: Main::RIGHT_PILE_X, y: Main::PLAYER_HAND_Y, w: Main::CARD_W, h: Main::CARD_H, kind: :discard, reason: discard_reason } if hand || board
+    targets << { x: Main::RIGHT_PILE_X, y: Main::PLAYER_HAND_Y, w: Main::CARD_W, h: Main::CARD_H, kind: :discard,
+                 reason: discard_reason, payout: discard_reason ? nil : discard_plates_for_drag } if hand || board
     targets
   end
 
@@ -128,10 +129,32 @@ module SnakeNestDropTargets
     discard: ['This card', 'cannot be', 'discarded']
   }
 
-  # The discard slot is the one destination that pays, so its box says what a
-  # card dropped into it is worth. The text is wrapped to the width of the slot
-  # itself: the box is 86 pixels wide and a glyph is 12.
+  # The discard slot is the one destination that pays, so its box says what the
+  # card under the cursor is worth. A card of the table is worth two plates; a
+  # card of the hand one, unless it carries NUTRITIOUS, which doubles the
+  # hand-discard reward. The drop and the caption both read this rule, so the
+  # number on screen is the number the engine pays.
+  DISCARD_BOARD_PLATES = 2
+  DISCARD_HAND_BASE = 1
   DISCARD_HINT = 'Pitch a card to gain 2 scales'.freeze
+
+  def discard_hand_plates(entry)
+    [DISCARD_HAND_BASE, sigil_count(entry, 'NUTRITIOUS') * 2].max
+  end
+
+  def discard_plates_for_drag(drag = @drag)
+    return DISCARD_BOARD_PLATES unless drag
+    case drag[:kind]
+    when :offline_hand then discard_hand_plates(@hand[drag[:index]])
+    when :offline_board then DISCARD_BOARD_PLATES
+    when :online_hand then DISCARD_HAND_BASE
+    else DISCARD_BOARD_PLATES
+    end
+  end
+
+  def discard_hint_text(plates)
+    "Pitch a card to gain #{plates} scale#{plates == 1 ? '' : 's'}"
+  end
 
   # The dashed box belongs to the table, not to the card: it goes over the table
   # and the slot art and under every card, so a card covers the dashes instead
@@ -167,7 +190,8 @@ module SnakeNestDropTargets
 
   def drop_hint_lines(target, width)
     return [] unless target[:kind] == :discard
-    wrap_text(translate(DISCARD_HINT), Main::GLYPH_CELL_H, width)
+    text = target[:payout] ? discard_hint_text(target[:payout]) : DISCARD_HINT
+    wrap_text(translate(text), Main::GLYPH_CELL_H, width)
   end
 
   # The hand is the one target with nothing to sit under: its outline is drawn
