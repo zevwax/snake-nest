@@ -695,8 +695,10 @@ module Main
       x = 190 + n * 110
       begin_card_drag(:bonus_pool, index, card_id(card_entry), x, 170, 100, 155, false)
       unless reserve_drag_render_slot?(:bonus_pool, index)
+        # The row of the remove screen is the deck to pick from, so the cards
+        # stand without the attack and dice caption the other encounters print
+        # under them.
         card(x, 170, card_id(card_entry), card_foil?(card_entry), false, 100, 155, nil, true, card_entry)
-        label(x + 50, 160, "#{card_entry[:attack_multiplier] || 1}x / #{card_entry[:dice] || 1}D6", 13, [0, 200, 200], 1)
       end
     end
     finish_card_drag

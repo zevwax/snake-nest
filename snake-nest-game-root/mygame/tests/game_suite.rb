@@ -6258,7 +6258,7 @@ def test_remove_card_slot_stands_on_the_campfire args, assert
   assert.equal! deck_before - 1, game.instance_variable_get(:@run_deck).length
 end
 
-def test_victory_and_duplicate_screen_omit_requested_labels args, assert
+def test_victory_duplicate_and_remove_screens_omit_requested_labels args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@encounter, 1)
@@ -6289,8 +6289,8 @@ def test_victory_and_duplicate_screen_omit_requested_labels args, assert
   args.outputs[:nest_scene].primitives.clear
   game.bonus_screen
   texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
-  assert.true! texts.include?('1x / 1D6')
-  assert.true! texts.include?('2x / 2D6')
+  assert.true! !texts.include?('1x / 1D6')
+  assert.true! !texts.include?('2x / 2D6')
 end
 
 def test_slot_captions_use_black_glyph_cells args, assert
