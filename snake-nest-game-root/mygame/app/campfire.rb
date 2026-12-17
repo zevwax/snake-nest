@@ -32,12 +32,18 @@ module SnakeNestCampfire
   CAMPFIRE_STANDIN_PATH = 'sprites/nest/resources_0e32418/fire/'
   CAMPFIRE_STANDIN_FRAMES = 10
 
+  # mruby - and the engine is mruby - divides two Integers into a Float: 7 / 3 is
+  # 2.333. A frame name built from that quotient is "2.333", the file of that
+  # name does not exist, and the fire becomes the checkerboard of a missing
+  # sprite. Integer#div keeps the frame a whole number, exactly as the frame of
+  # the map's route lines is cut, and the name is cut to an Integer once more so
+  # that nothing of the sort can ever reach a path.
   def campfire_frame_index(tick)
-    (tick.to_i / CAMPFIRE_FRAME_TICKS) % CAMPFIRE_FRAMES
+    tick.to_i.div(CAMPFIRE_FRAME_TICKS) % CAMPFIRE_FRAMES
   end
 
   def campfire_frame_name_for(tick)
-    campfire_frame_index(tick).to_s.rjust(2, '0')
+    campfire_frame_index(tick).to_i.to_s.rjust(2, '0')
   end
 
   def campfire_frame_name
@@ -57,6 +63,7 @@ module SnakeNestCampfire
   # remove screen while the twenty frames sat on the disk and the battle drew the
   # same art of the drop ten times a second.
   def campfire_frame_path(index)
+    index = index.to_i
     @campfire_frame_paths ||= {}
     cached = @campfire_frame_paths[index]
     return cached[0] if cached
@@ -85,7 +92,7 @@ module SnakeNestCampfire
   end
 
   def campfire_standin_path(index)
-    "#{CAMPFIRE_STANDIN_PATH}#{(index % CAMPFIRE_STANDIN_FRAMES).to_s.rjust(2, '0')}.png"
+    "#{CAMPFIRE_STANDIN_PATH}#{(index.to_i % CAMPFIRE_STANDIN_FRAMES).to_s.rjust(2, '0')}.png"
   end
 
   # A file is there when the engine says the path is a regular file. Nothing here
@@ -106,8 +113,8 @@ module SnakeNestCampfire
   # the fire covers 96x144 and the caller passes the same scale only when it
   # wants the default.
   def campfire(x, y, scale = Main::PIXEL_X)
-    campfire_report
     index = campfire_frame_index(Kernel.tick_count)
+    campfire_report(index)
     primitive = { x: x, y: y, w: CAMPFIRE_ART_W * scale, h: CAMPFIRE_ART_H * scale,
                   path: campfire_frame_path(index), scale_quality_enum: 0 }
     primitive[:hue_locked] = true if campfire_frame_locked?(index)
@@ -118,13 +125,13 @@ module SnakeNestCampfire
   # pause and the remove screen take their frame from and which of the three the
   # build carries. A build that shows the checkerboard again can then be read
   # instead of guessed at.
-  def campfire_report
+  def campfire_report(index = 0)
     return if @campfire_reported
     @campfire_reported = true
     return if $gtk.nil?
     plain = "#{CAMPFIRE_PATH}00.png"
     shifted = hue_shift_asset_path(plain)
-    words = ["SNAKE NEST FIRE draws=#{campfire_frame_path(0)}",
+    words = ["SNAKE NEST FIRE draws=#{campfire_frame_path(index)}",
              "hue=#{campfire_on_disk?(shifted) ? 'on disk' : 'missing'}",
              "plain=#{campfire_on_disk?(plain) ? 'on disk' : 'missing'}",
              "flame=#{campfire_on_disk?("#{CAMPFIRE_STANDIN_PATH}00.png") ? 'on disk' : 'missing'}"]
