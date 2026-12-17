@@ -166,6 +166,7 @@ module SnakeNestHueAssets
     'resources_cac1430/ui/text/breadcrumbs/text_color/can_be_chosen.png' => true,
     'resources_cac1430/ui/text/breadcrumbs/text_color/cant_be_chosen.png' => true,
     'resources_cac1430/ui/text/breadcrumbs/text_color/hover.png' => true,
+    'resources_e43c7cf/screens/main_menu/profile_picture.png' => true,
     'screens/map/node/fg/color/can_be_chosen.png' => true,
     'screens/map/node/fg/color/cant_be_chosen.png' => true,
     'screens/map/node/fg/color/hover.png' => true,

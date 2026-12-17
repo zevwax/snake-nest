@@ -7460,6 +7460,13 @@ def test_the_menu_badge_hangs_on_the_right_margin_with_the_icon_over_it args, as
     tag_centre = left + ((right - left) / 2)
     assert.equal! tag_centre, icon[0] + (Main::PROFILE_ICON / 2), name
     assert.equal! Main::PROFILE_ICON, icon[2], name
+    # The picture of the drop is drawn at twice its 48x48 author size, and it is
+    # the only thing in the badge box: no hand-drawn frame is left.
+    picture = args.outputs[:nest_scene].primitives.grep(Hash).find { |p| p[:path] == Main::PROFILE_ART }
+    assert.true! !!picture, name
+    assert.equal! [icon[0], icon[1], Main::PROFILE_ICON, Main::PROFILE_ICON],
+                 [picture[:x], picture[:y], picture[:w], picture[:h]], name
+    assert.equal! 96, Main::PROFILE_ICON
     width
   end
   assert.equal! true, widths[0] < widths[1] && widths[1] < widths[2], 'the block follows the name'

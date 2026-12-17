@@ -53,9 +53,15 @@ module SnakeNestSessions
   # the left; the icon is centred on whatever length the tag came out, so a long
   # name pulls both of them inward together.
   PROFILE_MARGIN = 24
-  PROFILE_ICON = 56
-  PROFILE_LABEL_Y = 625
-  PROFILE_ICON_Y = 655
+  # The picture of the drop is 48x48 author pixels, drawn at twice its size like
+  # every other symbol of the game.
+  PROFILE_ART = 'sprites/nest/resources_e43c7cf/screens/main_menu/profile_picture.png'
+  PROFILE_ART_W = 48
+  PROFILE_ICON = PROFILE_ART_W * 2
+  PROFILE_TOP = 20
+  # Literals: this module is loaded before Main is assembled.
+  PROFILE_ICON_Y = 720 - PROFILE_TOP - (PROFILE_ART_W * 2)
+  PROFILE_LABEL_Y = PROFILE_ICON_Y - 24
   PROFILE_LABEL_MAX = 22
 
   def profile_label
@@ -80,20 +86,22 @@ module SnakeNestSessions
     Main::LOGICAL_W - PROFILE_MARGIN
   end
 
+  # The picture is centred over the tag, and the whole block stays on the screen
+  # even when the tag is short.
   def profile_icon_rect
     centre = profile_label_right - (profile_label_width / 2)
-    [centre - (PROFILE_ICON / 2), PROFILE_ICON_Y, PROFILE_ICON, PROFILE_ICON]
+    x = [[centre - (PROFILE_ICON / 2), 0].max, Main::LOGICAL_W - PROFILE_ICON].min
+    [x, PROFILE_ICON_Y, PROFILE_ICON, PROFILE_ICON]
   end
 
   def profile_menu
     return unless @account_id
-    # A small head-and-shoulders icon and the username are one hit target, and
-    # the icon is centred over the tag instead of sitting at a fixed corner.
+    # The drop draws the picture of the profile: a round head and shoulders. It
+    # and the username are one hit target, and the picture is centred over the
+    # tag instead of sitting at a fixed corner.
     icon = profile_icon_rect
-    rect(*icon, [0, 25, 25])
-    border(*icon, [0, 190, 190])
-    rect(icon[0] + 19, icon[1] + 28, 18, 18, [0, 190, 190])
-    rect(icon[0] + 11, icon[1] + 7, 34, 16, [0, 190, 190])
+    scene_primitives << { x: icon[0], y: icon[1], w: PROFILE_ICON, h: PROFILE_ICON,
+                          path: PROFILE_ART, scale_quality_enum: 0 }
     shown_username = profile_label
     unless shown_username.empty?
       width = profile_label_width
@@ -103,8 +111,10 @@ module SnakeNestSessions
                       PROFILE_LABEL_Y, width + 8, [0, 190, 190])
     end
     badge_left = [icon[0], profile_label_right - profile_label_width].min
+    badge_top = icon[1] + PROFILE_ICON + 8
     @profile_menu_open = !@profile_menu_open if hit?(badge_left - 8, PROFILE_LABEL_Y - 7,
-                                                    profile_label_right + 8 - badge_left + 8, 103)
+                                                    (profile_label_right + 8 - badge_left) + 8,
+                                                    badge_top - (PROFILE_LABEL_Y - 7))
     if @profile_menu_open
       rows = sessions_read
       last_page = [((rows.length - 1) / 5).to_i, 0].max
