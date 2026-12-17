@@ -530,7 +530,7 @@ module Main
     @bonus_type = type
     @bonus_return = return_to
     @bonus_selected = nil
-    @bonus_slots = [nil, nil]
+    @bonus_slots = type == :remove ? [nil] : [nil, nil]
     @bonus_page = 0
     @bonus_message = BONUS_DESCRIPTIONS[type]
     @bonus_message_error = false
@@ -572,7 +572,21 @@ module Main
   BONUS_SLOT_H = CARD_H
 
   def bonus_drop_card(drag, point)
-    return unless [:merge, :sacrifice].include?(@bonus_type)
+    return unless [:merge, :sacrifice, :remove].include?(@bonus_type)
+    if @bonus_type == :remove
+      @bonus_slots ||= [nil]
+      source = drag[:kind] == :bonus_slot ? 0 : nil
+      index = source.nil? ? drag[:index] : @bonus_slots[0]
+      return unless index.is_a?(Integer) && @run_deck[index] && card_id(@run_deck[index]) == drag[:id]
+      if point_in?(point, REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H)
+        @bonus_slots[0] = index
+        return true
+      elsif !source.nil? && point_in?(point, 185, 165, 910, 165)
+        @bonus_slots[0] = nil
+        return true
+      end
+      return
+    end
     @bonus_slots ||= [nil, nil]
     source = drag[:kind] == :bonus_slot ? drag[:index] : nil
     index = source.nil? ? drag[:index] : @bonus_slots[source]
@@ -634,6 +648,66 @@ module Main
     complete_bonus if button(1010, 75, 175, 45, 'SKIP')
   end
 
+  # REMOVE CARD: the card is burned, so the slot it goes into stands right on
+  # the campfire. The fire is drawn at three screen pixels per art pixel - the
+  # slot is 86 wide, and at twice the size the flames would hide behind the
+  # card instead of surrounding it.
+  REMOVE_SLOT_X = 597
+  REMOVE_SLOT_Y = 398
+  REMOVE_FIRE_SCALE = PIXEL_X * 1.5
+  REMOVE_FIRE_X = 568
+  REMOVE_FIRE_Y = 330
+
+  def bonus_remove_ready?
+    index = (@bonus_slots || [])[0]
+    index.is_a?(Integer) && index >= 0 && index < @run_deck.length
+  end
+
+  def bonus_confirm_remove
+    return false unless bonus_remove_ready?
+    index = @bonus_slots[0]
+    @bonus_slots = [nil]
+    @bonus_message = ''
+    @bonus_message_error = false
+    @run_deck.delete_at(index)
+    complete_bonus
+    true
+  end
+
+  def bonus_remove_screen
+    @bonus_slots ||= [nil]
+    slot = @bonus_slots[0]
+    campfire(REMOVE_FIRE_X, REMOVE_FIRE_Y, REMOVE_FIRE_SCALE)
+    scene_primitives << { x: REMOVE_SLOT_X, y: REMOVE_SLOT_Y, w: CARD_W, h: CARD_H,
+                          path: 'sprites/nest/resources_b3e8b69/card_slots/card_slot.png', scale_quality_enum: 0 }
+    entry = slot && @run_deck[slot]
+    if entry
+      begin_card_drag(:bonus_slot, 0, card_id(entry), REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H, false)
+      card(REMOVE_SLOT_X, REMOVE_SLOT_Y, card_id(entry), false, false, CARD_W, CARD_H, nil, true, entry) unless reserve_drag_render_slot?(:bonus_slot, 0)
+    else
+      label(640, 460, 'Drag a card onto the fire.', 12, [0, 170, 170], 1)
+    end
+    pages = [((@run_deck.length - 1) / 8).to_i, 0].max
+    @bonus_page = [[@bonus_page || 0, 0].max, pages].min
+    @run_deck[@bonus_page * 8, 8].to_a.each_with_index do |card_entry, n|
+      index = @bonus_page * 8 + n
+      next if slot == index
+      x = 190 + n * 110
+      begin_card_drag(:bonus_pool, index, card_id(card_entry), x, 170, 100, 155, false)
+      unless reserve_drag_render_slot?(:bonus_pool, index)
+        card(x, 170, card_id(card_entry), card_foil?(card_entry), false, 100, 155, nil, true, card_entry)
+        label(x + 50, 160, "#{card_entry[:attack_multiplier] || 1}x / #{card_entry[:dice] || 1}D6", 13, [0, 200, 200], 1)
+      end
+    end
+    finish_card_drag
+    @bonus_page -= 1 if button(310, 110, 120, 40, 'PREV', @bonus_page > 0)
+    @bonus_page += 1 if button(850, 110, 120, 40, 'NEXT', @bonus_page < pages)
+    label(640, 138, "PAGE #{@bonus_page + 1} / #{pages + 1}", 11, [0, 180, 180], 1)
+    # The button that burns the card stands right above the flames.
+    bonus_confirm_remove if button(480, 556, 320, 45, 'REMOVE', bonus_remove_ready?)
+    complete_bonus if button(1010, 75, 175, 45, 'SKIP')
+  end
+
   def bonus_select_run_card(index)
     return false unless index.is_a?(Integer) && index >= 0 && index < @run_deck.length
     if @bonus_type == :duplicate
@@ -644,8 +718,10 @@ module Main
       return true
     end
     if @bonus_type == :remove
-      @run_deck.delete_at(index)
-      complete_bonus
+      @bonus_slots ||= [nil]
+      @bonus_slots[0] = index
+      @bonus_message = 'That card goes on the fire.'
+      @bonus_message_error = false
       return true
     end
     if @bonus_selected.nil?
@@ -725,6 +801,8 @@ module Main
       complete_bonus if @bonus_type == :cards && button(1010, 75, 175, 45, 'SKIP')
     elsif @bonus_type == :merge || @bonus_type == :sacrifice
       bonus_two_slots_screen
+    elsif @bonus_type == :remove
+      bonus_remove_screen
     elsif @bonus_type == :river
       label(640, 470, "Found vouchers to save: #{@run_earned_foils.length}", 20, [0, 220, 220], 1)
       with_button_group(['END HUNT AND SAVE VOUCHERS', 'CONTINUE HUNT'], [], 380) do

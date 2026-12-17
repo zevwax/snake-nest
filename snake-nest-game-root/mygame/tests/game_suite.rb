@@ -1403,11 +1403,17 @@ def test_bonus_card_operations_and_screens args, assert
   game.begin_bonus(:sacrifice, :map)
   assert.equal! true, game.bonus_select_run_card(2)
   assert.equal! true, game.bonus_select_run_card(0)
+  # Remove burns the chosen card on the campfire: the select puts it on the
+  # fire, the REMOVE button drops it into the deck again without the card.
   game.begin_bonus(:remove, :map)
   assert.equal! true, game.bonus_select_run_card(0)
+  assert.equal! [0], game.instance_variable_get(:@bonus_slots)
+  assert.equal! 2, game.instance_variable_get(:@run_deck).length
+  assert.equal! true, game.bonus_confirm_remove
   assert.equal! 1, game.instance_variable_get(:@run_deck).length
   game.begin_bonus(:remove, :map)
   assert.equal! true, game.bonus_select_run_card(0)
+  assert.equal! true, game.bonus_confirm_remove
   assert.equal! 0, game.instance_variable_get(:@run_deck).length
   game.begin_bonus(:river, :map)
   game.tick args
@@ -6090,6 +6096,36 @@ def test_burn_with_plates_still_runs_full_effect args, assert
   assert.equal! 0, game.instance_variable_get(:@energy)
 end
 
+def test_remove_card_slot_stands_on_the_campfire args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.begin_bonus(:remove, :map)
+  assert.equal! true, game.bonus_select_run_card(0)
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_remove_screen
+  prims = args.outputs[:nest_scene].primitives.grep(Hash)
+  fires = prims.select { |p| p[:path].to_s.include?('screens/other/campfire/') }
+  assert.equal! 1, fires.length
+  fire = fires[0]
+  # The fire comes first, so the card and the slot frame are painted over it.
+  assert.true! prims.index(fire) < prims.index(prims.find { |p| p[:path].to_s.include?('card_slot') })
+  # The slot is 86x134 and the fire is drawn big enough to be seen around it:
+  # flames above the card, embers below, the sides showing past the frame.
+  slot = { x: Main::REMOVE_SLOT_X, y: Main::REMOVE_SLOT_Y, w: 86, h: 134 }
+  assert.true! fire[:x] < slot[:x]
+  assert.true! fire[:x] + fire[:w] > slot[:x] + slot[:w]
+  assert.true! fire[:y] < slot[:y]
+  assert.true! fire[:y] + fire[:h] > slot[:y] + slot[:h]
+  # The chosen card is painted exactly in the slot, on top of the fire.
+  cards = prims.select { |p| p[:path].to_s.start_with?('nest_card_') }
+  assert.true! cards.any? { |c| (c[:x] - slot[:x]).abs <= 2 && c[:y] == slot[:y] }, 'the chosen card lies in the slot on the fire'
+  # Clicking the slot itself selects nothing new, and SKIP leaves the deck alone.
+  deck_before = game.instance_variable_get(:@run_deck).length
+  assert.equal! true, game.bonus_confirm_remove
+  assert.equal! deck_before - 1, game.instance_variable_get(:@run_deck).length
+end
+
 def test_victory_and_duplicate_screen_omit_requested_labels args, assert
   game = new_game
   game.tick args
@@ -7309,6 +7345,31 @@ def test_hunt_pause_names_the_difficulty args, assert
   game.hunt_pause_panel
   texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
   assert.true! texts.any? { |text| text.to_s.include?('СЛОЖНОСТЬ') && text.to_s.include?('СТАРШИЙ') }, 'the pause names the level'
+end
+
+def test_the_hunt_pause_shows_the_campfire_above_its_text args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@hunt_pause, :menu)
+  args.outputs[:nest_scene].primitives.clear
+  game.hunt_pause_overlay
+  prims = args.outputs[:nest_scene].primitives.grep(Hash)
+  fires = prims.select { |p| p[:path].to_s.include?('screens/other/campfire/') }
+  assert.equal! 1, fires.length
+  fire = fires[0]
+  # Drawn over the black field of the pause, so it cannot be swallowed by it.
+  assert.equal! [0, 0, 0, 255], [prims[0][:r], prims[0][:g], prims[0][:b], prims[0][:a]]
+  assert.true! prims.index(fire) > 0
+  # Above every label and button of the panel.
+  texts = prims.select { |p| p[:semantic_text] }
+  assert.true! texts.length >= 2
+  assert.true! texts.all? { |t| t[:y] <= fire[:y] }, 'the fire stands above the panel text'
+  # The animation walks the twenty frames of the GIF, three ticks each.
+  frames = (0..59).map { |t| game.campfire_frame_name_for(t) }.uniq
+  assert.equal! 20, frames.length
+  assert.equal! '00', game.campfire_frame_name_for(0)
+  assert.equal! '01', game.campfire_frame_name_for(3)
+  assert.equal! '00', game.campfire_frame_name_for(60)
 end
 
 def test_expert_button_needs_the_senior_rank args, assert
