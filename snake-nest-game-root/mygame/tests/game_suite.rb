@@ -386,7 +386,7 @@ def test_death_reaches_discard_after_animation args, assert
   16.times { game.update_battle_animation }
   assert.equal! 1, game.instance_variable_get(:@dying).length
   assert.equal! 0, game.instance_variable_get(:@enemy_discard).length
-  16.times { game.update_battle_animation }
+  SnakeNestBoardExit::EXIT_TICKS.times { game.update_battle_animation }
   assert.equal! 0, game.instance_variable_get(:@dying).length
   assert.equal! 'alpha', game.instance_variable_get(:@enemy_discard)[0]
 end
@@ -525,9 +525,18 @@ def test_discard_hand_and_board_grant_plates_after_flight args, assert
   mouse.buttons.left.up = nil
   assert.equal! 0, game.instance_variable_get(:@hand).length
   assert.equal! 2, game.instance_variable_get(:@energy)
-  29.times { game.update_battle_animation }
-  assert.equal! 2, game.instance_variable_get(:@energy)
-  game.update_battle_animation
+  # The pile takes the card when it lands, not on the tick it was let go, and the
+  # card carries on from under the cursor.
+  assert.equal! [], game.instance_variable_get(:@discard)
+  flights = game.instance_variable_get(:@card_flights).to_a
+  assert.equal! 1, flights.length
+  assert.equal! [Main::RIGHT_PILE_X + 10 - 15, Main::PLAYER_HAND_Y + 30 - 30],
+                [flights[0][:from_x], flights[0][:from_y]]
+  SnakeNestBoardExit::CARD_FLIGHT_TICKS.times { game.update_battle_animation }
+  assert.equal! nil, game.instance_variable_get(:@card_flights)
+  assert.equal! 'snake', game.instance_variable_get(:@discard)[-1][:id]
+  assert.equal! true, game.instance_variable_get(:@discard)[-1][:foil]
+  # One plate for the hand card, and it lands on its own beat.
   assert.equal! 3, game.instance_variable_get(:@energy)
   game.instance_variable_get(:@player)[2] = game.make_unit('alpha', true, 6)
   mouse.buttons.left.down = TestClick.new(game.board_lane_x(2) + 25, 260)
@@ -539,13 +548,13 @@ def test_discard_hand_and_board_grant_plates_after_flight args, assert
   assert.equal! nil, game.instance_variable_get(:@player)[2]
   # The card flies to the pile instead of blinking out of its slot.
   assert.equal! 1, game.instance_variable_get(:@dying).to_a.length
+  assert.equal! [Main::RIGHT_PILE_X + 4, Main::PLAYER_HAND_Y + 22],
+                [game.instance_variable_get(:@dying)[0][:from_x], game.instance_variable_get(:@dying)[0][:from_y]]
   assert.equal! 'snake', game.instance_variable_get(:@discard)[-1][:id]
-  16.times { game.update_battle_animation }
+  SnakeNestBoardExit::EXIT_TICKS.times { game.update_battle_animation }
   assert.equal! 'alpha', game.instance_variable_get(:@discard)[-1][:id]
   assert.equal! true, game.instance_variable_get(:@discard)[-1][:foil]
-  14.times { game.update_battle_animation }
-  assert.equal! 4, game.instance_variable_get(:@energy)
-  30.times { game.update_battle_animation }
+  # Two plates for a card off the board.
   assert.equal! 5, game.instance_variable_get(:@energy)
 end
 
@@ -2904,11 +2913,17 @@ def test_merge_encounter_drag_slots_and_same_name_gate args, assert
   game.instance_variable_set(:@bonus_type, :merge)
   game.instance_variable_set(:@bonus_return, :map)
   game.instance_variable_set(:@bonus_slots, [nil, nil])
+  flights = lambda { SnakeNestBoardExit::CARD_FLIGHT_TICKS.times { game.update_card_flights } }
   game.bonus_drop_card({ kind: :bonus_pool, index: 0, id: 'snake' }, TestClick.new(480, 450))
+  assert.equal! [nil, nil], game.instance_variable_get(:@bonus_slots), 'the slot waits for the card'
+  flights.call
   game.bonus_drop_card({ kind: :bonus_pool, index: 1, id: 'alpha' }, TestClick.new(720, 450))
+  flights.call
   assert.equal! false, game.bonus_slots_ready?
   game.bonus_drop_card({ kind: :bonus_slot, index: 1, id: 'alpha' }, TestClick.new(500, 230))
+  flights.call
   game.bonus_drop_card({ kind: :bonus_pool, index: 2, id: 'snake' }, TestClick.new(720, 450))
+  flights.call
   assert.true! game.bonus_slots_ready?
   snapshot = game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))
   assert.equal! [0, 2], snapshot[:bonus_slots]
@@ -2924,6 +2939,11 @@ def test_sacrifice_slots_swap_and_left_card_is_donor args, assert
   game.instance_variable_set(:@bonus_return, :map)
   game.instance_variable_set(:@bonus_slots, [0, 1])
   game.bonus_drop_card({ kind: :bonus_slot, index: 0, id: 'alpha' }, TestClick.new(710, 450))
+  assert.equal! [nil, nil], game.instance_variable_get(:@bonus_slots), 'both cards leave their slots'
+  # The dragged card lands first, the card it displaced flies back after it.
+  SnakeNestBoardExit::CARD_FLIGHT_TICKS.times { game.update_card_flights }
+  assert.equal! [nil, 0], game.instance_variable_get(:@bonus_slots)
+  SnakeNestBoardExit::CARD_FLIGHT_TICKS.times { game.update_card_flights }
   assert.equal! [1, 0], game.instance_variable_get(:@bonus_slots)
   assert.true! game.bonus_confirm_slots
   result = game.instance_variable_get(:@run_deck)
@@ -8766,8 +8786,12 @@ def test_a_discarded_board_card_flies_and_its_die_leaves_the_screen args, assert
   dice = game.instance_variable_get(:@die_exits).to_a
   assert.equal! 1, dice.length, 'the health die leaves the board on its own'
   assert.equal! 4, dice[0][:value]
-  assert.equal! game.board_lane_x(lane) + 27 * Main::PIXEL_X, dice[0][:x],
-                'it starts exactly where it sat in the card face'
+  # The card carries on from where the player let go of it: the drag drew it
+  # under the cursor, so the flight and the die both start there.
+  release = [Main::RIGHT_PILE_X + 10 - 6, Main::PLAYER_HAND_Y + 30 - 12]
+  assert.equal! release[0], dying[0][:from_x], 'the flight starts where the card was let go'
+  assert.equal! release[0] + 27 * Main::PIXEL_X, dice[0][:x],
+                'the die starts in the card face, at the release point'
   # The flying card no longer carries the die.
   args.outputs[:nest_scene].primitives.clear
   game.render_card_exits
@@ -8777,7 +8801,7 @@ def test_a_discarded_board_card_flies_and_its_die_leaves_the_screen args, assert
   assert.equal! 0, art.count { |path| path.include?('/d6/') }, 'the die is no longer part of the card'
   assert.equal! [], game.instance_variable_get(:@discard), 'the pile waits for the flight'
   far_x = 0.0
-  40.times do
+  SnakeNestBoardExit::DIE_EXIT_TICKS.times do
     args.outputs[:nest_scene].primitives.clear
     game.render_die_exits
     die = args.outputs[:nest_scene].primitives[-1]
@@ -8978,4 +9002,88 @@ def test_a_click_on_the_open_map_flashes_the_nodes_the_pawn_may_reach args, asse
   # A node that is not on offer does not flash either: the nudge names the way,
   # never the whole map.
   assert.equal! 0, red.call
+end
+
+def test_a_card_dropped_on_a_slot_of_an_encounter_flies_there args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@run_deck, [{ id: 'snake', dice: 1 }, { id: 'double', dice: 2 }])
+  game.instance_variable_set(:@bonus_type, :merge)
+  game.instance_variable_set(:@bonus_slots, [nil, nil])
+  game.instance_variable_set(:@bonus_page, 0)
+  args.inputs.mouse.x = 5
+  args.inputs.mouse.y = 700
+  slot = Main::BONUS_SLOT_X[0]
+  # Let go over the first slot, with the card's corner under the cursor exactly
+  # where the drag drew it.
+  release = TestClick.new(slot + Main::CARD_W / 2, Main::BONUS_SLOT_Y + Main::CARD_H / 2)
+  drag = { kind: :bonus_pool, index: 0, id: 'snake', dx: 0, dy: 0 }
+  assert.true! game.bonus_drop_card(drag, release)
+  # The slot waits for the card: it flies there and the slot takes it on landing.
+  assert.equal! [nil, nil], game.instance_variable_get(:@bonus_slots)
+  flights = game.instance_variable_get(:@card_flights).to_a
+  assert.equal! 1, flights.length
+  assert.equal! [release.x, release.y], [flights[0][:from_x], flights[0][:from_y]]
+  assert.equal! [slot, Main::BONUS_SLOT_Y], [flights[0][:to_x], flights[0][:to_y]]
+  assert.true! game.card_in_flight?(:bonus_pool, 0), 'the pool does not print the card in the air'
+  # It is drawn in the air, between the two places, and never at the slot before
+  # it has arrived.
+  (SnakeNestBoardExit::CARD_FLIGHT_TICKS / 2).times { game.update_card_flights }
+  args.outputs[:nest_scene].primitives.clear
+  game.render_card_flights
+  flying = args.outputs[:nest_scene].primitives.grep(Hash).find { |p| p[:path].to_s.start_with?('nest_card_') }
+  assert.true! !!flying, 'the card is drawn on its way'
+  assert.true! flying[:x] > slot && flying[:x] < release.x, "in the air, not on the slot yet: #{flying[:x]}"
+  assert.true! flying[:y] < release.y && flying[:y] > Main::BONUS_SLOT_Y, "and lower than it was: #{flying[:y]}"
+  assert.equal! [nil, nil], game.instance_variable_get(:@bonus_slots)
+  SnakeNestBoardExit::CARD_FLIGHT_TICKS.times { game.update_card_flights }
+  assert.equal! nil, game.instance_variable_get(:@card_flights)
+  assert.equal! [0, nil], game.instance_variable_get(:@bonus_slots)
+  assert.equal! false, game.card_in_flight?(:bonus_pool, 0)
+end
+
+def test_the_online_discard_of_a_dragged_card_leaves_from_the_cursor args, assert
+  game = new_game
+  game.tick args
+  unit = { 'id' => 'alpha', 'hp' => 3, 'max_hp' => 3 }
+  base = { 'status' => 'playing', 'player' => 0, 'turn' => 0,
+           'me' => { 'hp' => 9, 'energy' => 2, 'board' => [unit] + Array.new(5), 'hand' => [],
+                     'deck' => [], 'discard' => [] },
+           'enemy' => { 'hp' => 9, 'energy' => 0, 'board' => Array.new(6), 'hand_count' => 0,
+                        'deck_count' => 0, 'discard_top' => nil } }
+  view = game.copy_online_value(base)
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@net_visual, view)
+  game.instance_variable_set(:@net_view, view)
+  game.instance_variable_set(:@net_request, nil)
+  mouse = args.inputs.mouse
+  mouse.buttons.left.down = TestClick.new(game.board_lane_x(0) + 25, Main::PLAYER_ROW_Y + 30)
+  game.begin_card_drag(:online_board, 0, 'alpha', game.board_lane_x(0) + 19, Main::PLAYER_ROW_Y + 22, 82, 120, true)
+  mouse.buttons.left.down = nil
+  mouse.buttons.left.up = TestClick.new(Main::RIGHT_PILE_X + 10, Main::PLAYER_HAND_Y + 30)
+  game.finish_card_drag
+  mouse.buttons.left.up = nil
+  release = [Main::RIGHT_PILE_X + 10 - 6, Main::PLAYER_HAND_Y + 30 - 8]
+  assert.equal! release, game.instance_variable_get(:@net_drop_from)
+  # The journal of the server carries that point into its own step.
+  after = game.copy_online_value(base)
+  after['me']['board'][0] = nil
+  after['me']['energy'] = 3
+  after['me']['discard'] = ['alpha']
+  game.instance_variable_set(:@net_steps, [])
+  game.prepare_online_event({ 'before' => base, 'after' => after })
+  steps = game.instance_variable_get(:@net_steps).to_a
+  discard = steps.find { |step| step[:type] == :discard }
+  assert.true! !!discard, 'the journal knows a card left the board'
+  assert.equal! release, discard[:from]
+  assert.equal! nil, game.instance_variable_get(:@net_drop_from), 'the point is used once'
+  # And the flight of the journal starts there instead of in the slot.
+  args.outputs[:nest_scene].primitives.clear
+  game.instance_variable_set(:@net_visual, game.copy_online_value(base))
+  game.instance_variable_set(:@net_animation, discard)
+  discard[:elapsed] = 0
+  game.render_online_animation(game.instance_variable_get(:@net_visual))
+  flying = args.outputs[:nest_scene].primitives.grep(Hash).find { |p| p[:path].to_s.start_with?('nest_card_') }
+  assert.true! !!flying, 'the card leaves the board'
+  assert.equal! release, [flying[:x], flying[:y]]
 end

@@ -575,18 +575,26 @@ module Main
   BONUS_SLOT_W = CARD_W
   BONUS_SLOT_H = CARD_H
 
+  # A card dropped on a slot of an encounter flies there: the slot takes it when
+  # it lands, the same way the discard pile of the table waits for the card.
   def bonus_drop_card(drag, point)
     return unless [:merge, :sacrifice, :remove].include?(@bonus_type)
+    from = bonus_drop_origin(drag, point)
     if @bonus_type == :remove
       @bonus_slots ||= [nil]
       source = drag[:kind] == :bonus_slot ? 0 : nil
       index = source.nil? ? drag[:index] : @bonus_slots[0]
       return unless index.is_a?(Integer) && @run_deck[index] && card_id(@run_deck[index]) == drag[:id]
       if point_in?(point, REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H)
-        @bonus_slots[0] = index
+        @bonus_slots[0] = nil
+        start_card_flight(@run_deck[index], from, [REMOVE_SLOT_X, REMOVE_SLOT_Y], CARD_W, CARD_H,
+                          [:slot, 0, index], false,
+                          source.nil? ? [:bonus_pool, index] : [:bonus_slot, 0], [:bonus_slot, 0])
         return true
       elsif !source.nil? && point_in?(point, 185, 165, 910, 165)
         @bonus_slots[0] = nil
+        start_card_flight(@run_deck[index], from, bonus_pool_rect(index, 170), 100, 155,
+                          nil, false, [:bonus_slot, 0], [:bonus_pool, index])
         return true
       end
       return
@@ -598,14 +606,23 @@ module Main
     target = BONUS_SLOT_X.each_index.find { |i| point_in?(point, BONUS_SLOT_X[i], BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H) }
     if target
       if source.nil?
-        @bonus_slots[target] = index
+        start_card_flight(@run_deck[index], from, bonus_slot_rect(target), BONUS_SLOT_W, BONUS_SLOT_H,
+                          [:slot, target, index], false, [:bonus_pool, index], [:bonus_slot, target])
         return true
       elsif source != target
-        @bonus_slots[source], @bonus_slots[target] = @bonus_slots[target], @bonus_slots[source]
+        # A swap: both cards leave their slots at the drop, and the one that
+        # stood in the target flies back to the slot the dragged card came from.
+        displaced = @bonus_slots[target]
+        @bonus_slots[source] = nil
+        @bonus_slots[target] = nil
+        start_card_flight(@run_deck[index], from, bonus_slot_rect(target), BONUS_SLOT_W, BONUS_SLOT_H,
+                          [:swap, source, target, index, displaced], false, [:bonus_slot, source], [:bonus_slot, target])
         return true
       end
     elsif !source.nil? && point_in?(point, 185, 175, 910, 165)
       @bonus_slots[source] = nil
+      start_card_flight(@run_deck[index], from, bonus_pool_rect(index, 180), 100, 155,
+                        nil, false, [:bonus_slot, source], [:bonus_pool, index])
       return true
     end
   end
@@ -639,6 +656,7 @@ module Main
     @run_deck[@bonus_page * 8, 8].to_a.each_with_index do |entry, n|
       index = @bonus_page * 8 + n
       next if @bonus_slots.include?(index)
+      next if card_in_flight?(:bonus_pool, index)
       x = 190 + n * 110
       begin_card_drag(:bonus_pool, index, card_id(entry), x, 180, 100, 155, false)
       card(x, 180, card_id(entry), false, false, 100, 155, nil, true, entry) unless reserve_drag_render_slot?(:bonus_pool, index)
@@ -650,6 +668,8 @@ module Main
     action = @bonus_type == :merge ? 'STITCH' : 'SACRIFICE'
     bonus_confirm_slots if button(480, 75, 320, 45, action, bonus_slots_ready?)
     complete_bonus if button(1010, 75, 175, 45, 'SKIP')
+    # Over the slots: a card that was just dropped flies into its slot.
+    render_card_flights
   end
 
   # REMOVE CARD: the card is burned, so the slot it goes into stands right on
@@ -696,6 +716,7 @@ module Main
     @run_deck[@bonus_page * 8, 8].to_a.each_with_index do |card_entry, n|
       index = @bonus_page * 8 + n
       next if slot == index
+      next if card_in_flight?(:bonus_pool, index)
       x = 190 + n * 110
       begin_card_drag(:bonus_pool, index, card_id(card_entry), x, 170, 100, 155, false)
       unless reserve_drag_render_slot?(:bonus_pool, index)
@@ -712,6 +733,8 @@ module Main
     # The button that burns the card stands right above the flames.
     bonus_confirm_remove if button(480, 556, 320, 45, 'REMOVE', bonus_remove_ready?)
     complete_bonus if button(1010, 75, 175, 45, 'SKIP')
+    # Over the fire: the card that was dropped on it flies into the slot.
+    render_card_flights
   end
 
   def bonus_select_run_card(index)

@@ -1156,7 +1156,9 @@ module Main
       if point_in?(up, RIGHT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
         if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[d[:index]]) == d[:id]
           entry = @hand.delete_at(d[:index])
-          @discard << entry
+          # The pile takes the card when it lands, not on the tick it was let go.
+          start_card_flight(entry, [up.x - d[:dx].to_i, up.y - d[:dy].to_i],
+                            [RIGHT_PILE_X, PLAYER_HAND_Y], CARD_W, CARD_H, [:discard, :player, entry])
           discard_hand_plates(entry).times { @animation_queue << { type: :plate, duration: 30 } }
           play_card_sound
           return true
@@ -1164,18 +1166,23 @@ module Main
           u = @player[d[:index]]
           return false if sigil_count(u, 'BALLAST') > 0
           @player[d[:index]] = nil
-          # The card flies to the discard and the die that showed its health is
-          # thrown off the screen; the pile takes the card when it lands.
-          start_card_exit(u, d[:index], false)
+          # The card carries on from under the cursor into the pile, and the die
+          # that showed its health is thrown off the screen: neither of them
+          # jumps back to the slot the card came from.
+          start_card_exit(u, d[:index], false, false, [up.x - d[:dx].to_i, up.y - d[:dy].to_i])
           DISCARD_BOARD_PLATES.times { @animation_queue << { type: :plate, duration: 30 } }
           play_card_sound
           return true
         elsif @screen == :online_battle && @net_view && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving
           if d[:kind] == :online_hand && @net_view['me']['hand'][d[:index]] == d[:id]
+            # The journal paints the card leaving the hand; it leaves from the
+            # point the player let go of, not from the slot of the hand.
+            @net_drop_from = [up.x - d[:dx].to_i, up.y - d[:dy].to_i]
             online_send('discard_hand', nil, d[:index])
             return true
           elsif d[:kind] == :online_board && @net_view['me']['board'][d[:index]] && @net_view['me']['board'][d[:index]]['id'] == d[:id]
             return false if d[:id] == 'hacker'
+            @net_drop_from = [up.x - d[:dx].to_i, up.y - d[:dy].to_i]
             online_send('discard_board', d[:index])
             return true
           end
@@ -1287,7 +1294,9 @@ module Main
         removed_lane = (0...6).find { |i| before[side]['board'][i] && !after[side]['board'][i] }
         id = discard_owner == :me ? after['me']['discard'][-1] : after['enemy']['discard_top']
         index = discard_owner == :me && !removed_lane ? before['me']['hand'].index(id) : nil
-        @net_steps << { type: :discard, owner: discard_owner, lane: removed_lane, hand_index: index, id: id, unit: removed_lane ? copy_online_value(before[side]['board'][removed_lane]) : nil, duration: 24 }
+        from = discard_owner == :me ? @net_drop_from : nil
+        @net_drop_from = nil
+        @net_steps << { type: :discard, owner: discard_owner, lane: removed_lane, hand_index: index, id: id, unit: removed_lane ? copy_online_value(before[side]['board'][removed_lane]) : nil, duration: 24, from: from }
         (after[side]['energy'].to_i - before[side]['energy'].to_i).times { @net_steps << { type: :plate, owner: discard_owner, duration: 30 } }
       elsif before['turn'] == after['turn'] && [:me, :enemy].any? { |side| (0...LANES).any? { |i| before[side.to_s]['board'][i] && before[side.to_s]['board'][i]['id'] == 'hacker' && !after[side.to_s]['board'][i] } }
         # Linked email removes the Hacker without inventing an attack.
@@ -1342,7 +1351,7 @@ module Main
         side = step[:owner].to_s
         if step[:lane]
           leaving = @net_visual[side]['board'][step[:lane]]
-          start_die_exit(leaving, online_lane(@net_visual, step[:lane]), step[:owner] == :enemy) if leaving
+          start_die_exit(leaving, online_lane(@net_visual, step[:lane]), step[:owner] == :enemy, step[:from]) if leaving
           @net_visual[side]['board'][step[:lane]] = nil
         elsif step[:owner] == :me && step[:hand_index]
           @net_visual['me']['hand'].delete_at(step[:hand_index])
@@ -1560,8 +1569,10 @@ module Main
     elsif step && step[:type] == :discard && step[:id]
       t = step[:elapsed].to_f / step[:duration]
       t = 1.0 - (1.0 - t) ** 2
-      from_x = step[:lane] ? board_lane_x(online_lane(view, step[:lane])) : (step[:owner] == :me ? hand_card_x(step[:hand_index] || 0, view['me']['hand'].length + 1) : 640)
-      from_y = step[:lane] ? (step[:owner] == :me ? PLAYER_ROW_Y : ENEMY_ROW_Y) : (step[:owner] == :me ? PLAYER_HAND_Y : ENEMY_HAND_Y)
+      # A card the player dragged leaves from under the cursor: the step carries
+      # the point it was let go at, so the journal never snaps it back first.
+      from_x = step[:from] ? step[:from][0] : (step[:lane] ? board_lane_x(online_lane(view, step[:lane])) : (step[:owner] == :me ? hand_card_x(step[:hand_index] || 0, view['me']['hand'].length + 1) : 640))
+      from_y = step[:from] ? step[:from][1] : (step[:lane] ? (step[:owner] == :me ? PLAYER_ROW_Y : ENEMY_ROW_Y) : (step[:owner] == :me ? PLAYER_HAND_Y : ENEMY_HAND_Y))
       to_x, to_y = step[:owner] == :me ? [RIGHT_PILE_X, PLAYER_HAND_Y] : [ENEMY_DISCARD_X, ENEMY_HAND_Y]
       moving_x = from_x + (to_x - from_x) * t
       moving_y = from_y + (to_y - from_y) * t
