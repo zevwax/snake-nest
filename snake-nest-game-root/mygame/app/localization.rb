@@ -35,6 +35,7 @@ module SnakeNestLocalization
     'Check your email for your account details.' => 'Проверь почту: там данные аккаунта.',
     'Registration could not be completed. If you have an account, sign in.' => 'Регистрация не удалась. Если есть аккаунт, войди.',
     'Spaces are not allowed in the password. Use _ instead.' => 'В пароле нельзя пробелы. Используй _.',
+    'Enter a name first.' => 'Сначала введи имя.',
     'LINK YOUR EMAIL TO YOUR ACCOUNT' => 'ПРИВЯЖИ ЭЛ. ПОЧТУ К АККАУНТУ',
     'LINK YOUR EMAIL TO SET A PASSWORD' => 'ПРИВЯЖИТЕ ЭЛ. ПОЧТУ ЧТОБЫ УСТАНОВИТЬ ПАРОЛЬ',
     'MY PROFILE' => 'МОЙ ПРОФИЛЬ', 'SWITCH PROFILE' => 'СМЕНИТЬ ПРОФИЛЬ', '+ ADD PROFILE' => '+ ДОБАВИТЬ ПРОФИЛЬ',

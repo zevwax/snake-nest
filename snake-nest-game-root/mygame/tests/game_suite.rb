@@ -9627,3 +9627,30 @@ def test_the_web_build_asks_the_cors_door_for_the_functions args, assert
     DR.singleton_class.send(:remove_method, :platform?)
   end
 end
+
+# An empty field is not a name: pressing PLAY there used to register an account
+# the server had to invent a name for.
+def test_an_empty_name_never_registers_an_account args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@screen, :account_register)
+  game.instance_variable_set(:@account_focus, :username)
+  fields = game.instance_variable_get(:@account_fields)
+  fields[:username] = ''
+  args.inputs.mouse.x = 1000
+  args.inputs.mouse.y = 448
+  args.inputs.mouse.click = TestClick.new(1000, 448)
+  game.tick args
+  args.inputs.mouse.click = nil
+  assert.equal! nil, game.instance_variable_get(:@account_action), 'a press with no name asks again'
+  assert.equal! 'Enter a name first.', game.instance_variable_get(:@account_message)
+  fields[:username] = 'xP'
+  args.inputs.mouse.click = TestClick.new(1000, 448)
+  game.tick args
+  args.inputs.mouse.click = nil
+  assert.equal! :name_register, game.instance_variable_get(:@account_action), 'a typed name registers'
+  game.instance_variable_set(:@language, 'ru')
+  assert.equal! 'Сначала введи имя.', game.translate('Enter a name first.')
+end
