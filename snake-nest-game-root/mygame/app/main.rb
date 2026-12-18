@@ -27,6 +27,7 @@ require 'app/resource_cards.rb'
 require 'app/breadcrumbs.rb'
 require 'app/display.rb'
 require 'app/battle_fx.rb'
+require 'app/board_exit.rb'
 require 'app/blood.rb'
 require 'app/campfire.rb'
 require 'app/map_pawn.rb'
@@ -67,6 +68,7 @@ module Main
   include SnakeNestBreadcrumbs
   include SnakeNestDisplay
   include SnakeNestBattleFx
+  include SnakeNestBoardExit
   include SnakeNestBlood
   include SnakeNestCampfire
   include SnakeNestMapPawn

@@ -537,8 +537,13 @@ def test_discard_hand_and_board_grant_plates_after_flight args, assert
   game.finish_card_drag
   mouse.buttons.left.up = nil
   assert.equal! nil, game.instance_variable_get(:@player)[2]
+  # The card flies to the pile instead of blinking out of its slot.
+  assert.equal! 1, game.instance_variable_get(:@dying).to_a.length
+  assert.equal! 'snake', game.instance_variable_get(:@discard)[-1][:id]
+  16.times { game.update_battle_animation }
+  assert.equal! 'alpha', game.instance_variable_get(:@discard)[-1][:id]
   assert.equal! true, game.instance_variable_get(:@discard)[-1][:foil]
-  30.times { game.update_battle_animation }
+  14.times { game.update_battle_animation }
   assert.equal! 4, game.instance_variable_get(:@energy)
   30.times { game.update_battle_animation }
   assert.equal! 5, game.instance_variable_get(:@energy)
@@ -5413,8 +5418,10 @@ def test_enemy_phase_survives_the_animation_queue_gaps args, assert
   game.instance_variable_set(:@screen, :battle)
   game.instance_variable_set(:@animation, { type: :attack, side: :enemy })
   assert.equal! 8, game.battle_phase_index
-  # A gap between two queued steps keeps the enemy step, not the player's.
+  # A gap between two queued steps keeps the enemy step, not the player's. The
+  # rules already know whose attack the wounds belong to.
   game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@phase_attack_enemy, true)
   game.instance_variable_set(:@animation_queue, [{ type: :wound, side: :enemy, duration: 1 }])
   assert.equal! 8, game.battle_phase_index
   game.instance_variable_set(:@animation, { type: :dice, owner: :enemy })
@@ -8647,3 +8654,202 @@ def test_the_badge_of_the_profile_is_one_colour_and_lights_under_the_cursor args
   icon, = drawn.call
   assert.equal! dim, [icon[:r], icon[:g], icon[:b]]
 end
+
+def test_the_enemy_play_waits_for_the_phase_list_to_land args, assert
+  game = new_game
+  game.tick args
+  def game.enemy_pick_play(*); [0, 0]; end
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@run_difficulty, :basics)
+  game.instance_variable_set(:@enemy, Array.new(Main::LANES))
+  game.instance_variable_set(:@player, Array.new(Main::LANES))
+  game.instance_variable_set(:@enemy_hand, ['alpha'])
+  game.instance_variable_set(:@enemy_energy, 2)
+  game.instance_variable_set(:@record_wounds, false)
+  game.instance_variable_set(:@animation, { type: :enemy_plan, duration: 1, elapsed: 0 })
+  game.instance_variable_set(:@animation_queue, [{ type: :enemy_play, duration: 36 }])
+  # The list still points at "+2 Scales" and its dim is up: the transition to
+  # "Play cards" has not been drawn yet.
+  game.instance_variable_set(:@phase_anim, { index: 5, position: 5.0, from: 5.0, target: 5.0,
+                                             elapsed: 0, span: SnakeNestBattlePhases::PHASE_SLIDE_TICKS,
+                                             dark: 1.0 })
+  played = false
+  early = 0
+  400.times do
+    game.update_battle_animation
+    event = game.instance_variable_get(:@animation)
+    if event && event[:type] == :enemy_play
+      played = true
+      early += 1 if game.phase_beat_running?
+    end
+    game.render_battle_phases
+  end
+  assert.equal! true, played, 'the opponent still plays its card'
+  assert.equal! 0, early, 'no card is revealed while the list is still travelling'
+end
+
+def test_the_enemy_scales_leave_their_plate_when_it_plays args, assert
+  game = new_game
+  game.tick args
+  def game.enemy_pick_play(*); [0, 0]; end
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@enemy, Array.new(Main::LANES))
+  game.instance_variable_set(:@enemy_hand, ['snake'])
+  game.instance_variable_set(:@enemy_energy, 2)
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [{ type: :enemy_play, duration: 36 }])
+  flights = nil
+  # The step waits for the list of phases to reach "Play cards" first.
+  300.times do
+    game.update_battle_animation
+    game.render_battle_phases
+    flights = game.instance_variable_get(:@scale_flights)
+    break if flights
+  end
+  assert.equal! 2, flights.to_a.length, 'both scales of the cost leave the plate'
+  assert.equal! true, flights[0][:enemy]
+  assert.equal! 0, game.instance_variable_get(:@enemy_energy)
+  # The plate row of the opponent sits at the top of the table.
+  assert.equal! 662 + SnakeNestBattleFx::SCALE_TOKEN_H / 2, flights[0][:from_y]
+end
+
+def test_online_placed_card_pays_its_scales_with_a_flight args, assert
+  game = new_game
+  game.tick args
+  view = { 'status' => 'playing', 'player' => 0, 'turn' => 0,
+           'me' => { 'hp' => 9, 'energy' => 3, 'board' => Array.new(6), 'hand' => ['snake'],
+                     'deck' => ['snake'], 'discard' => [] },
+           'enemy' => { 'hp' => 9, 'energy' => 0, 'board' => Array.new(6), 'hand_count' => 0,
+                        'deck_count' => 0, 'discard_top' => nil } }
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@net_visual, view)
+  game.instance_variable_set(:@net_events, [])
+  game.instance_variable_set(:@net_steps, [{ type: :place, owner: :me, lane: 0, id: 'snake',
+                                             unit: { 'id' => 'snake', 'hp' => 4, 'max_hp' => 4 },
+                                             energy: 1, hand_index: 0, duration: 30 }])
+  flights = nil
+  300.times do
+    game.update_online_animation
+    game.render_battle_phases(true, view)
+    flights = game.instance_variable_get(:@scale_flights)
+    break if flights
+  end
+  assert.equal! 2, flights.to_a.length, 'the online card pays the same way'
+  assert.equal! false, flights[0][:enemy]
+end
+
+def test_a_discarded_board_card_flies_and_its_die_leaves_the_screen args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  348.times { game.update_battle_animation }
+  lane = 2
+  unit = game.make_unit('alpha', true, 4)
+  unit[:dice_rolls] = [4]
+  game.instance_variable_get(:@player)[lane] = unit
+  mouse = args.inputs.mouse
+  mouse.buttons.left.down = TestClick.new(game.board_lane_x(lane) + 25, Main::PLAYER_ROW_Y + 40)
+  game.begin_card_drag(:offline_board, lane, 'alpha', game.board_lane_x(lane) + 19,
+                       Main::PLAYER_ROW_Y + 28, 82, 120, true)
+  mouse.buttons.left.down = nil
+  mouse.buttons.left.up = TestClick.new(Main::RIGHT_PILE_X + 10, Main::PLAYER_HAND_Y + 30)
+  game.finish_card_drag
+  mouse.buttons.left.up = nil
+  assert.equal! nil, game.instance_variable_get(:@player)[lane]
+  dying = game.instance_variable_get(:@dying).to_a
+  assert.equal! 1, dying.length, 'the card flies to the discard'
+  assert.equal! :player, dying[0][:target]
+  dice = game.instance_variable_get(:@die_exits).to_a
+  assert.equal! 1, dice.length, 'the health die leaves the board on its own'
+  assert.equal! 4, dice[0][:value]
+  assert.equal! game.board_lane_x(lane) + 27 * Main::PIXEL_X, dice[0][:x],
+                'it starts exactly where it sat in the card face'
+  # The flying card no longer carries the die.
+  args.outputs[:nest_scene].primitives.clear
+  game.render_card_exits
+  flying = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.start_with?('nest_card_') }
+  assert.true! !!flying, 'the flying card is drawn'
+  art = args.outputs[flying[:path]].primitives.map { |p| p.is_a?(Hash) ? p[:path].to_s : '' }
+  assert.equal! 0, art.count { |path| path.include?('/d6/') }, 'the die is no longer part of the card'
+  assert.equal! [], game.instance_variable_get(:@discard), 'the pile waits for the flight'
+  far_x = 0.0
+  40.times do
+    args.outputs[:nest_scene].primitives.clear
+    game.render_die_exits
+    die = args.outputs[:nest_scene].primitives[-1]
+    far_x = [far_x, die ? die[:x].to_f : 0.0].max
+    game.update_battle_animation
+  end
+  assert.equal! 'alpha', game.instance_variable_get(:@discard)[-1][:id], 'the card lands in the pile'
+  assert.true! far_x > Main::LOGICAL_W, 'the die ends past the right edge'
+end
+
+def test_a_dying_enemy_card_sends_its_die_off_the_screen args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@enemy_discard, [])
+  game.instance_variable_set(:@record_wounds, true)
+  enemy = Array.new(Main::LANES)
+  victim = game.make_unit('alpha', false, 1)
+  victim[:dice_rolls] = [1]
+  enemy[0] = victim
+  game.attack_one([game.make_unit('snake'), nil, nil, nil, nil, nil], enemy, false, 0)
+  assert.equal! nil, enemy[0]
+  assert.equal! 1, game.instance_variable_get(:@dying).to_a.length
+  dice = game.instance_variable_get(:@die_exits).to_a
+  assert.equal! 1, dice.length
+  assert.equal! true, dice[0][:enemy]
+end
+
+def test_online_discard_sends_the_die_of_a_board_card_away args, assert
+  game = new_game
+  game.tick args
+  unit = { 'id' => 'alpha', 'hp' => 3, 'max_hp' => 3 }
+  view = { 'status' => 'playing', 'player' => 0, 'turn' => 0,
+           'me' => { 'hp' => 9, 'energy' => 0, 'board' => [unit] + Array.new(5), 'hand' => [],
+                     'deck' => [], 'discard' => [] },
+           'enemy' => { 'hp' => 9, 'energy' => 0, 'board' => Array.new(6), 'hand_count' => 0,
+                        'deck_count' => 0, 'discard_top' => nil } }
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@net_visual, view)
+  game.instance_variable_set(:@net_events, [])
+  game.instance_variable_set(:@net_steps, [{ type: :discard, owner: :me, lane: 0, id: 'alpha',
+                                             unit: unit, duration: 24 }])
+  game.update_online_animation
+  assert.equal! nil, view['me']['board'][0]
+  dice = game.instance_variable_get(:@die_exits).to_a
+  assert.equal! 1, dice.length
+  assert.equal! 3, dice[0][:value]
+  assert.equal! false, dice[0][:enemy]
+  args.outputs[:nest_scene].primitives.clear
+  game.render_online_animation(view)
+  flying = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.start_with?('nest_card_') }
+  assert.true! !!flying, 'the online card flies to its discard'
+  art = args.outputs[flying[:path]].primitives.map { |p| p.is_a?(Hash) ? p[:path].to_s : '' }
+  assert.equal! 0, art.count { |path| path.include?('/d6/') }, 'its die left the card already'
+end
+
+def test_an_online_enemy_card_flies_to_the_enemy_pile args, assert
+  game = new_game
+  game.tick args
+  victim = { 'id' => 'mouse', 'hp' => 1, 'max_hp' => 1 }
+  attacker = { 'id' => 'snake', 'hp' => 3, 'max_hp' => 3 }
+  view = { 'status' => 'playing', 'player' => 0, 'turn' => 0,
+           'me' => { 'hp' => 9, 'energy' => 0, 'board' => [attacker] + Array.new(5), 'hand' => [],
+                     'deck' => [], 'discard' => [] },
+           'enemy' => { 'hp' => 9, 'energy' => 0, 'board' => [victim] + Array.new(5), 'hand_count' => 0,
+                        'deck_count' => 0, 'discard_top' => nil } }
+  game.instance_variable_set(:@screen, :online_battle)
+  game.instance_variable_set(:@net_visual, view)
+  game.instance_variable_set(:@net_view, view)
+  game.online_strike({ type: :strike, owner: :me, lane: 0 })
+  deaths = game.instance_variable_get(:@dying).to_a
+  assert.equal! 1, deaths.length
+  assert.equal! :enemy, deaths[0][:target], 'the card flies to the pile of the side that lost it'
+  assert.equal! true, deaths[0][:online], 'the authoritative view already holds the discard'
+  assert.equal! 'mouse', view['enemy']['discard_top']
+end
+

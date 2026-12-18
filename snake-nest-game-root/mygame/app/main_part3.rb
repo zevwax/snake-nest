@@ -77,25 +77,6 @@ module Main
     end
   end
 
-  def render_dying_cards
-    return unless @dying
-    @dying.each do |death|
-      t = death[:elapsed].to_f / 16
-      eased = 1.0 - (1.0 - t) ** 2
-      x = board_lane_x(death[:lane])
-      y = death[:target] == :enemy ? ENEMY_ROW_Y : PLAYER_ROW_Y
-      target_x = death[:target] == :enemy ? ENEMY_DISCARD_X : RIGHT_PILE_X
-      target_y = death[:target] == :enemy ? ENEMY_HAND_Y : PLAYER_HAND_Y
-      moving_x = x + (target_x - x) * eased
-      moving_y = y + (target_y - y) * eased
-      if death[:target] == :enemy
-        enemy_card(moving_x, moving_y, death[:unit][:id], death[:unit][:foil], false, CARD_W, CARD_H, death[:unit][:hp], false, death[:unit][:entry], death[:unit])
-      else
-        card(moving_x, moving_y, death[:unit][:id], death[:unit][:foil], false, CARD_W, CARD_H, death[:unit][:hp], false, death[:unit][:entry], death[:unit])
-      end
-    end
-  end
-
   def render_wounds
     return unless @wounds
     @wounds.each_with_index do |wound, index|
@@ -444,7 +425,7 @@ module Main
     render_scale_flights
     render_battle_animation
     render_alpha_buff(false)
-    render_dying_cards
+    render_board_exits
     render_wounds
     render_battle_phases
     warm_main_deck_card(@draw[0])

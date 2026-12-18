@@ -124,9 +124,14 @@ module SnakeNestBattlePhases
     fallback
   end
 
+  # A step is not shifted into the queue until the list of phases can point at
+  # it, so the row of the next step is what the list must show the moment the
+  # previous one ends. Otherwise the list falls back to the local play row and
+  # has to travel twice: the first beat lands on the wrong line, and the step
+  # after it starts flying while the second beat is still running.
   def battle_phase_index(online = false, view = nil)
     if online
-      step = @net_animation || phase_begin_event(true)
+      step = @net_animation || ((@net_steps && @net_steps[0]) || phase_begin_event(true))
       turn_enemy = view && view['turn'] != view['player']
       owner = step && step[:owner]
       enemy = owner ? owner == :enemy : turn_enemy
@@ -147,7 +152,7 @@ module SnakeNestBattlePhases
       fallback = view && view['draw_phase'] ? base + 2 : base + 1
       phase_index_hold(index, online_animating?, fallback)
     else
-      event = @animation || phase_begin_event(false)
+      event = @animation || ((@animation_queue && @animation_queue[0]) || phase_begin_event(false))
       index = if event.nil?
         phase_draw_choice? ? 2 : nil
       else

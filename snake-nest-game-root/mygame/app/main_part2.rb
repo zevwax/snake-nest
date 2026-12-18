@@ -1149,8 +1149,10 @@ module Main
         elsif d[:kind] == :offline_board && @screen == :battle && !battle_busy? && @player[d[:index]] && @player[d[:index]][:id] == d[:id]
           u = @player[d[:index]]
           return false if sigil_count(u, 'BALLAST') > 0
-          @discard << copy_run_card(u[:entry] || u)
           @player[d[:index]] = nil
+          # The card flies to the discard and the die that showed its health is
+          # thrown off the screen; the pile takes the card when it lands.
+          start_card_exit(u, d[:index], false)
           DISCARD_BOARD_PLATES.times { @animation_queue << { type: :plate, duration: 30 } }
           play_card_sound
           return true
@@ -1306,6 +1308,7 @@ module Main
   end
 
   def update_online_animation
+    update_board_exits
     @hp_pulse -= 1 if @hp_pulse && @hp_pulse > 0
     @net_events ||= []
     @net_steps ||= []
@@ -1313,6 +1316,9 @@ module Main
     if !@net_animation && @net_steps.empty? && !@net_events.empty?
       prepare_online_event(@net_events.shift)
     end
+    # Online the list of phases owns the queue too: a step never reveals or
+    # moves a card before the highlight has landed on the phase it belongs to.
+    return if phase_beat_running?
     if !@net_animation && !@net_steps.empty?
       @net_animation = @net_steps.shift
       @net_animation[:elapsed] = 0
@@ -1321,6 +1327,8 @@ module Main
       if step[:type] == :discard
         side = step[:owner].to_s
         if step[:lane]
+          leaving = @net_visual[side]['board'][step[:lane]]
+          start_die_exit(leaving, online_lane(@net_visual, step[:lane]), step[:owner] == :enemy) if leaving
           @net_visual[side]['board'][step[:lane]] = nil
         elsif step[:owner] == :me && step[:hand_index]
           @net_visual['me']['hand'].delete_at(step[:hand_index])
@@ -1329,6 +1337,12 @@ module Main
         end
       elsif step[:type] == :place
         glossary_online_reveal(step)
+        plate_energy = @net_visual[step[:owner].to_s]['energy'].to_i
+        spent = plate_energy - step[:energy].to_i
+        if spent > 0
+          start_scale_flight({ cost: spent, energy: plate_energy, lane: online_lane(@net_visual, step[:lane]) },
+                             step[:owner] == :enemy)
+        end
         if step[:owner] == :me && step[:hand_index]
           @net_visual['me']['hand'].delete_at(step[:hand_index])
         elsif step[:owner] == :enemy && step[:id] != 'hacker'
@@ -1484,6 +1498,8 @@ module Main
           @net_visual['enemy']['discard_top'] = victim['id']
         end
         @net_visual[other]['board'][target_lane] = nil
+        # The other side lost the card, so its own pile takes the flight.
+        start_card_exit(victim, target_lane, other == 'enemy', true)
         play_sound('card_death')
       end
     else
@@ -1536,9 +1552,9 @@ module Main
       moving_x = from_x + (to_x - from_x) * t
       moving_y = from_y + (to_y - from_y) * t
       if step[:owner] == :enemy
-        enemy_card(moving_x, moving_y, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, step[:lane] ? step[:unit] : nil)
+        enemy_card(moving_x, moving_y, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, nil)
       else
-        card(moving_x, moving_y, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, step[:lane] ? step[:unit] : nil)
+        card(moving_x, moving_y, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, nil)
       end
     end
     if step && (step[:type] == :deal || step[:type] == :place)
@@ -1645,6 +1661,7 @@ module Main
       end
     end
     render_online_animation(view)
+    render_board_exits
     render_alpha_buff(true, view)
     if my_turn && !@net_request && !@net_leaving
       begin_card_drag(:online_main_deck, 0, me['deck'][0], LEFT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H) if me['deck'] && !me['deck'].empty?
@@ -2005,7 +2022,7 @@ module Main
       card_add_wounds(victim, damage)
       if victim[:hp] <= 0
         if @record_wounds
-          @dying << { unit: victim, lane: target_lane, target: enemy_side ? :player : :enemy, elapsed: 0 }
+          start_card_exit(victim, target_lane, !enemy_side)
         elsif enemy_side
           @discard << copy_run_card(victim[:entry] || victim)
         else
@@ -2087,19 +2104,8 @@ module Main
 
   def update_battle_animation
     update_scale_flights
+    update_board_exits
     @hp_pulse -= 1 if @hp_pulse && @hp_pulse > 0
-    if @dying
-      @dying.dup.each do |death|
-        death[:elapsed] += 1
-        next if death[:elapsed] < 16
-        if death[:target] == :player
-          @discard << copy_run_card(death[:unit][:entry] || death[:unit])
-        else
-          @enemy_discard << death[:unit][:id]
-        end
-        @dying.delete(death)
-      end
-    end
     return unless @animation_queue
     # The beat of the phase list owns the board: while the highlight travels and
     # the dim is up, no phase may run under the animation. The queue waits for
@@ -2112,11 +2118,7 @@ module Main
       # A burn with no plates still takes its row in the list; it just runs on
       # the short skip timing instead of burning nothing for a full phase.
       mark_skipped_burn!(@animation, false)
-      if @animation[:type] == :play
-        start_scale_flight(@animation, false)
-      elsif @animation[:type] == :enemy_play
-        start_scale_flight(@animation, true)
-      end
+      start_scale_flight(@animation, false) if @animation[:type] == :play
       @phase_attack_enemy = @animation[:side] == :enemy if [:attack, :collect_wounds].include?(@animation[:type])
       if @animation[:type] == :enemy_draw
         @animation[:id] = @enemy_draw.shift
@@ -2133,6 +2135,9 @@ module Main
           @animation[:cost] = CARDS[@animation[:id]][:cost]
           @animation[:energy] = @enemy_energy
           @enemy_energy -= CARDS[@animation[:id]][:cost]
+          # The opponent's scales leave the plate exactly like the player's:
+          # the step has to know its cost before its flight can start.
+          start_scale_flight(@animation, true)
         end
       elsif @animation[:type] == :enemy_discard_hand
         @animation[:id] = @enemy_hand.pop
