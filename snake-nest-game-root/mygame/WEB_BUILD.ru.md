@@ -132,6 +132,28 @@ python3 -m http.server 8000
 
 ## 3. Свой сайт
 
+На сайт идёт **не zip, а его содержимое**: корень сайта — это папка, где лежит
+`index.html`. То есть из `builds\snake-nest-html5-0036\` (папка рядом с zip
+создаётся при упаковке) или из распакованного `snake-nest-html5.zip`
+переносится всё целиком:
+
+```
+index.html                        manifest.json
+favicon.png                       game.css
+dragonruby-html5-loader.js        dragonruby-serviceworker.js
+dragonruby-wasm.js                dragonruby-wasm.wasm
+gamedata\                         (вся игра, ~85 МБ)
+```
+
+Старую сборку заменять целиком: прежний `gamedata/` удалить, новый положить на
+его место. `manifest.json` — карта именно этого каталога, поэтому смесь двух
+сборок даёт вечное «Downloaded 100%» и старт, который не наступает. Сам zip на
+сайт не нужен — он для itch и для архива.
+
+Проверить, что живо новое: в левом нижнем углу экрана входа стоит штамп
+`v 0036 …`. Если там старый номер — браузер отдаёт кэш: `Ctrl+Shift+R`, в
+крайнем случае DevTools → Application → Storage → Clear site data.
+
 nginx (`/etc/nginx/sites-available/snake-nest`):
 
 ```nginx
