@@ -1,9 +1,12 @@
 module SnakeNestRelease
-  # The operator alone picks this number by saying "V NNNN"; never change it on
-  # your own. It only feeds the stamp at the bottom of the screen and the online
-  # gate, so it may go up, down or skip (V 0005, V 0100, ...). Keep it equal to
-  # public.snake_nest_release.latest_version: a build may start an online match
-  # only when its number is not below that row.
+  # The working version (wv) marks the build that ships: it feeds the stamp at
+  # the bottom of the screen, the archive name and the online gate. Only the
+  # operator moves it, by /v+, /vv, /wv+, /vXXXX or /wvXXXX; never on your own.
+  # It may go up, down or skip (0005, 0100, ...).
+  #
+  # It is not the published version: public.snake_nest_release.latest_version is
+  # the operator's lv, a separate number moved only by /lv+ and /lvXXXX. A build
+  # may start an online match when its number is not below that row (wv >= lv).
   CLIENT_VERSION = 36
 
   def release_setup
