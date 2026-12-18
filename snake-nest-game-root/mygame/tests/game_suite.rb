@@ -9521,3 +9521,43 @@ def test_the_search_banner_hangs_from_the_top_border_and_is_centred args, assert
   game.online_search_panel
   assert.equal! false, game.instance_variable_get(:@net_leaving), 'a click on the caption leaves nothing'
 end
+
+# The surrender panel of a hunt answered YES and NO in English: the table had a
+# line for neither word. Everything the audit found still English is Russian now.
+def test_the_surrender_panel_and_the_audited_captions_speak_russian args, assert
+  game = new_game
+  game.tick args
+  pairs = {
+    'YES' => 'ДА', 'NO' => 'НЕТ', '< BACK' => '< НАЗАД', 'HUNT' => 'ОХОТА',
+    'SEARCHING FOR A DUEL' => 'ПОИСК СОПЕРНИКА',
+    'Take one card out of three.' => 'Возьми одну карту из трёх.',
+    'Remove one card from the hunt. The card is burned on the fire.' => 'Убери одну карту из охоты: она сгорит на костре.',
+    'That card goes on the fire.' => 'Эта карта уже на костре.',
+    'Spaces are not allowed in the password. Use _ instead.' => 'В пароле нельзя пробелы. Используй _.'
+  }
+  game.set_language('ru')
+  pairs.each do |english, russian|
+    assert.equal! russian, game.translate(english), "#{english} reads Russian"
+  end
+  # The two words of the panel reach the screen: the frozen text of a button is
+  # drawn from the translated string, so it has to fit the frame.
+  assert.true! game.ui_button_width('ДА', false, 280) <= 280, 'ДА fits the button of the panel'
+  assert.true! game.ui_button_width('НЕТ', false, 280) <= 280, 'НЕТ fits the button of the panel'
+  # The banner of the search and the crumb of the hunt draw Russian words.
+  game.instance_variable_set(:@net_searching, true)
+  game.instance_variable_set(:@net_leaving, false)
+  args.outputs[:nest_scene].primitives.clear
+  game.online_search_panel
+  texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
+  assert.true! texts.include?('ПОИСК СОПЕРНИКА'), 'the search banner speaks Russian'
+  assert.true! !texts.include?('SEARCHING FOR A DUEL'), 'no English banner'
+  args.outputs[:nest_scene].primitives.clear
+  game.breadcrumb_text('HUNT', 100, [0, 170, 170])
+  texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
+  assert.true! texts.include?('ОХОТА'), 'the crumb of the hunt reads ОХОТА'
+  # English keeps every word as it is.
+  game.set_language('en')
+  pairs.each_key do |english|
+    assert.equal! english, game.translate(english), "#{english} stays English"
+  end
+end
