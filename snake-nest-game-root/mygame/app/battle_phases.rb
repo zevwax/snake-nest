@@ -213,7 +213,13 @@ module SnakeNestBattlePhases
   end
 
   def render_battle_phases(online = false, view = nil)
-    idx = battle_phase_index(online, view)
+    # Nothing is selected while the cards are dealt and the dice are in the air.
+    idx = opening_intro? ? nil : battle_phase_index(online, view)
+    # The first row after the intro owns the beat that dims the board.
+    if !online && @opening_beat_pending && !idx.nil?
+      @opening_beat_pending = false
+      opening_arm_phase_beat((idx + 5) % 10)
+    end
     lines = if @language == 'ru'
       ['+2 чешуйки', 'Розыгрыш карт', 'Взять 1 карту', 'Карты атакуют', 'Сгорание чешуек']
     else
@@ -223,7 +229,7 @@ module SnakeNestBattlePhases
     # The current blueprint places the opponent's five phases above ours.
     x = 188
     top = 464
-    highlight, dark = phase_highlight((idx + 5) % 10)
+    highlight, dark = idx.nil? ? [nil, 0.0] : phase_highlight((idx + 5) % 10)
     # The table is drawn first and the dim goes over it, so a phase change
     # darkens everything on the board and leaves only the list of phases lit.
     render_phase_plate_flight(online)
@@ -259,7 +265,7 @@ module SnakeNestBattlePhases
     rect(0, 0, Main::LOGICAL_W, Main::LOGICAL_H, [0, 0, 0], (150 * dark).round) if dark > 0.01
     10.times do |i|
       y = top - i * 22
-      glow = [[1.0 - (i - highlight).abs, 0.0].max, 1.0].min
+      glow = highlight.nil? ? 0.0 : [[1.0 - (i - highlight).abs, 0.0].max, 1.0].min
       rect(x - 4, y - 14, editor_chars(lines[i % 5]).length * 12 + 6, 20, [0, 170, 170], (255 * glow).round) if glow > 0.01
       tone = (170 * (1.0 - glow)).round
       label(x, y + 7, lines[i % 5], 16, [0, tone, tone])

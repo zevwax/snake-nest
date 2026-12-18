@@ -2,7 +2,12 @@ require 'app/main.rb'
 require 'app/progress_cloud.rb'
 
 def new_game
-  Object.new.extend Main
+  game = Object.new.extend Main
+  # The tossed dice decide who starts a battle and every timeline behind it, so
+  # the suite pins the roll here; the opening tests pin their own faces.
+  game.instance_variable_set(:@opening_toss_values, [6, 2])
+  game.instance_variable_set(:@opening_first, :player)
+  game
 end
 
 def test_combat_sigils args, assert
@@ -3748,8 +3753,9 @@ def test_dealing_short_decks_and_drawing_past_seven args, assert
   game.instance_variable_set(:@run_deck, [{ id: 'snake' }, { id: 'alpha' }])
   game.instance_variable_set(:@encounter, 1)
   game.start_battle
-  288.times { game.update_battle_animation }
-  assert.equal! 2, game.instance_variable_get(:@hand).length
+  400.times { game.update_battle_animation }
+  # Three of the main deck or as many as it holds, plus the one side card.
+  assert.equal! 3, game.instance_variable_get(:@hand).length
   assert.equal! 4, game.instance_variable_get(:@enemy_hand).length
   game.instance_variable_set(:@hand, Array.new(7) { { id: 'snake' } })
   game.instance_variable_set(:@draw, [{ id: 'alpha' }, { id: 'double' }])
@@ -5702,14 +5708,33 @@ def test_plate_phase_duration_and_online_initial_sequence args, assert
   game.tick args
   game.start_run
   game.start_battle
-  assert.equal! 108, game.instance_variable_get(:@animation_queue)[0][:duration]
-  53.times { game.update_battle_animation }
+  queue = game.instance_variable_get(:@animation_queue)
+  # Nothing on the table yet: the deal and the dice of the roll come first, and
+  # only the winner puts the two scales of the first turn down.
+  assert.equal! :deal_all, queue[0][:type]
+  assert.equal! SnakeNestBattleOpening::OPENING_DEAL_TICKS, queue[0][:duration]
+  assert.equal! :toss, queue[1][:type]
+  assert.equal! SnakeNestBattleOpening::TOSS_TICKS, queue[1][:duration]
+  guard = 0
+  while guard < 2000
+    anim = game.instance_variable_get(:@animation)
+    break if anim && anim[:type] == :phase_begin
+    game.update_battle_animation
+    guard += 1
+  end
+  assert.equal! 108, game.instance_variable_get(:@animation)[:duration]
   assert.equal! 0, game.phase_visible_energy(2, false, false)
-  game.update_battle_animation
+  guard = 0
+  while guard < 200 && game.phase_visible_energy(2, false, false) < 1
+    game.update_battle_animation
+    guard += 1
+  end
   assert.equal! 1, game.phase_visible_energy(2, false, false)
-  53.times { game.update_battle_animation }
-  assert.equal! 1, game.phase_visible_energy(2, false, false)
-  game.update_battle_animation
+  guard = 0
+  while guard < 200 && game.phase_visible_energy(2, false, false) < 2
+    game.update_battle_animation
+    guard += 1
+  end
   assert.equal! 2, game.phase_visible_energy(2, false, false)
   view = { 'status' => 'playing', 'player' => 0, 'turn' => 0,
     'me' => { 'hand' => ['snake'], 'deck' => [], 'energy' => 2 },
@@ -7664,6 +7689,9 @@ def test_blood_is_on_the_table_under_the_boxes_and_the_cards args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
+  # The blood of a blow lies under real tokens: the opening deals, rolls the
+  # dice and only then puts the two scales of the first turn on the table.
+  400.times { game.update_battle_animation }
   game.blood_from_slots(1, Main::PLAYER_ROW_Y, 1, Main::ENEMY_ROW_Y, 0)
   game.update_blood(0)
   game.instance_variable_set(:@screen, :battle)
@@ -9086,4 +9114,203 @@ def test_the_online_discard_of_a_dragged_card_leaves_from_the_cursor args, asser
   flying = args.outputs[:nest_scene].primitives.grep(Hash).find { |p| p[:path].to_s.start_with?('nest_card_') }
   assert.true! !!flying, 'the card leaves the board'
   assert.equal! release, [flying[:x], flying[:y]]
+end
+
+# The opening of a battle: nothing is on the table, both hands are dealt at
+# once, and the two tossed dice decide who starts on the +2 Scales.
+def opening_game(args)
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.tick args
+  game.start_run
+  game.start_battle
+  game
+end
+
+def tick_until_opening(game, type)
+  guard = 0
+  while guard < 4000
+    anim = game.instance_variable_get(:@animation)
+    return anim if anim && anim[:type] == type
+    game.update_battle_animation
+    guard += 1
+  end
+  nil
+end
+
+def test_the_opening_starts_with_empty_hands_and_no_phase args, assert
+  game = opening_game(args)
+  assert.equal! [], game.instance_variable_get(:@hand)
+  assert.equal! [], game.instance_variable_get(:@enemy_hand)
+  assert.equal! 0, game.instance_variable_get(:@energy), 'no plate before the roll'
+  assert.equal! 0, game.instance_variable_get(:@enemy_energy)
+  assert.true! game.opening_intro?, 'no phase is selected while the intro runs'
+  queue = game.instance_variable_get(:@animation_queue)
+  assert.equal! [:deal_all, :toss], [queue[0][:type], queue[1][:type]]
+  assert.equal! SnakeNestBattleOpening::OPENING_DEAL_TICKS, queue[0][:duration]
+  assert.equal! SnakeNestBattleOpening::TOSS_TICKS, queue[1][:duration]
+  assert.true! game.battle_busy?, 'the intro owns the board'
+  assert.equal! :battle, game.instance_variable_get(:@screen)
+end
+
+def test_the_opening_deals_three_main_cards_and_one_side_card_to_both_hands args, assert
+  game = opening_game(args)
+  deck = game.instance_variable_get(:@draw).length
+  SnakeNestBattleOpening::OPENING_DEAL_TICKS.times { game.update_battle_animation }
+  hand = game.instance_variable_get(:@hand)
+  enemy = game.instance_variable_get(:@enemy_hand)
+  assert.equal! 4, hand.length
+  # The side deck always answers with its one mouse; the main deck gives three.
+  assert.equal! 'mouse', game.card_id(hand[3])
+  assert.equal! deck - 3, game.instance_variable_get(:@draw).length
+  assert.equal! 4, enemy.length
+  assert.equal! 'mouse', enemy[3]
+  # The hands fill on the landing, before a die is tossed.
+  assert.equal! 0, game.instance_variable_get(:@energy)
+  assert.equal! :toss, game.instance_variable_get(:@animation_queue)[0][:type]
+end
+
+def test_the_toss_rolls_two_different_faces_and_the_higher_one_starts args, assert
+  game = new_game
+  40.times do
+    game.instance_variable_set(:@opening_toss_values, nil)
+    game.instance_variable_set(:@opening_first, nil)
+    event = { type: :toss }
+    game.opening_toss(event)
+    toss = event[:toss]
+    assert.true! toss[:player] != toss[:enemy], 'the two dice never show the same face'
+    assert.true! [:player, :enemy].include?(toss[:winner])
+    assert.equal! [toss[:player], toss[:enemy]].max, toss[toss[:winner]], 'the winner rolled higher'
+    assert.equal! [toss[:player], toss[:enemy]].min, toss[toss[:winner] == :player ? :enemy : :player]
+    assert.true! toss[:player].between?(1, 6) && toss[:enemy].between?(1, 6)
+  end
+end
+
+def test_the_opening_dice_stand_in_the_middle_of_the_four_slots args, assert
+  game = new_game
+  width = SnakeNestBoardExit::DIE_ART_W * Main::PIXEL_X
+  height = SnakeNestBoardExit::DIE_ART_H * Main::PIXEL_Y
+  middle = (game.board_lane_x(0) + game.board_lane_x(Main::LANES - 1) + Main::CARD_W) / 2
+  assert.equal! 640, middle, 'the slots of a side are centred on the screen'
+  assert.equal! middle - width / 2, game.opening_toss_die_x
+  assert.equal! Main::PLAYER_ROW_Y + (Main::CARD_H - height) / 2, game.opening_toss_die_y(false)
+  assert.equal! Main::ENEMY_ROW_Y + (Main::CARD_H - height) / 2, game.opening_toss_die_y(true)
+  # The caption blinks between the die of a side and the hearts of that side.
+  player_die = game.opening_toss_die_y(false)
+  enemy_die = game.opening_toss_die_y(true)
+  assert.true! game.opening_caption_y(false) < player_die, 'the caption sits under the die'
+  assert.true! game.opening_caption_y(false) > SnakeNestBattleOpening::PLAYER_HEARTS_Y, 'and over the hearts'
+  assert.true! game.opening_caption_y(true) > enemy_die + height, 'the enemy caption sits over its die'
+  assert.true! game.opening_caption_y(true) < SnakeNestBattleOpening::ENEMY_HEARTS_Y, 'and under the enemy hearts'
+end
+
+def test_the_first_player_caption_blinks_four_times_in_red args, assert
+  game = new_game
+  game.instance_variable_set(:@args, args)
+  toss = { winner: :player, player: 5, enemy: 3, exited: false }
+  event = { type: :toss, duration: SnakeNestBattleOpening::TOSS_TICKS, elapsed: 0, toss: toss }
+  caption = lambda do
+    args.outputs[:nest_scene].primitives.clear
+    game.render_opening_toss(event)
+    args.outputs[:nest_scene].primitives.grep(Hash).select { |p| p[:semantic_text] == 'FIRST PLAYER' }
+  end
+  half = SnakeNestBattleOpening::TOSS_BLINK_HALF
+  roll = SnakeNestBattleOpening::TOSS_ROLL_TICKS
+  # The roll runs first: the faces are still turning and nothing is written yet.
+  event[:elapsed] = roll - 1
+  assert.equal! [], caption.call
+  on = 0
+  8.times do |step|
+    event[:elapsed] = roll + step * half
+    glyphs = caption.call
+    expected = step.even? ? true : false
+    assert.equal! expected, !glyphs.empty?, "blink half #{step}"
+    next unless expected
+    on += 1
+    assert.equal! [255, 0, 0], [glyphs[0][:r], glyphs[0][:g], glyphs[0][:b]], 'the caption is red'
+  end
+  assert.equal! 4, on, 'four flashes, half a blink each'
+  event[:elapsed] = roll + SnakeNestBattleOpening::TOSS_CAPTION_TICKS
+  assert.equal! [], caption.call, 'the caption is gone when the dice start to move'
+  # It hangs on the side of the winner.
+  event[:elapsed] = roll
+  toss[:winner] = :enemy
+  glyph = caption.call[0]
+  assert.equal! game.opening_caption_y(true), glyph[:y] + 21
+end
+
+def test_the_dice_leave_the_table_after_the_caption args, assert
+  game = new_game
+  toss = { winner: :player, player: 5, enemy: 3, exited: false }
+  event = { type: :toss, duration: SnakeNestBattleOpening::TOSS_TICKS, elapsed: 0, toss: toss }
+  game.update_opening_toss(event)
+  assert.equal! nil, game.instance_variable_get(:@die_exits), 'the dice rest while the caption blinks'
+  event[:elapsed] = SnakeNestBattleOpening::TOSS_ROLL_TICKS + SnakeNestBattleOpening::TOSS_CAPTION_TICKS
+  game.update_opening_toss(event)
+  dice = game.instance_variable_get(:@die_exits)
+  assert.equal! 2, dice.length
+  assert.equal! [5, 3], [dice[0][:value], dice[1][:value]]
+  assert.equal! [false, true], [dice[0][:enemy], dice[1][:enemy]]
+  assert.equal! SnakeNestBattleOpening::TOSS_EXIT_TICKS, dice[0][:ticks]
+  assert.equal! [game.opening_toss_die_x, game.opening_toss_die_y(false)], [dice[0][:x], dice[0][:y]]
+  SnakeNestBattleOpening::TOSS_EXIT_TICKS.times { game.update_die_exits }
+  assert.equal! nil, game.instance_variable_get(:@die_exits), 'both dice are past the right edge'
+end
+
+def test_the_winner_of_the_roll_gets_the_first_scales_phase args, assert
+  game = opening_game(args)
+  game.instance_variable_set(:@opening_toss_values, [2, 6])
+  game.instance_variable_set(:@opening_first, :player)
+  event = tick_until_opening(game, :toss)
+  toss = event[:toss]
+  assert.equal! :player, toss[:winner]
+  assert.equal! 6, toss[:player]
+  assert.equal! 2, toss[:enemy]
+  guard = 0
+  while guard < 400 && (game.instance_variable_get(:@animation) || game.instance_variable_get(:@animation_queue)[0])
+    break if (game.instance_variable_get(:@animation_queue)[0] || {})[:type] == :phase_begin
+    game.update_battle_animation
+    guard += 1
+  end
+  queue = game.instance_variable_get(:@animation_queue)
+  assert.equal! :phase_begin, queue[0][:type]
+  assert.equal! :player, queue[0][:owner]
+  assert.equal! 2, game.instance_variable_get(:@energy), 'the winner starts on two scales'
+  assert.equal! 0, game.instance_variable_get(:@enemy_energy)
+  game.update_battle_animation
+  # The list lights the +2 Scales of the first player, and the board dims.
+  assert.equal! 0, game.battle_phase_index, 'the +2 Scales row of the local player'
+  assert.equal! false, game.opening_intro?
+  args.outputs[:nest_scene].primitives.clear
+  game.instance_variable_set(:@args, args)
+  game.render_battle_phases
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_phases
+  anim = game.instance_variable_get(:@phase_anim)
+  assert.equal! 5, anim[:index], 'the drawn row of the local +2 Scales'
+  assert.equal! 5.0, anim[:position], 'the highlight sits on it instead of travelling in'
+  assert.true! anim[:dark] > 0, 'the screen darkens on the win'
+  SnakeNestBattlePhases::PLATE_FLIGHT_TICKS.times { game.update_battle_animation }
+  assert.equal! 0, game.battle_phase_index, 'the list keeps the +2 Scales of the winner'
+end
+
+def test_the_loser_of_the_roll_waits_one_enemy_turn args, assert
+  game = opening_game(args)
+  game.instance_variable_set(:@opening_toss_values, [4, 1])
+  game.instance_variable_set(:@opening_first, :enemy)
+  event = tick_until_opening(game, :toss)
+  assert.equal! :enemy, event[:toss][:winner]
+  assert.equal! 4, event[:toss][:enemy]
+  guard = 0
+  while guard < 400 && (game.instance_variable_get(:@animation) || game.instance_variable_get(:@animation_queue)[0])
+    break if (game.instance_variable_get(:@animation_queue)[0] || {})[:type] == :enemy_begin
+    game.update_battle_animation
+    guard += 1
+  end
+  queue = game.instance_variable_get(:@animation_queue)
+  assert.equal! [:enemy_begin, :enemy_plan, :enemy_play, :enemy_phase], queue.map { |step| step[:type] }
+  assert.equal! 2, game.instance_variable_get(:@enemy_energy), 'the opponent starts on two scales'
+  assert.equal! 0, game.instance_variable_get(:@energy)
+  assert.equal! 4, game.instance_variable_get(:@hand).length, 'the player keeps the hand it was dealt'
 end

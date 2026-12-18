@@ -1951,14 +1951,14 @@ module Main
     @player_hp = rules[:player_hp]
     @battle_health_version = 20
     @enemy_hp = rules[:enemy_hp]
-    @enemy_energy = 2
+    @enemy_energy = 0
     @enemy_fangs = 0
     @enemy_discard = []
     @enemy_draw = glossary_offline_enemy_deck(@run_difficulty)
     @enemy_hand = []
     @turn = 1
     @hacker_autoplay_done = false
-    @energy = 2
+    @energy = 0
     @selected = nil
     @message = 'Play a card or drag a deck card into your hand.'
     @battle_message_error = false
@@ -1972,9 +1972,11 @@ module Main
     @dying = []
     @record_wounds = false
     @hp_pulse = 0
-    @animation_queue << { type: :phase_begin, owner: :player, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
-    4.times { queue_draw }
-    4.times { @animation_queue << { type: :enemy_draw, duration: 30 } }
+    # Nothing is on the table yet: no plate, no phase and no card in a hand. Both
+    # hands are dealt at once and the dice decide who starts, which phase the
+    # list lights first and who has the two scales of the first turn.
+    @animation_queue << { type: :deal_all, duration: SnakeNestBattleOpening::OPENING_DEAL_TICKS }
+    @animation_queue << { type: :toss, duration: SnakeNestBattleOpening::TOSS_TICKS }
     @message = 'Dealing cards...' if battle_busy?
   end
 
@@ -2146,7 +2148,11 @@ module Main
       mark_skipped_burn!(@animation, false)
       start_scale_flight(@animation, false) if @animation[:type] == :play
       @phase_attack_enemy = @animation[:side] == :enemy if [:attack, :collect_wounds].include?(@animation[:type])
-      if @animation[:type] == :enemy_draw
+      if @animation[:type] == :deal_all
+        opening_deal(@animation)
+      elsif @animation[:type] == :toss
+        opening_toss(@animation)
+      elsif @animation[:type] == :enemy_draw
         @animation[:id] = @enemy_draw.shift
         if !@animation[:id] && @animation[:fallback_side]
           @animation[:id] = 'mouse'
@@ -2174,6 +2180,7 @@ module Main
     normalize_plate_phase(event, false)
     event[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if event[:type] == :phase_burn && !event[:skipped]
     event[:elapsed] += 1
+    update_opening_toss(event)
     phase_sound(event, false)
     play_sound('on_die_rolling_animation_started') if event[:type] == :dice && event[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS + 9
     if event[:type] == :attack && event[:elapsed] == 16
@@ -2193,6 +2200,10 @@ module Main
       return
     end
     case event[:type]
+    when :deal_all
+      opening_deal_land(event)
+    when :toss
+      opening_toss_land(event)
     when :draw
       @hand << (event[:entry] || { id: event[:id], foil: event[:foil] })
       play_card_sound

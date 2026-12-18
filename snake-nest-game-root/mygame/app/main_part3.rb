@@ -48,6 +48,12 @@ module Main
       y = PLAYER_HAND_Y + 40 + (28 - PLAYER_HAND_Y - 40) * t
       battle_draw_token(x, y, 'scale_token.png')
       return
+    elsif event && event[:type] == :deal_all
+      render_opening_deal(event)
+      return
+    elsif event && event[:type] == :toss
+      render_opening_toss(event)
+      return
     elsif event && event[:type] == :dice
       dest_y = event[:owner] == :player ? PLAYER_ROW_Y : ENEMY_ROW_Y
       render_rolling_dice(board_lane_x(event[:lane]), dest_y, event[:rolls] || [event[:value]], event[:elapsed], event[:owner] == :enemy)

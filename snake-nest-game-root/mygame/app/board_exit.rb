@@ -110,7 +110,7 @@ module SnakeNestBoardExit
   def update_die_exits
     return unless @die_exits
     @die_exits.each { |die| die[:elapsed] += 1 }
-    @die_exits.reject! { |die| die[:elapsed] >= DIE_EXIT_TICKS }
+    @die_exits.reject! { |die| die[:elapsed] >= (die[:ticks] || DIE_EXIT_TICKS) }
     @die_exits = nil if @die_exits.empty?
   end
 
@@ -218,7 +218,7 @@ module SnakeNestBoardExit
     height = DIE_ART_H * Main::PIXEL_Y
     @die_exits.each do |die|
       next if die[:elapsed].negative?
-      t = [die[:elapsed].to_f / DIE_EXIT_TICKS, 1.0].min
+      t = [die[:elapsed].to_f / (die[:ticks] || DIE_EXIT_TICKS), 1.0].min
       eased = t * t
       x = die[:x] + ((Main::LOGICAL_W + 48) - die[:x]) * eased
       y = die[:y] + Math.sin(Math::PI * t) * 34
