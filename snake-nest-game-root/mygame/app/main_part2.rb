@@ -867,15 +867,22 @@ module Main
     save_collection
   end
 
+  # The banner of the search hangs off the top border of the screen and is
+  # centred across it, so it reads as a bar of the window and not as a plate of
+  # whichever screen happens to be under it. Its own width is what centres it.
   def online_search_panel
-    rect(10, 668, 440, 45, [0, 15, 15])
-    border(10, 668, 440, 45, [0, 180, 180])
+    width = 440
+    height = 45
+    x = (LOGICAL_W - width) / 2
+    y = LOGICAL_H - height
+    rect(x, y, width, height, [0, 15, 15])
+    border(x, y, width, height, [0, 180, 180])
     text = @net_leaving ? 'CANCELLING...' : 'SEARCHING FOR A DUEL'
-    label(20, 697, text, 8, [0, 220, 220])
-    if !@net_leaving && hit?(370, 668, 80, 45)
+    label(x + 10, y + 29, text, 8, [0, 220, 220])
+    if !@net_leaving && hit?(x + 360, y, 80, height)
       @net_leaving = true
     end
-    label(410, 697, 'CANCEL', 9, [0, 220, 220], 1) unless @net_leaving
+    label(x + 400, y + 29, 'CANCEL', 9, [0, 220, 220], 1) unless @net_leaving
   end
 
   def online_screen

@@ -9484,3 +9484,40 @@ def test_the_attack_row_of_the_player_follows_its_own_draw args, assert
   # of the opponent, whose own attack row is the eighth.
   assert.equal! [2, 3, 4, 5, 6, 7, 8, 9, 0, 1], rows
 end
+
+# The banner of the search is a bar of the window: it hangs off the top border
+# and is centred across the screen, whatever screen it is drawn over.
+def test_the_search_banner_hangs_from_the_top_border_and_is_centred args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@net_searching, true)
+  game.instance_variable_set(:@net_leaving, false)
+  game.instance_variable_set(:@click, nil)
+  args.outputs[:nest_scene].primitives.clear
+  game.online_search_panel
+  prims = args.outputs[:nest_scene].primitives.grep(Hash)
+  panel = prims.find { |p| p[:path] == :solid }
+  border = prims.find { |p| p[:primitive_marker] == :border }
+  assert.true! !!panel && !!border, 'the banner is drawn'
+  assert.equal! Main::LOGICAL_H, panel[:y] + panel[:h], 'the banner touches the top border'
+  assert.equal! Main::LOGICAL_W / 2, panel[:x] + panel[:w] / 2, 'the banner is centred across the screen'
+  assert.equal! [panel[:x], panel[:y], panel[:w], panel[:h]], [border[:x], border[:y], border[:w], border[:h]]
+  # The caption starts at the inner margin of the bar and CANCEL stays inside it
+  # on the right, as far from the edge as the caption is from its own.
+  caption = prims.find { |p| p[:semantic_text].to_s == 'SEARCHING FOR A DUEL' }
+  cancel = prims.find { |p| p[:semantic_text].to_s == 'CANCEL' }
+  assert.true! !!caption && !!cancel, 'the caption and its way out are on the bar'
+  assert.equal! panel[:x] + 10, caption[:x], 'the caption sits at the left margin'
+  assert.equal! panel[:x] + panel[:w] - 4, cancel[:x] + 'CANCEL'.length * 12, 'CANCEL sits at the right margin'
+  assert.equal! 0, (cancel[:y] - caption[:y]).abs, 'both sit on the same line'
+  assert.true! caption[:y] >= panel[:y] && caption[:y] + 16 <= panel[:y] + panel[:h], 'the caption is inside the bar'
+  # The way out answers the pointer where it is drawn: over the letters, inside
+  # the bar, and nowhere else.
+  game.instance_variable_set(:@click, TestClick.new(cancel[:x] + 20, panel[:y] + 20))
+  game.online_search_panel
+  assert.equal! true, game.instance_variable_get(:@net_leaving), 'a click on CANCEL leaves the search'
+  game.instance_variable_set(:@net_leaving, false)
+  game.instance_variable_set(:@click, TestClick.new(caption[:x] + 20, panel[:y] + 20))
+  game.online_search_panel
+  assert.equal! false, game.instance_variable_get(:@net_leaving), 'a click on the caption leaves nothing'
+end
