@@ -365,8 +365,21 @@ module Main
   HUNT_PAUSE_X = 440
   HUNT_PAUSE_W = 400
   HUNT_PAUSE_H = 55
-  HUNT_PAUSE_Y = [420, 350, 280]
-  HUNT_PAUSE_DIFFICULTY_Y = 74
+  # The frame of a menu button is ten art pixels tall and sits centred in the
+  # taller hit box, and the letters of a label hang 21 pixels under its y. The
+  # list is laid out on what a player sees, so the same gap of 50 pixels stands
+  # between the three buttons and between the last of them and the level.
+  HUNT_PAUSE_FRAME_H = (10 * PIXEL_Y).to_i
+  HUNT_PAUSE_GAP = 50
+  HUNT_PAUSE_LABEL_H = 16
+  # The list is one block - three buttons and the level of the hunt - and it is
+  # centred between the middle of the screen and its bottom edge.
+  HUNT_PAUSE_BLOCK = 3 * HUNT_PAUSE_FRAME_H + 3 * HUNT_PAUSE_GAP + HUNT_PAUSE_LABEL_H
+  HUNT_PAUSE_TOP = LOGICAL_H / 4 + HUNT_PAUSE_BLOCK / 2
+  HUNT_PAUSE_Y = [0, 1, 2].map do |i|
+    HUNT_PAUSE_TOP - (i + 1) * HUNT_PAUSE_FRAME_H - i * HUNT_PAUSE_GAP - (HUNT_PAUSE_H - HUNT_PAUSE_FRAME_H) / 2
+  end
+  HUNT_PAUSE_DIFFICULTY_Y = HUNT_PAUSE_TOP - 3 * HUNT_PAUSE_FRAME_H - 3 * HUNT_PAUSE_GAP - HUNT_PAUSE_LABEL_H + 21
 
   def hunt_pause_overlay
     rect(0, 0, LOGICAL_W, LOGICAL_H, [0, 0, 0], 255)
@@ -377,9 +390,10 @@ module Main
   end
 
   def hunt_pause_panel
-    # The fire stands over the panel, above the title and the buttons.
-    campfire(640 - SnakeNestCampfire::CAMPFIRE_ART_W * PIXEL_X / 2, 576)
-    menu_pixel_text('HUNT PAUSED', 640, 560, 500, [0, 255, 255])
+    # The fire stands in the middle of the screen. It has no title over it: the
+    # flames say the hunt is only suspended, and the buttons say what to do.
+    campfire(LOGICAL_W / 2 - SnakeNestCampfire::CAMPFIRE_ART_W * PIXEL_X / 2,
+             LOGICAL_H / 2 - SnakeNestCampfire::CAMPFIRE_VISUAL_MIDDLE)
     with_button_group(['CONTINUE HUNT', 'SURRENDER', 'SETTINGS']) do
       hunt_pause_close if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[0], HUNT_PAUSE_W, HUNT_PAUSE_H, 'CONTINUE HUNT')
       hunt_pause_open(:surrender) if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[1], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SURRENDER')

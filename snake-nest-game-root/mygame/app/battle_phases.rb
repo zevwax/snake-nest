@@ -238,11 +238,17 @@ module SnakeNestBattlePhases
       xbutton = @language == 'ru' ? 370 : 344
       width = 78
       ybutton = top - 6 * 22 - 16
+      # The frame keeps the pixels of the drop, so the pointer answers in the
+      # letters: Finish takes the colours of a menu button, quiet while it waits
+      # and full cyan under the pointer.
+      mouse = @args.inputs.mouse
+      pointer = mouse.x >= xbutton && mouse.x < xbutton + width && mouse.y >= ybutton && mouse.y < ybutton + 20
+      tone = pointer ? [0, 255, 255] : [0, 145, 145]
       # The extracted frame is transparent inside: the blueprint has a black
       # fill, which prevents the animated background from crossing the text.
       rect(xbutton + 2, ybutton + 2, width - 4, 16, [0, 0, 0])
       scene_primitives << { x: xbutton, y: ybutton, w: width, h: 20, path: 'sprites/nest/resources_0e32418/finish_frame.png', scale_quality_enum: 0 }
-      label(xbutton + width / 2, ybutton + 23, text, 16, [0, 170, 170], 1)
+      label(xbutton + width / 2, ybutton + 23, text, 16, tone, 1)
       if hit?(xbutton, ybutton, width, 20)
         online ? online_send('finish_play') : @phase_draw_choice = true
       end

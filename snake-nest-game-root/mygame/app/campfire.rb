@@ -25,6 +25,12 @@ module SnakeNestCampfire
   CAMPFIRE_FRAME_TICKS = 3
   CAMPFIRE_ART_W = 48
   CAMPFIRE_ART_H = 72
+  # The flames of the art do not fill the frame: the opaque rows are 21..70 of
+  # 72, so what a player sees starts 4 pixels above the bottom of the sprite and
+  # is 98 tall at the game's 2x scale. A screen that centres the fire centres
+  # these flames, and this is the distance from their middle to the sprite's
+  # bottom.
+  CAMPFIRE_VISUAL_MIDDLE = 4 + 98 / 2
   # The flame of the burning token is the same art of the drop, framed tighter,
   # and every build already draws it. It is the last fire the game falls back
   # to, so the pause and the remove screen never show the checkerboard of a

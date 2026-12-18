@@ -8347,22 +8347,23 @@ def test_the_hunt_pause_has_continue_surrender_and_settings args, assert
   game.instance_variable_set(:@screen, :map)
   game.instance_variable_set(:@run_deck, ['alpha'])
   pause = ->(x, y) { game.instance_variable_set(:@click, TestClick.new(x, y)); game.hunt_pause_overlay }
+  button_center = ->(i) { Main::HUNT_PAUSE_Y[i] + Main::HUNT_PAUSE_H / 2 }
 
   # CONTINUE closes the panel and the hunt goes on.
   game.instance_variable_set(:@hunt_pause, :menu)
-  pause.call(640, 448)
+  pause.call(640, button_center.call(0))
   assert.equal! nil, game.instance_variable_get(:@hunt_pause)
 
   # SURRENDER asks first, and NO returns to the three buttons.
   game.instance_variable_set(:@in_tick, true)
   game.instance_variable_set(:@hunt_pause, :menu)
-  pause.call(640, 378)
+  pause.call(640, button_center.call(1))
   assert.equal! :surrender, game.instance_variable_get(:@hunt_pause)
   assert.equal! :map, game.instance_variable_get(:@screen)
   pause.call(640, 298)
   assert.equal! :menu, game.instance_variable_get(:@hunt_pause)
   assert.equal! :map, game.instance_variable_get(:@screen)
-  pause.call(640, 378)
+  pause.call(640, button_center.call(1))
   pause.call(640, 368)
   assert.equal! nil, game.instance_variable_get(:@hunt_pause)
   assert.equal! :result, game.instance_variable_get(:@transition)[:to]
@@ -8371,7 +8372,7 @@ def test_the_hunt_pause_has_continue_surrender_and_settings args, assert
   game.instance_variable_set(:@transition, nil)
   game.instance_variable_set(:@screen, :map)
   game.instance_variable_set(:@hunt_pause, :menu)
-  pause.call(640, 308)
+  pause.call(640, button_center.call(2))
   assert.equal! nil, game.instance_variable_get(:@hunt_pause)
   assert.equal! :map, game.instance_variable_get(:@hunt_resume_screen)
   assert.equal! :settings, game.instance_variable_get(:@transition)[:to]
@@ -8853,3 +8854,69 @@ def test_an_online_enemy_card_flies_to_the_enemy_pile args, assert
   assert.equal! 'mouse', view['enemy']['discard_top']
 end
 
+def test_the_hunt_pause_has_no_title_and_one_gap_between_its_buttons args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@grey_numbers, nil)
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@run_difficulty, :senior)
+  game.instance_variable_set(:@hunt_pause, :menu)
+  args.outputs[:nest_scene].primitives.clear
+  game.hunt_pause_overlay
+  prims = args.outputs[:nest_scene].primitives.grep(Hash)
+  texts = prims.map { |p| p[:semantic_text].to_s }
+  # The fire is the head of the screen now: no title stands over it.
+  assert.equal! 0, texts.count { |text| text.include?('HUNT PAUSED') || text.include?('ОХОТА НА ПАУЗЕ') }
+  assert.equal! 0, texts.count { |text| text.include?('ПАУЗЕ') }
+  # The flames sit in the middle of the screen, not in its top corner.
+  fire = prims.find { |p| p[:path].to_s.include?('campfire/') }
+  assert.equal! Main::LOGICAL_W / 2, fire[:x] + fire[:w] / 2
+  assert.equal! Main::LOGICAL_H / 2, fire[:y] + SnakeNestCampfire::CAMPFIRE_VISUAL_MIDDLE
+  # The list is one block: the same gap between the buttons and between the last
+  # of them and the level, centred between the middle of the screen and its edge.
+  frame = Main::HUNT_PAUSE_FRAME_H
+  bottom = ->(i) { Main::HUNT_PAUSE_Y[i] + (Main::HUNT_PAUSE_H - frame) / 2 }
+  assert.equal! 50, bottom.call(0) - (bottom.call(1) + frame)
+  assert.equal! 50, bottom.call(1) - (bottom.call(2) + frame)
+  assert.equal! 50, bottom.call(2) - (Main::HUNT_PAUSE_DIFFICULTY_Y - 5)
+  top = bottom.call(0) + frame
+  level_bottom = Main::HUNT_PAUSE_DIFFICULTY_Y - 21
+  assert.equal! Main::LOGICAL_H / 4, (top + level_bottom) / 2
+  assert.equal! 180, (top + level_bottom) / 2
+  # And the fire stands clear of the block.
+  assert.true! fire[:y] + SnakeNestCampfire::CAMPFIRE_VISUAL_MIDDLE - 98 / 2 >= top
+end
+
+def test_the_finish_button_answers_the_pointer_like_a_menu_button args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  348.times { game.update_battle_animation }
+  game.instance_variable_set(:@drag, nil)
+  game.instance_variable_set(:@language, 'en')
+  args.inputs.mouse.x = 1000
+  args.inputs.mouse.y = 600
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_phases
+  quiet = args.outputs[:nest_scene].primitives.grep(Hash).find { |p| p[:semantic_text] == 'Finish' }
+  assert.equal! [0, 145, 145], [quiet[:r], quiet[:g], quiet[:b]]
+  # The pointer lights the letters, the way every button of the menus does.
+  args.inputs.mouse.x = 344 + 39
+  args.inputs.mouse.y = 316 + 10
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_phases
+  prims = args.outputs[:nest_scene].primitives.grep(Hash)
+  lit = prims.find { |p| p[:semantic_text] == 'Finish' }
+  assert.equal! [0, 255, 255], [lit[:r], lit[:g], lit[:b]]
+  # The frame is still the pixels of the drop, hover or not.
+  frames = prims.select { |p| p[:path].to_s.end_with?('/finish_frame.png') }
+  assert.equal! 1, frames.length
+  assert.true! lit[:x] >= frames[0][:x] + 2 && lit[:x] + lit[:w] <= frames[0][:x] + frames[0][:w] - 2,
+                'the letters stay inside the frame of the drop'
+  # The frame is transparent inside, and the black plate under the letters stays.
+  fill = prims.find { |p| p[:w] == frames[0][:w] - 4 && p[:h] == 16 && p[:r] == 0 && p[:g] == 0 && p[:b] == 0 }
+  assert.true! !!fill, 'the black plate of the letters is still drawn'
+end
