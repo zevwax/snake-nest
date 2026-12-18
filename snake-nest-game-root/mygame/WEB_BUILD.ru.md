@@ -6,6 +6,66 @@
 `game.css`, сервис-воркер) — для сборки интернет не нужен, он нужен только для
 заливки на itch (butler скачивается сам, один раз).
 
+## 0. Пошагово, из папки SDK (то, что на скриншоте)
+
+1. Открыть `mygame\metadata\game_metadata.txt` блокнотом, найти блок
+   «Flags Required for releasing a game» и снять `#` с пяти строк, заполнив их:
+
+   ```txt
+   devid=ваш_логин_на_itch
+   devtitle=Ваше Имя
+   gameid=snake-nest
+   gametitle=Snake Nest
+   version=0034
+   ```
+
+   `orientation=landscape` и `aspect_size=720` уже стоят — это и есть кадр
+   1280×720, менять не нужно. `icon=` оставить закомментированным: лежащий в
+   `metadata\icon.png` — это значок DragonRuby (72×72, без альфы). Свой значок
+   кладётся туда же тем же форматом, и только тогда строка включается.
+
+2. Открыть папку SDK в проводнике (как на скриншоте), щёлкнуть по адресной
+   строке, набрать `cmd` и Enter — консоль откроется в этой папке. Затем:
+
+   ```bat
+   dragonruby-publish --platforms=html5 --package mygame
+   ```
+
+   Ключи пишутся слитно, без пробелов вокруг `=`. В PowerShell та же команда
+   начинается с `.\`. Если Defender предложит заблокировать exe —
+   «Подробнее» → «Выполнить в любом случае»; это обычная подпись-предупреждение
+   для неподписанного бинарника.
+
+3. Дождаться конца (1–3 минуты). В консоли будет
+   `Starting publish for game in directory 'mygame'`, затем `Packaging` и
+   десятки строк `Adding '<файл>' to zip...`, последняя строка —
+   `Zipfile 'builds\snake-nest-html5-0034.zip' successfully created!`
+
+4. Готовый архив — `snake-nest-game-root\builds\snake-nest-html5-0034.zip`
+   (~90 МБ). Внутри `index.html` в **корне** архива, `manifest.json`,
+   `dragonruby-html5-loader.js`, `dragonruby-wasm.js/.wasm`, `game.css`,
+   `dragonruby-serviceworker.js` и `gamedata\` со всей игрой. Один и тот же
+   файл идёт и на itch, и на свой сайт. Папка `builds\` в git не попадает.
+
+5. Проверить локально: распаковать и отдать любым статическим сервером из
+   распакованной папки (там, где лежит `index.html`), затем открыть
+   `http://localhost:8000`:
+
+   ```bat
+   mkdir builds\web
+   tar -xf builds\snake-nest-html5-0034.zip -C builds\web
+   cd builds\web
+   python -m http.server 8000
+   ```
+
+   Первый запуск качает игру в IndexedDB браузера (полоса «Downloaded N%»),
+   второй — мгновенный. `localhost` считается безопасным контекстом, поэтому
+   вложенный сервис-воркер сам выдаёт нужные COOP/COEP. Если в консоли
+   `SharedArrayBuffer is not defined` — обновить страницу ещё раз (воркер
+   вступает в силу после регистрации).
+
+6. Дальше — разделы 4 (itch.io) и 3 (свой сайт) ниже.
+
 ## 1. Одна команда
 
 Сначала в `mygame/metadata/game_metadata.txt` раскомментировать:
