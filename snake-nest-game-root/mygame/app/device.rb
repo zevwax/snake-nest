@@ -2,7 +2,10 @@
 # issued by the server's cryptographic RNG, never by DragonRuby's srand UUID.
 module SnakeNestDevice
   DEVICE_FILE = 'snake_nest_installation.json'
-  DEVICE_URL = 'https://ieypkiicvvnmvnvkxlea.supabase.co/functions/v1/snake-nest-device'
+
+  def device_url
+    account_function_url('device')
+  end
 
   def device_setup
     @device_request = nil
@@ -83,7 +86,7 @@ module SnakeNestDevice
     @device_action = action
     @device_sent_at = Time.now.to_i
     @device_sent_tick = Kernel.tick_count
-    @device_request = DR.http_post_body(DEVICE_URL, body, account_headers(@account_token) + ["Content-Length: #{body.bytesize}"])
+    @device_request = DR.http_post_body(device_url, body, account_headers(@account_token) + ["Content-Length: #{body.bytesize}"])
     true
   end
 
@@ -242,7 +245,7 @@ module SnakeNestDevice
   def device_release(revoke_auth = false)
     return unless @device_lease && @account_token
     body = '{"action":"release","lease_token":' + account_json_string(@device_lease) + '}'
-    release = DR.http_post_body(DEVICE_URL, body, account_headers(@account_token) + ["Content-Length: #{body.bytesize}"])
+    release = DR.http_post_body(device_url, body, account_headers(@account_token) + ["Content-Length: #{body.bytesize}"])
     if revoke_auth
       @device_logout_request = release
       @device_logout_headers = account_headers(@account_token)

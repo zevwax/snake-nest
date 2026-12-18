@@ -9611,3 +9611,19 @@ def test_the_scales_of_the_russian_ui_are_plates args, assert
   assert.true! texts.include?('Сгорание пластин'), 'the burn row says plates'
   assert.true! texts.none? { |text| text.to_s.include?('чешуй') }, 'no scales are left in the Russian list'
 end
+
+def test_the_web_build_asks_the_cors_door_for_the_functions args, assert
+  game = new_game
+  door = 'https://ieypkiicvvnmvnvkxlea.supabase.co/functions/v1/snake-nest-cors?to='
+  assert.equal! game.account_function_url('name-auth'), door + 'name-auth'
+  assert.equal! game.account_function_url('account'), door + 'account'
+  assert.equal! game.account_function_url('device'), door + 'device'
+  direct = 'https://ieypkiicvvnmvnvkxlea.supabase.co/functions/v1/'
+  DR.singleton_class.send(:define_method, :platform?) { |value| value == :desktop }
+  begin
+    assert.equal! game.account_function_url('name-auth'), direct + 'snake-nest-name-auth'
+    assert.equal! game.device_url, direct + 'snake-nest-device'
+  ensure
+    DR.singleton_class.send(:remove_method, :platform?)
+  end
+end

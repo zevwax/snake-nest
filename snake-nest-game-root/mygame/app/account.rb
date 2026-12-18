@@ -65,6 +65,25 @@ module SnakeNestAccount
 
   AUTH_ROOT = 'https://ieypkiicvvnmvnvkxlea.supabase.co'
 
+  # A browser throws away any answer that comes from another host without CORS
+  # headers, and the Supabase functions send none of them, so the web build asks
+  # the door function instead: it answers with the headers and forwards the body
+  # to the same function. A desktop build has its own socket and asks the
+  # function directly.
+  CORS_DOOR = 'snake-nest-cors'
+
+  def account_function_url(name)
+    path = account_direct_build? ? "snake-nest-#{name}" : "#{CORS_DOOR}?to=#{name}"
+    "#{AUTH_ROOT}/functions/v1/#{path}"
+  end
+
+  def account_direct_build?
+    return false if DR.platform?(:web)
+    DR.platform?(:desktop) ? true : false
+  rescue StandardError
+    false
+  end
+
   def account_public_email(value)
     email = value.is_a?(String) ? value : ''
     email.downcase.end_with?('@snake-nest.invalid') ? '' : email
@@ -134,18 +153,18 @@ module SnakeNestAccount
       return
     end
     if [:name_register, :name_check, :name_login].include?(action)
-      url = "#{AUTH_ROOT}/functions/v1/snake-nest-name-auth"
+      url = account_function_url('name-auth')
       kind = action == :name_register ? 'register' : (action == :name_check ? 'check' : 'login')
       body = '{"action":' + account_json_string(kind) + ',"username":' + account_json_string(@account_fields[:username])
       body += ',"password":' + account_json_string(@account_fields[:password]) if action == :name_login
       body += '}'
       token = nil
     elsif action == :register
-      url = "#{AUTH_ROOT}/functions/v1/snake-nest-register"
+      url = account_function_url('register')
       body = '{"email":' + account_json_string(@account_fields[:email].strip) + '}'
       token = nil
     elsif action == :login
-      url = "#{AUTH_ROOT}/functions/v1/snake-nest-login"
+      url = account_function_url('login')
       body = '{"username":' + account_json_string(@account_fields[:username].strip) + ',"password":' + account_json_string(@account_fields[:password]) + '}'
       token = nil
     elsif action == :refresh || action == :resume
@@ -155,7 +174,7 @@ module SnakeNestAccount
       token = nil
     else
       return unless @account_token
-      url = "#{AUTH_ROOT}/functions/v1/snake-nest-account"
+      url = account_function_url('account')
       body = '{"action":' + account_json_string(action == :profile ? 'get' : action.to_s)
       body += ',"value":' + account_json_string(value) unless value.nil?
       body += '}'
