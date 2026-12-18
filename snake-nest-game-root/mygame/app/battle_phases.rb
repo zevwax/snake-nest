@@ -158,8 +158,7 @@ module SnakeNestBattlePhases
       else
         case event[:type]
         when :draw then event[:turn_draw] ? 2 : 1
-        when :attack then event[:side] == :enemy ? 8 : 3
-        when :collect_wounds, :wound, :resolve_wounds then @phase_attack_enemy ? 8 : 3
+        when :attack, :collect_wounds, :wound, :resolve_wounds then attack_phase_enemy?(event) ? 8 : 3
         when :phase_burn then event[:owner] == :enemy ? 9 : 4
         when :alpha_buff then event[:owner] == :enemy ? 6 : 1
         when :phase_begin then 0
@@ -172,6 +171,20 @@ module SnakeNestBattlePhases
         end
       end
       phase_index_hold(index, battle_busy?, 1)
+    end
+  end
+
+  # Whose Cards attack row a step belongs to. A side that attacked with nothing
+  # has no :attack step at all, so the wounds of its own turn say which row the
+  # list is on; the flag is only the answer for a step that carries no side
+  # (resolve_wounds always follows a collect_wounds of the same turn).
+  def attack_phase_enemy?(event)
+    case event[:type]
+    when :attack, :collect_wounds then event[:side] == :enemy
+    when :wound
+      wound = event[:wound]
+      wound ? wound[:target] == :player : event[:side] == :enemy
+    else @phase_attack_enemy
     end
   end
 

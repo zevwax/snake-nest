@@ -2147,7 +2147,13 @@ module Main
       # the short skip timing instead of burning nothing for a full phase.
       mark_skipped_burn!(@animation, false)
       start_scale_flight(@animation, false) if @animation[:type] == :play
-      @phase_attack_enemy = @animation[:side] == :enemy if [:attack, :collect_wounds].include?(@animation[:type])
+      # Whose attack row is on: a wound names the side it hurt, which is the side
+      # that did not attack, so the row belongs to the other one.
+      if [:attack, :collect_wounds].include?(@animation[:type])
+        @phase_attack_enemy = @animation[:side] == :enemy
+      elsif @animation[:type] == :wound
+        @phase_attack_enemy = !!(@animation[:wound] && @animation[:wound][:target] == :player)
+      end
       if @animation[:type] == :deal_all
         opening_deal(@animation)
       elsif @animation[:type] == :toss
@@ -2301,6 +2307,9 @@ module Main
       event[:owner] == :enemy ? @enemy_energy = 0 : @energy = 0
     when :new_turn
       @turn += 1
+      # The turn of the player opens on the player's rows, whatever the opponent
+      # attacked with a moment ago.
+      @phase_attack_enemy = false
       @energy = 2
       @message = 'Your turn. You have 2 scales.'
       @battle_message_error = false

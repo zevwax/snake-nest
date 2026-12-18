@@ -9432,3 +9432,55 @@ def test_a_card_dropped_on_the_fire_goes_up_in_sparks args, assert
   assert.equal! deck_before - 1, game.instance_variable_get(:@run_deck).length
   assert.equal! :map, game.instance_variable_get(:@screen)
 end
+
+# The highlighter of the phase list says whose Cards attack row is on. A side
+# that attacked with nothing never gets an :attack step, so its own turn must
+# still point at its own attack row instead of the row the opponent left lit.
+def test_the_attack_row_belongs_to_the_side_that_attacks args, assert
+  game = new_game
+  assert.equal! false, game.attack_phase_enemy?({ type: :attack, side: :player })
+  assert.equal! true, game.attack_phase_enemy?({ type: :attack, side: :enemy })
+  assert.equal! false, game.attack_phase_enemy?({ type: :collect_wounds, side: :player })
+  assert.equal! true, game.attack_phase_enemy?({ type: :collect_wounds, side: :enemy })
+  # A wound names the side it hurt, which is the side that did not attack.
+  assert.equal! false, game.attack_phase_enemy?({ type: :wound, wound: { target: :enemy } })
+  assert.equal! true, game.attack_phase_enemy?({ type: :wound, wound: { target: :player } })
+  # A wound step queued without the wound itself still says whose row it is.
+  assert.equal! true, game.attack_phase_enemy?({ type: :wound, side: :enemy })
+  assert.equal! false, game.attack_phase_enemy?({ type: :wound, side: :player })
+  # The step without a side keeps the row the rest of its chain set.
+  game.instance_variable_set(:@phase_attack_enemy, true)
+  assert.equal! true, game.attack_phase_enemy?({ type: :resolve_wounds })
+  game.instance_variable_set(:@phase_attack_enemy, false)
+  assert.equal! false, game.attack_phase_enemy?({ type: :resolve_wounds })
+end
+
+def test_the_attack_row_of_the_player_follows_its_own_draw args, assert
+  game = new_game
+  game.tick args
+  # The opponent opens the match and attacks; the player then takes one card
+  # without playing any, so its attack phase has no card to move.
+  game.instance_variable_set(:@opening_first, :enemy)
+  game.instance_variable_set(:@opening_toss_values, [6, 1])
+  game.start_run
+  game.start_battle
+  guard = 0
+  while guard < 60_000
+    guard += 1
+    game.update_battle_animation
+    break if !game.battle_busy? && game.instance_variable_get(:@turn).to_i == 2
+  end
+  assert.equal! 2, game.instance_variable_get(:@turn), 'the turn of the player has come'
+  assert.equal! true, game.end_turn(:main), 'the player takes a card'
+  rows = []
+  guard = 0
+  while guard < 4_000
+    guard += 1
+    game.update_battle_animation
+    index = game.battle_phase_index
+    rows << index unless rows.last == index
+  end
+  # Draw 1 card, the attack row of the player, its burn, and only then the turn
+  # of the opponent, whose own attack row is the eighth.
+  assert.equal! [2, 3, 4, 5, 6, 7, 8, 9, 0, 1], rows
+end
