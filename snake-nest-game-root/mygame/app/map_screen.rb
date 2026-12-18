@@ -98,12 +98,15 @@ module SnakeNestMapScreen
     end
     available = map_open_nodes
     choosable = map_available
+    map_blink_check(choosable)
+    flashing = map_blink_flash?
     hovered = nil
     Main::MAP_NODES.each do |key, node|
       hover = map_node_hovered?(node)
       hovered = key if hover
       open = available.include?(key)
-      map_node_symbol(node, key, map_node_colour(open, hover))
+      colour = flashing && choosable.include?(key) ? MAP_BLINK_COLOR : map_node_colour(open, hover)
+      map_node_symbol(node, key, colour)
       map_choose(key) if hover && @click && choosable.include?(key)
     end
     render_map_pawn(map_position, @map[:motion])
@@ -130,6 +133,40 @@ module SnakeNestMapScreen
     $gtk.reset_sprite("#{MAP_ART}node/bg/box/art_blood_trail.png", log: false)
   rescue StandardError
     nil
+  end
+
+  # A click that lands on nothing is a nudge, not a lost gesture: the nodes the
+  # player may walk to flash red. The rhythm is the one of the deck slot of the
+  # table, which turns red when a card may not be dragged - four plain flashes,
+  # nine ticks on and nine off, no fade.
+  MAP_BLINK_BLINKS = 4
+  MAP_BLINK_HALF_TICKS = 9
+  MAP_BLINK_COLOR = [255, 0, 0]
+
+  def map_blink_check(choosable)
+    return if choosable.empty? || map_blink_active?
+    click = @click
+    return unless click
+    # The strip of crumbs on the left edge answers the clicks of its own, and a
+    # click on a node the player may enter walks there instead.
+    return if click.x < SnakeNestBreadcrumbs::CRUMB_STRIP_W
+    return if choosable.any? { |key| map_node_clicked?(Main::MAP_NODES[key], click) }
+    @map_blink_at = Kernel.tick_count
+  end
+
+  def map_node_clicked?(node, point)
+    point_in?(point, node[:x] - BOX_W / 2, node[:y] - BOX_H / 2, BOX_W, BOX_H)
+  end
+
+  def map_blink_active?
+    @map_blink_at && Kernel.tick_count - @map_blink_at < MAP_BLINK_BLINKS * MAP_BLINK_HALF_TICKS * 2
+  end
+
+  # tick_count is a Float in the player build, so the flash is decided with
+  # arithmetic only, exactly as the deck slot of the table decides its own.
+  def map_blink_flash?
+    return false unless map_blink_active?
+    ((Kernel.tick_count - @map_blink_at) / MAP_BLINK_HALF_TICKS) % 2 < 1
   end
 
   def map_node_hovered?(node)

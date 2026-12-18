@@ -8920,3 +8920,62 @@ def test_the_finish_button_answers_the_pointer_like_a_menu_button args, assert
   fill = prims.find { |p| p[:w] == frames[0][:w] - 4 && p[:h] == 16 && p[:r] == 0 && p[:g] == 0 && p[:b] == 0 }
   assert.true! !!fill, 'the black plate of the letters is still drawn'
 end
+
+def test_a_click_on_the_open_map_flashes_the_nodes_the_pawn_may_reach args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.instance_variable_set(:@screen, :map)
+  targets = game.map_available
+  assert.equal! 2, targets.length, 'the left door offers two nodes'
+  # The rhythm is the one of the deck slot of the table, which turns red when a
+  # card may not be dragged: four flashes of nine ticks.
+  assert.equal! SnakeNestBattlePhases::DRAW_DENY_BLINKS, SnakeNestMapScreen::MAP_BLINK_BLINKS
+  assert.equal! SnakeNestBattlePhases::DRAW_DENY_HALF_TICKS, SnakeNestMapScreen::MAP_BLINK_HALF_TICKS
+  args.inputs.mouse.x = 5
+  args.inputs.mouse.y = 700
+  red = lambda do
+    args.outputs[:nest_scene].primitives.clear
+    game.map_screen
+    args.outputs[:nest_scene].primitives.grep(Hash).count { |p| p[:r] == 255 && p[:g] == 0 && p[:b] == 0 }
+  end
+  # Nothing flashes while nobody has asked anything.
+  assert.equal! 0, red.call
+  # A click on the empty night asks where the pawn may go.
+  game.instance_variable_set(:@click, TestClick.new(900, 660))
+  assert.equal! 2, red.call, 'both nodes the pawn may walk to turn red'
+  blink_at = game.instance_variable_get(:@map_blink_at)
+  assert.equal! 0, blink_at
+  game.instance_variable_set(:@click, nil)
+  # Nine ticks on, nine off, and the whole nudge is over after four of them.
+  game.instance_variable_set(:@map_blink_at, blink_at - 5)
+  assert.equal! 2, red.call
+  game.instance_variable_set(:@map_blink_at, blink_at - 9)
+  assert.equal! 0, red.call
+  game.instance_variable_set(:@map_blink_at, blink_at - 18)
+  assert.equal! 2, red.call
+  game.instance_variable_set(:@map_blink_at, blink_at - 27)
+  assert.equal! 0, red.call
+  game.instance_variable_set(:@map_blink_at, blink_at - 5)
+  # A click on a node the pawn may enter walks there and starts no nudge.
+  node = Main::MAP_NODES[targets[0]]
+  game.instance_variable_set(:@map_blink_at, nil)
+  args.inputs.mouse.x = node[:x]
+  args.inputs.mouse.y = node[:y]
+  game.instance_variable_set(:@click, TestClick.new(node[:x], node[:y]))
+  assert.equal! 0, red.call
+  assert.equal! nil, game.instance_variable_get(:@map_blink_at)
+  assert.equal! targets[0], game.instance_variable_get(:@map)[:motion][:to]
+  # The strip of crumbs on the left edge has its own business with a click.
+  game.instance_variable_get(:@map)[:motion] = nil
+  args.inputs.mouse.x = 5
+  args.inputs.mouse.y = 400
+  game.instance_variable_set(:@click, TestClick.new(10, 400))
+  assert.equal! 0, red.call
+  assert.equal! nil, game.instance_variable_get(:@map_blink_at)
+  # A node that is not on offer does not flash either: the nudge names the way,
+  # never the whole map.
+  assert.equal! 0, red.call
+end

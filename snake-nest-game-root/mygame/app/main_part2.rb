@@ -1800,6 +1800,7 @@ module Main
     # encounter is over, so it is collected in `blood` once the map is back.
     @map = { node: :door_in, bonuses: pair, motion: nil, arrived: nil,
              visited: [:door_in], blood: [], blood_pending: nil }
+    @map_blink_at = nil
   end
 
   def map_available
