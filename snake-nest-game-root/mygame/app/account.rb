@@ -155,7 +155,10 @@ module SnakeNestAccount
     if [:name_register, :name_check, :name_login].include?(action)
       url = account_function_url('name-auth')
       kind = action == :name_register ? 'register' : (action == :name_check ? 'check' : 'login')
-      body = '{"action":' + account_json_string(kind) + ',"username":' + account_json_string(@account_fields[:username])
+      # Names are lowercase words: a stray space or a capital the server would
+      # reject anyway is trimmed here instead of turning into "HTTP 400".
+      name = (@account_fields[:username] || '').to_s.strip.downcase
+      body = '{"action":' + account_json_string(kind) + ',"username":' + account_json_string(name)
       body += ',"password":' + account_json_string(@account_fields[:password]) if action == :name_login
       body += '}'
       token = nil
@@ -227,6 +230,8 @@ module SnakeNestAccount
         end
         code = request[:http_response_code].to_i
         @account_message = code > 0 ? translate('Account request failed (HTTP %{code}). Please retry.').gsub('%{code}', code.to_s) : 'Account request failed. Check your connection and retry.'
+        note = account_server_note(request[:response_data])
+        @account_message = "#{@account_message} #{note}" unless note.empty?
         @account_message_error = true
         error_notify(@account_message)
       end
@@ -244,6 +249,25 @@ module SnakeNestAccount
       @account_message_error = true
       error_notify(@account_message)
     end
+  end
+
+  # A refusal comes with one short sentence from the server; repeating it on
+  # screen turns "HTTP 400" into something the player can act on.
+  def account_server_note(data)
+    text = data.to_s.gsub(/\s+/, ' ').strip
+    return '' if text.empty?
+    parsed = begin
+      DR.parse_json(text)
+    rescue StandardError
+      nil
+    end
+    if parsed.is_a?(Hash) && parsed['error'].is_a?(String) && !parsed['error'].empty?
+      text = parsed['error']
+    end
+    text = text[0, 110].strip
+    return '' if text.empty?
+    text = text[0, 107] + '...' if text.length > 107
+    "(#{text})"
   end
 
   def account_response(action, data)

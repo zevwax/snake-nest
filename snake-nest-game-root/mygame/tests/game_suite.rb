@@ -9654,3 +9654,26 @@ def test_an_empty_name_never_registers_an_account args, assert
   game.instance_variable_set(:@language, 'ru')
   assert.equal! 'Сначала введи имя.', game.translate('Enter a name first.')
 end
+
+# A stray space or capital in the name the player typed is trimmed and folded
+# here, not sent as a name the server answers "Invalid request" to.
+def test_a_typed_name_is_trimmed_and_lowercased args, assert
+  game = new_game
+  game.tick args
+  captured = nil
+  original = DR.method(:http_post_body)
+  DR.singleton_class.send(:define_method, :http_post_body) do |url, body, headers|
+    captured = { url: url, body: body, headers: headers }
+    nil
+  end
+  begin
+    game.instance_variable_get(:@account_fields)[:username] = '  ZW  '
+    game.account_send(:name_check)
+  ensure
+    DR.singleton_class.send(:define_method, :http_post_body, original)
+  end
+  assert.equal! '{"action":"check","username":"zw"}', captured[:body]
+  assert.equal! '(Invalid request)', game.account_server_note('{"error":"Invalid request"}')
+  assert.equal! '', game.account_server_note('')
+  assert.equal! '(plain words)', game.account_server_note('plain words')
+end
