@@ -9678,3 +9678,49 @@ def test_a_typed_name_is_trimmed_and_lowercased args, assert
   assert.equal! '', game.account_server_note('')
   assert.equal! '(plain words)', game.account_server_note('plain words')
 end
+
+# A hidden browser tab, a sleeping laptop or a switched phone stop the loop, not
+# the session: coming back renews the lease instead of throwing the player out.
+def test_a_paused_loop_renews_the_lease_instead_of_signing_out args, assert
+  game = new_game
+  game.tick args
+  now = Time.now.to_i
+  lease = 'a' * 64
+  game.instance_variable_set(:@account_token, 'token')
+  game.instance_variable_set(:@account_refresh_token, 'refresh')
+  game.instance_variable_set(:@device_lease, lease)
+  game.instance_variable_set(:@device_deadline, now - 10)
+  game.instance_variable_set(:@device_deadline_tick, nil)
+  game.instance_variable_set(:@device_frame_at, now - 600)
+  game.instance_variable_set(:@device_request, nil)
+  game.device_update
+  assert.equal! lease, game.instance_variable_get(:@device_lease), 'the lease is kept after a pause'
+  assert.equal! 'token', game.instance_variable_get(:@account_token), 'the token is kept after a pause'
+  assert.equal! :claim, game.instance_variable_get(:@device_action), 'the lease is asked for again'
+  assert.equal! true, game.instance_variable_get(:@device_reclaim)
+  # A heartbeat sent before the pause can come back "expired" after it: the
+  # answer is still a lease renewal, not a sign-out.
+  game.instance_variable_set(:@device_lease, lease)
+  game.instance_variable_set(:@device_deadline, Time.now.to_i + 60)
+  game.instance_variable_set(:@device_request, nil)
+  game.instance_variable_set(:@device_frame_at, Time.now.to_i - 600)
+  expired = { complete: true, http_response_code: 401, response_data: '{"error":"Session expired"}' }
+  original_post = DR.method(:http_post_body)
+  DR.singleton_class.send(:define_method, :http_post_body) { |_url, _body, _headers| expired }
+  begin
+    game.device_send(:heartbeat)
+    game.instance_variable_set(:@device_sent_suspended, true)
+    game.device_update
+  ensure
+    DR.singleton_class.send(:define_method, :http_post_body, original_post)
+  end
+  assert.equal! 'token', game.instance_variable_get(:@account_token), 'an expired heartbeat after a pause keeps the session'
+  assert.equal! :claim, game.instance_variable_get(:@device_action), 'the expired heartbeat is answered with a claim'
+  # The same lapse while the loop kept running really is a lost connection.
+  game.instance_variable_set(:@device_request, nil)
+  game.instance_variable_set(:@device_deadline, Time.now.to_i - 10)
+  game.instance_variable_set(:@device_frame_at, Time.now.to_i)
+  game.device_update
+  assert.equal! nil, game.instance_variable_get(:@account_token), 'a lost connection still ends the session'
+  assert.equal! :account_login, game.instance_variable_get(:@screen)
+end

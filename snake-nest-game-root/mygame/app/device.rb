@@ -2,6 +2,8 @@
 # issued by the server's cryptographic RNG, never by DragonRuby's srand UUID.
 module SnakeNestDevice
   DEVICE_FILE = 'snake_nest_installation.json'
+  # Two frames further apart than this mean the loop itself was stopped.
+  DEVICE_STALL_SECONDS = 5
 
   def device_url
     account_function_url('device')
@@ -9,6 +11,10 @@ module SnakeNestDevice
 
   def device_setup
     @device_request = nil
+    @device_frame_at = nil
+    @device_frame_suspended = false
+    @device_sent_suspended = false
+    @device_reclaim = false
     @device_lease = nil
     @device_trust_checked = false
     @device_installation = nil
@@ -84,6 +90,7 @@ module SnakeNestDevice
     extra.each { |key,value| body += ',' + account_json_string(key) + ':' + account_json_string(value) }
     body += '}'
     @device_action = action
+    @device_sent_suspended = @device_frame_suspended ? true : false
     @device_sent_at = Time.now.to_i
     @device_sent_tick = Kernel.tick_count
     @device_request = DR.http_post_body(device_url, body, account_headers(@account_token) + ["Content-Length: #{body.bytesize}"])
@@ -94,6 +101,18 @@ module SnakeNestDevice
     @device_lease = nil
     @screen = :account_loading
     @transition = nil
+    device_send(:claim)
+  end
+
+  # The lease lapsed while the loop was asleep. Ask the server for it again
+  # instead of throwing the player out: if another device took the account in
+  # the meantime the refusal says so, and only then does the session end.
+  def device_lease_renew(now)
+    @device_deadline = nil
+    @device_deadline_tick = nil
+    @device_heartbeat_at = now + 25
+    return if @device_request || !@account_token
+    @device_reclaim = true
     device_send(:claim)
   end
 
@@ -125,16 +144,26 @@ module SnakeNestDevice
 
   def device_update
     now = Time.now.to_i
+    # A hidden browser tab, a sleeping laptop and a switched phone stop the loop,
+    # not the session: the gap between two frames is what tells a suspended loop
+    # from a connection that went away while the game kept running.
+    suspended = @device_frame_at.is_a?(Integer) && now - @device_frame_at > DEVICE_STALL_SECONDS
+    @device_frame_at = now
+    @device_frame_suspended = suspended
     if @device_logout_request && (@device_logout_request[:complete] || now - @device_logout_started > 15)
       DR.http_post_body("#{SnakeNestAccount::AUTH_ROOT}/auth/v1/logout?scope=local", '{}', @device_logout_headers + ['Content-Length: 2'])
       @device_logout_request = nil
       @device_logout_headers = nil
     end
     if @device_lease && ((@device_deadline && now >= @device_deadline) || (@device_deadline_tick && Kernel.tick_count >= @device_deadline_tick))
-      progress_cache_write(progress_snapshot_json, true) if @progress_loaded && @account_id
-      progress_cloud_reset
-      device_login_failed('Session expired. Please sign in again.')
-      return
+      if suspended && @account_token
+        device_lease_renew(now)
+      else
+        progress_cache_write(progress_snapshot_json, true) if @progress_loaded && @account_id
+        progress_cloud_reset
+        device_login_failed('Session expired. Please sign in again.')
+        return
+      end
     end
     if @device_request
       request = @device_request
@@ -162,7 +191,12 @@ module SnakeNestDevice
             @device_deadline = @device_sent_at + 75
             @device_deadline_tick = (@device_sent_tick || Kernel.tick_count) + 75 * 60
             @device_heartbeat_at = now + 25
-            device_continue_login
+            if @device_reclaim
+              # The account was already loaded: the pause only cost us the lease.
+              @device_reclaim = false
+            else
+              device_continue_login
+            end
           elsif action == :new_installation
             raise 'Invalid server response' unless device_valid_uuid?(data['installation_id']) && device_valid_key?(data['installation_key'])
             @device_installation = { 'installation_id' => data['installation_id'], 'installation_key' => data['installation_key'] }
@@ -189,7 +223,11 @@ module SnakeNestDevice
             @account_message_error = true
             error_notify(@account_message) unless @account_message.empty?
           elsif action == :heartbeat
-            if request[:http_response_code].to_i == 401
+            if request[:http_response_code].to_i == 401 && @device_sent_suspended && @account_token
+              # The lease ran out while the loop was asleep: ask for it again
+              # before calling the session over.
+              device_lease_renew(now)
+            elsif request[:http_response_code].to_i == 401
               progress_cache_write(progress_snapshot_json, true) if @progress_loaded && @account_id
               progress_cloud_reset
               device_login_failed('Session expired. Please sign in again.')
@@ -201,6 +239,7 @@ module SnakeNestDevice
             # launch simply opens SIGN UP as it does when the answer is missing.
             device_auth_conclude(nil)
           elsif [:claim,:new_installation,:trust].include?(action)
+            @device_reclaim = false
             device_login_failed(e.message)
           else
             error_notify('Device service unavailable')
