@@ -16,7 +16,7 @@
    devtitle=Ваше Имя
    gameid=snake-nest
    gametitle=Snake Nest
-   version=0034
+   version=0035
    ```
 
    `orientation=landscape` и `aspect_size=720` уже стоят — это и есть кадр
@@ -31,17 +31,24 @@
    dragonruby-publish --platforms=html5 --package mygame
    ```
 
-   Ключи пишутся слитно, без пробелов вокруг `=`. В PowerShell та же команда
-   начинается с `.\`. Если Defender предложит заблокировать exe —
-   «Подробнее» → «Выполнить в любом случае»; это обычная подпись-предупреждение
-   для неподписанного бинарника.
+   Ключи пишутся слитно, без пробелов вокруг `=`. Если консоль — PowerShell,
+   то запускать exe из текущей папки надо через `.\`, иначе PowerShell отвечает
+   `dragonruby-publish : The term 'dragonruby-publish' is not recognized`:
+   он не ищет программы в текущем каталоге, только в `PATH`.
+
+   ```powershell
+   .\dragonruby-publish --platforms=html5 --package mygame
+   ```
+
+   Если Defender предложит заблокировать exe — «Подробнее» → «Выполнить в любом
+   случае»; это обычная подпись-предупреждение для неподписанного бинарника.
 
 3. Дождаться конца (1–3 минуты). В консоли будет
    `Starting publish for game in directory 'mygame'`, затем `Packaging` и
    десятки строк `Adding '<файл>' to zip...`, последняя строка —
-   `Zipfile 'builds\snake-nest-html5-0034.zip' successfully created!`
+   `Zipfile 'builds\snake-nest-html5-0035.zip' successfully created!`
 
-4. Готовый архив — `snake-nest-game-root\builds\snake-nest-html5-0034.zip`
+4. Готовый архив — `snake-nest-game-root\builds\snake-nest-html5-0035.zip`
    (~90 МБ). Внутри `index.html` в **корне** архива, `manifest.json`,
    `dragonruby-html5-loader.js`, `dragonruby-wasm.js/.wasm`, `game.css`,
    `dragonruby-serviceworker.js` и `gamedata\` со всей игрой. Один и тот же
@@ -53,7 +60,7 @@
 
    ```bat
    mkdir builds\web
-   tar -xf builds\snake-nest-html5-0034.zip -C builds\web
+   tar -xf builds\snake-nest-html5-0035.zip -C builds\web
    cd builds\web
    python -m http.server 8000
    ```
@@ -74,7 +81,7 @@
 devid=zevwax                 # логин на itch.io
 devtitle=Your Name           # имя разработчика на странице игры
 gameid=snake-nest            # адрес проекта на itch.io
-version=0034                 # номер версии, как CLIENT_VERSION
+version=0035                 # номер версии, как CLIENT_VERSION
 icon=metadata/icon.png
 ```
 
@@ -193,7 +200,7 @@ AddType application/wasm .wasm
    вручную:
 
    ```bat
-   butler push builds\snake-nest-html5-0034.zip zevwax/snake-nest:html5 --userversion 0034
+   butler push builds\snake-nest-html5-0035.zip zevwax/snake-nest:html5 --userversion 0035
    ```
 
 3. На странице игры: загрузить zip → галочка **«This file will be played in the
