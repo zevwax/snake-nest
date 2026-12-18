@@ -115,6 +115,100 @@ module SnakeNestCampfire
     false
   end
 
+  # A card that is dropped on the fire does not blink out of the slot: it goes
+  # up in sparks. The burst is red embers that leave the slot in every direction,
+  # each on a noisy path of its own, climb as they burn out and are gone before
+  # the encounter closes. Nothing here is drawn from a saved frame: a spark is a
+  # few red pixels, so the burst costs neither an asset nor a render target.
+  CAMPFIRE_BURN_TICKS = 72
+  CAMPFIRE_SPARK_COUNT = 56
+  CAMPFIRE_SPARK_MIN_LIFE = 30
+  CAMPFIRE_SPARK_MAX_LIFE = 64
+  # The card stays under the burst this long, so it reads as eaten by the fire
+  # and not as gone on the tick it landed.
+  CAMPFIRE_CARD_TICKS = 12
+  CAMPFIRE_SPARK_COLORS = [[255, 48, 24], [255, 96, 32], [255, 152, 48], [255, 214, 84]]
+
+  def campfire_burn_active?
+    !!@campfire_burn
+  end
+
+  def campfire_burn_elapsed
+    @campfire_burn ? @campfire_burn[:elapsed] : 0
+  end
+
+  # The card of the slot is still on the fire while the first sparks go up and
+  # has burned away after that.
+  def campfire_card_visible?
+    !campfire_burn_active? || campfire_burn_elapsed < CAMPFIRE_CARD_TICKS
+  end
+
+  def campfire_burn_start
+    @campfire_burn = { elapsed: 0, sparks: campfire_sparks }
+    play_sound('sfx_scale_token_is_burning')
+  end
+
+  def campfire_burn_cancel
+    @campfire_burn = nil
+  end
+
+  # One spark leaves the slot in any direction; each keeps a push of its own and
+  # a phase that bends its path, so no two sparks ever travel the same line.
+  def campfire_sparks(count = CAMPFIRE_SPARK_COUNT)
+    Array.new(count) do
+      angle = rand * 2 * Math::PI
+      power = 1.1 + rand * 3.1
+      { x: 0.0, y: 0.0, age: 0,
+        vx: Math.cos(angle) * power,
+        vy: Math.sin(angle) * power * 0.6 + 1.4,
+        drift: 0.10 + rand * 0.42,
+        phase: rand * 6.28,
+        life: CAMPFIRE_SPARK_MIN_LIFE + (rand * (CAMPFIRE_SPARK_MAX_LIFE - CAMPFIRE_SPARK_MIN_LIFE)).to_i,
+        size: 2 + (rand * 3).to_i,
+        colour: CAMPFIRE_SPARK_COLORS[(rand * CAMPFIRE_SPARK_COLORS.length).to_i] }
+    end
+  end
+
+  # Sparks fly out, slow down and keep climbing; the noise is the sine of a phase
+  # of their own, which is what keeps the burst from looking like a starburst.
+  def update_campfire_burn
+    burn = @campfire_burn
+    return unless burn
+    burn[:elapsed] += 1
+    burn[:sparks].each do |spark|
+      spark[:age] += 1
+      spark[:phase] += 0.20 + spark[:drift] * 0.5
+      spark[:x] += spark[:vx] + Math.sin(spark[:phase]) * spark[:drift] * 1.6
+      spark[:y] += spark[:vy] + Math.cos(spark[:phase] * 0.7) * spark[:drift] * 0.9
+      spark[:vx] *= 0.965
+      spark[:vy] += 0.06
+    end
+    return if burn[:elapsed] < CAMPFIRE_BURN_TICKS
+    @campfire_burn = nil
+    bonus_confirm_remove
+  end
+
+  # The burst starts in the middle of the slot and is drawn over the card, so
+  # the fire is seen eating it from the inside out.
+  def render_campfire_burn(x, y, w, h)
+    burn = @campfire_burn
+    return unless burn
+    mx = x + w / 2
+    my = y + h / 2
+    burn[:sparks].each do |spark|
+      next if spark[:age] >= spark[:life]
+      fade = 1.0 - spark[:age].to_f / spark[:life]
+      alpha = (255 * fade).round
+      size = spark[:size]
+      cx = mx + spark[:x]
+      cy = my + spark[:y]
+      rect((cx - size / 2).round, (cy - size / 2).round, size, size, spark[:colour], alpha)
+      # A spark that is still bright leaves a short tail behind it.
+      next if fade < 0.45
+      rect((cx - spark[:vx]).round, (cy - spark[:vy]).round, [size - 1, 1].max, [size - 1, 1].max, spark[:colour], (alpha / 2).round)
+    end
+  end
+
   # One art pixel is two screen pixels, like every other sprite of the game, so
   # the fire covers 96x144 and the caller passes the same scale only when it
   # wants the default.

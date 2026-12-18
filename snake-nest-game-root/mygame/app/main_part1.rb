@@ -167,7 +167,10 @@ module Main
           enter_map_node(arrival) if arrival
         end
         update_battle_animation if @screen == :battle
-        update_card_flights if @screen == :bonus
+        if @screen == :bonus
+          update_card_flights
+          update_campfire_burn
+        end
       end
       render_scene(true) unless @transition
     end

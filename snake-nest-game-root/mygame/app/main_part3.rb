@@ -545,6 +545,7 @@ module Main
     @bonus_message = BONUS_DESCRIPTIONS[type]
     @bonus_message_error = false
     @bonus_new_ids = nil
+    campfire_burn_cancel
     if type == :cards
       @bonus_choices = glossary_choice_cards
     elsif type == :treasure
@@ -556,6 +557,7 @@ module Main
   def complete_bonus
     @bonus_slots = nil
     @bonus_new_ids = nil
+    campfire_burn_cancel
     switch_screen(@bonus_return)
   end
 
@@ -587,23 +589,19 @@ module Main
     return unless [:merge, :sacrifice, :remove].include?(@bonus_type)
     from = bonus_drop_origin(drag, point)
     if @bonus_type == :remove
+      # The fire is the only place a card of this encounter can go, and it takes
+      # one card at a time: while the sparks are up the slot is busy.
+      return false if campfire_burn_active?
       @bonus_slots ||= [nil]
       source = drag[:kind] == :bonus_slot ? 0 : nil
       index = source.nil? ? drag[:index] : @bonus_slots[0]
       return unless index.is_a?(Integer) && @run_deck[index] && card_id(@run_deck[index]) == drag[:id]
-      if point_in?(point, REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H)
-        @bonus_slots[0] = nil
-        start_card_flight(@run_deck[index], from, [REMOVE_SLOT_X, REMOVE_SLOT_Y], CARD_W, CARD_H,
-                          [:slot, 0, index], false,
-                          source.nil? ? [:bonus_pool, index] : [:bonus_slot, 0], [:bonus_slot, 0])
-        return true
-      elsif !source.nil? && point_in?(point, 185, 165, 910, 165)
-        @bonus_slots[0] = nil
-        start_card_flight(@run_deck[index], from, bonus_pool_rect(index, 170), 100, 155,
-                          nil, false, [:bonus_slot, 0], [:bonus_pool, index])
-        return true
-      end
-      return
+      return unless point_in?(point, REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H)
+      @bonus_slots[0] = nil
+      start_card_flight(@run_deck[index], from, [REMOVE_SLOT_X, REMOVE_SLOT_Y], CARD_W, CARD_H,
+                        [:slot, 0, index], false,
+                        source.nil? ? [:bonus_pool, index] : [:bonus_slot, 0], [:bonus_slot, 0])
+      true
     end
     @bonus_slots ||= [nil, nil]
     source = drag[:kind] == :bonus_slot ? drag[:index] : nil
@@ -678,15 +676,15 @@ module Main
     render_card_flights
   end
 
-  # REMOVE CARD: the card is burned, so the slot it goes into stands right on
-  # the campfire. The fire is drawn at two screen pixels per art pixel like every
-  # other sprite, 96x144, and the slot stands on it: the burning body of the fire
-  # shows under the card's bottom edge, the flame behind it and the embers above.
-  REMOVE_SLOT_X = 597
-  REMOVE_SLOT_Y = 388
+  # REMOVE CARD: the card is burned, so the fire stands in the middle of the
+  # screen and the slot stands on it, in the same middle: the card is painted
+  # over the flames. The fire is drawn at two screen pixels per art pixel like
+  # every other sprite, 96x144, and its visible flames are what gets centred.
+  REMOVE_SLOT_X = (LOGICAL_W - CARD_W) / 2
+  REMOVE_SLOT_Y = (LOGICAL_H - CARD_H) / 2
   REMOVE_FIRE_SCALE = PIXEL_X
-  REMOVE_FIRE_X = 592
-  REMOVE_FIRE_Y = 330
+  REMOVE_FIRE_X = (LOGICAL_W - SnakeNestCampfire::CAMPFIRE_ART_W * REMOVE_FIRE_SCALE) / 2
+  REMOVE_FIRE_Y = (LOGICAL_H / 2) - SnakeNestCampfire::CAMPFIRE_VISUAL_MIDDLE
 
   def bonus_remove_ready?
     index = (@bonus_slots || [])[0]
@@ -704,6 +702,19 @@ module Main
     true
   end
 
+  # A card of the deck waits on the circle around the fire: its own angle for
+  # its own index, so the whole deck is spread over the ring instead of a row of
+  # pages. The circle of a quarter of the screen height is never drawn, and the
+  # middle of a card is what sits on it.
+  def remove_circle_rect(index)
+    total = [@run_deck.length, 1].max
+    radius = LOGICAL_H / 4
+    angle = (Math::PI / 2) - (2 * Math::PI * index / total)
+    x = (LOGICAL_W / 2) + (Math.cos(angle) * radius) - (CARD_W / 2)
+    y = (LOGICAL_H / 2) + (Math.sin(angle) * radius) - (CARD_H / 2)
+    [x.round, y.round, CARD_W, CARD_H]
+  end
+
   def bonus_remove_screen
     @bonus_slots ||= [nil]
     slot = @bonus_slots[0]
@@ -711,36 +722,32 @@ module Main
     scene_primitives << { x: REMOVE_SLOT_X, y: REMOVE_SLOT_Y, w: CARD_W, h: CARD_H,
                           path: 'sprites/nest/resources_b3e8b69/card_slots/card_slot.png', scale_quality_enum: 0 }
     entry = slot && @run_deck[slot]
-    if entry
-      begin_card_drag(:bonus_slot, 0, card_id(entry), REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H, false)
+    # The card that was just dropped on the fire stands in the slot while the
+    # first sparks go up and is gone with them.
+    if entry && campfire_card_visible?
+      unless campfire_burn_active?
+        begin_card_drag(:bonus_slot, 0, card_id(entry), REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H, false)
+      end
       card(REMOVE_SLOT_X, REMOVE_SLOT_Y, card_id(entry), false, false, CARD_W, CARD_H, nil, true, entry) unless reserve_drag_render_slot?(:bonus_slot, 0)
-    else
-      label(640, 452, 'Drag a card onto the fire.', 12, [0, 170, 170], 1)
     end
-    pages = [((@run_deck.length - 1) / 8).to_i, 0].max
-    @bonus_page = [[@bonus_page || 0, 0].max, pages].min
-    @run_deck[@bonus_page * 8, 8].to_a.each_with_index do |card_entry, n|
-      index = @bonus_page * 8 + n
+    @run_deck.each_with_index do |card_entry, index|
       next if slot == index
       next if card_in_flight?(:bonus_pool, index)
-      x = 190 + n * 110
-      begin_card_drag(:bonus_pool, index, card_id(card_entry), x, 170, 100, 155, false)
+      x, y, w, h = remove_circle_rect(index)
+      begin_card_drag(:bonus_pool, index, card_id(card_entry), x, y, w, h, false)
       unless reserve_drag_render_slot?(:bonus_pool, index)
-        # The row of the remove screen is the deck to pick from, so the cards
+        # The ring of the remove screen is the deck to pick from, so the cards
         # stand without the attack and dice caption the other encounters print
         # under them.
-        card(x, 170, card_id(card_entry), card_foil?(card_entry), false, 100, 155, nil, true, card_entry)
+        card(x, y, card_id(card_entry), card_foil?(card_entry), false, w, h, nil, true, card_entry)
       end
     end
     finish_card_drag
-    @bonus_page -= 1 if button(310, 110, 120, 40, 'PREV', @bonus_page > 0)
-    @bonus_page += 1 if button(850, 110, 120, 40, 'NEXT', @bonus_page < pages)
-    label(640, 138, "PAGE #{@bonus_page + 1} / #{pages + 1}", 11, [0, 180, 180], 1)
-    # The button that burns the card stands right above the flames.
-    bonus_confirm_remove if button(480, 556, 320, 45, 'REMOVE', bonus_remove_ready?)
     complete_bonus if button(1010, 75, 175, 45, 'SKIP')
-    # Over the fire: the card that was dropped on it flies into the slot.
+    # Over the fire: the card that was dropped on it flies into the slot, and
+    # the slot goes up in sparks once it lands.
     render_card_flights
+    render_campfire_burn(REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H)
   end
 
   def bonus_select_run_card(index)
@@ -820,9 +827,14 @@ module Main
   def bonus_screen
     glossary_reveal_choices
     frame(BONUS_NAMES[@bonus_type], 'HUNT ENCOUNTER')
-    rect(1100, 535, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
-    scene_primitives << { x: 1102, y: 537, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
-    label(640, 620, @bonus_message, 18, [0, 220, 220], 1) unless @bonus_message_error
+    # The fire speaks for itself: the encounter of the campfire carries no
+    # description, no wrote-of hint and no picture of itself in the corner, only
+    # the fire with the slot on it and the deck around them.
+    unless @bonus_type == :remove
+      rect(1100, 535, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
+      scene_primitives << { x: 1102, y: 537, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
+      label(640, 620, @bonus_message, 18, [0, 220, 220], 1) unless @bonus_message_error
+    end
     if @bonus_type == :cards || @bonus_type == :treasure
       @bonus_choices.each_with_index do |id, index|
         x = 395 + index * 170

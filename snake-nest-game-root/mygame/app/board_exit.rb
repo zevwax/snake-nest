@@ -153,6 +153,9 @@ module SnakeNestBoardExit
     when :slot
       @bonus_slots ||= Array.new(2)
       @bonus_slots[land[1]] = land[2]
+      # The campfire is the one slot that answers a landing with a burst: the
+      # card has reached the fire, so it burns away there.
+      campfire_burn_start if @bonus_type == :remove
     when :swap
       # The card of the target slot was taken out of it at the drop; it flies
       # back to the slot the dragged card came from.

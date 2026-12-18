@@ -6334,22 +6334,22 @@ def test_remove_card_slot_stands_on_the_campfire args, assert
   fires = prims.select { |p| p[:path].to_s.include?('campfire/') }
   assert.equal! 1, fires.length
   fire = fires[0]
-  # The fire comes first, so the card and the slot frame are painted over it.
-  assert.true! prims.index(fire) < prims.index(prims.find { |p| p[:path].to_s.include?('card_slot') })
-  # The slot is 86x134 and the fire is drawn big enough to be seen around it:
-  # flames above the card, embers below, the sides showing past the frame.
-  slot = { x: Main::REMOVE_SLOT_X, y: Main::REMOVE_SLOT_Y, w: 86, h: 134 }
-  assert.true! fire[:x] < slot[:x]
-  assert.true! fire[:x] + fire[:w] > slot[:x] + slot[:w]
-  # The burning body of the fire is under the card's bottom edge, its flame
-  # reaches into the card and the embers rise above it.
-  assert.true! fire[:y] < slot[:y]
-  assert.true! fire[:y] + fire[:h] > slot[:y]
-  assert.true! fire[:y] + fire[:h] > slot[:y] + slot[:h] / 2
+  slot = prims.find { |p| p[:path].to_s.include?('card_slot') }
+  # The fire is under the slot, and both stand in the middle of the screen: the
+  # card is painted over the flames.
+  assert.true! prims.index(fire) < prims.index(slot), 'the slot is painted over the fire'
+  assert.equal! Main::LOGICAL_W / 2, fire[:x] + fire[:w] / 2, 'the fire is centred across'
+  assert.equal! Main::LOGICAL_H / 2, fire[:y] + SnakeNestCampfire::CAMPFIRE_VISUAL_MIDDLE, 'the flames of the fire are centred up the screen'
+  assert.equal! Main::LOGICAL_W / 2, slot[:x] + slot[:w] / 2, 'the slot is centred across'
+  assert.equal! Main::LOGICAL_H / 2, slot[:y] + slot[:h] / 2, 'the slot is centred up the screen'
+  assert.equal! [Main::CARD_W, Main::CARD_H], [slot[:w], slot[:h]]
   # The chosen card is painted exactly in the slot, on top of the fire.
   cards = prims.select { |p| p[:path].to_s.start_with?('nest_card_') }
-  assert.true! cards.any? { |c| (c[:x] - slot[:x]).abs <= 2 && c[:y] == slot[:y] }, 'the chosen card lies in the slot on the fire'
-  # Clicking the slot itself selects nothing new, and SKIP leaves the deck alone.
+  # The blit of a card snaps to the art grid, so a centred slot may sit one
+  # pixel off the frame it fills.
+  assert.true! cards.any? { |c| (c[:x] - slot[:x]).abs <= 2 && (c[:y] - slot[:y]).abs <= 2 }, 'the chosen card lies in the slot on the fire'
+  # Clicking the slot itself selects nothing new, and the burn leaves the deck
+  # without the card.
   deck_before = game.instance_variable_get(:@run_deck).length
   assert.equal! true, game.bonus_confirm_remove
   assert.equal! deck_before - 1, game.instance_variable_get(:@run_deck).length
@@ -9317,4 +9317,118 @@ def test_the_loser_of_the_roll_waits_one_enemy_turn args, assert
   assert.equal! 2, game.instance_variable_get(:@enemy_energy), 'the opponent starts on two scales'
   assert.equal! 0, game.instance_variable_get(:@energy)
   assert.equal! 4, game.instance_variable_get(:@hand).length, 'the player keeps the hand it was dealt'
+end
+
+# The campfire encounter: the old screen is gone (no description, no hint, no
+# REMOVE, no pages, no picture of itself), the deck stands on a ring around the
+# fire and a card dropped on it goes up in sparks.
+def test_the_fire_encounter_keeps_no_old_ui args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.begin_bonus(:remove, :map)
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_screen
+  prims = args.outputs[:nest_scene].primitives
+  texts = prims.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
+  assert.true! !texts.include?(game.translate('Remove a card for this hunt.')), 'no description'
+  assert.true! !texts.include?('Drag a card onto the fire.'), 'no hint over the fire'
+  assert.true! !texts.include?('REMOVE'), 'no REMOVE button'
+  assert.true! !texts.include?('PREV') && !texts.include?('NEXT'), 'no pages'
+  assert.true! !texts.any? { |text| text.to_s.start_with?('PAGE ') }, 'no page caption'
+  assert.true! texts.include?('SKIP'), 'the way out stays'
+  # The picture of the encounter in the corner is gone with them.
+  assert.true! !prims.grep(Hash).any? { |p| p[:path].to_s.include?("nodes/#{Main::BONUS_ART[:remove]}/art.png") }
+  # And the other encounters still carry their description.
+  game.begin_bonus(:duplicate, :map)
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_screen
+  texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
+  assert.true! texts.include?(game.translate('Choose a card to duplicate.'))
+end
+
+def test_the_deck_of_the_fire_stands_on_a_ring_around_it args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@run_deck, Array.new(8) { |i| { id: i.even? ? 'snake' : 'alpha' } })
+  game.begin_bonus(:remove, :map)
+  assert.equal! 180, Main::LOGICAL_H / 4, 'a quarter of the screen height'
+  centres = (0...8).map do |index|
+    rect = game.remove_circle_rect(index)
+    [rect[0] + rect[2] / 2, rect[1] + rect[3] / 2]
+  end
+  # Every card sits on the ring: the middle of the screen is the centre and a
+  # quarter of the height is the radius.
+  centres.each do |x, y|
+    distance = Math.sqrt(((x - 640) * (x - 640)) + ((y - 360) * (y - 360)))
+    assert.true! (distance - 180).abs < 2, "the card is on the ring (#{distance.round(1)})"
+  end
+  # Evenly spread: every pair of neighbours is the same chord apart.
+  chords = (0...8).map do |index|
+    ax, ay = centres[index]
+    bx, by = centres[(index + 1) % 8]
+    Math.sqrt(((ax - bx) * (ax - bx)) + ((ay - by) * (ay - by))).round(1)
+  end
+  assert.equal! 1, chords.uniq.length, 'the cards are evenly distributed'
+  # The whole deck is on the ring, without pages.
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_remove_screen
+  cards = args.outputs[:nest_scene].primitives.grep(Hash).select { |p| p[:path].to_s.start_with?('nest_card_') }
+  assert.equal! 8, cards.length
+  cards.each do |card|
+    cx = card[:x] + (card[:w] / 2)
+    cy = card[:y] + (card[:h] / 2)
+    distance = Math.sqrt(((cx - 640) * (cx - 640)) + ((cy - 360) * (cy - 360)))
+    assert.true! (distance - 180).abs < 4, "the drawn card is on the ring (#{distance.round(1)})"
+  end
+end
+
+def test_a_card_dropped_on_the_fire_goes_up_in_sparks args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.begin_bonus(:remove, :map)
+  deck_before = game.instance_variable_get(:@run_deck).length
+  # The card is dragged out of the ring and let go over the fire.
+  rect = game.remove_circle_rect(0)
+  mouse = args.inputs.mouse
+  mouse.buttons.left.down = TestClick.new(rect[0] + 40, rect[1] + 60)
+  game.tick args
+  assert.true! !!game.instance_variable_get(:@drag), 'the card left the ring'
+  mouse.buttons.left.up = TestClick.new(Main::REMOVE_SLOT_X + 40, Main::REMOVE_SLOT_Y + 60)
+  game.tick args
+  flights = game.instance_variable_get(:@card_flights)
+  assert.true! flights.is_a?(Array) && flights.length == 1, 'the drop starts the flight to the slot'
+  mouse.buttons.left.up = nil
+  # It flies there as always and burns only on the landing.
+  SnakeNestBoardExit::CARD_FLIGHT_TICKS.times { game.update_card_flights }
+  assert.equal! true, game.campfire_burn_active?, 'the burst starts when the card lands'
+  assert.equal! [0], game.instance_variable_get(:@bonus_slots)
+  # The card is under the burst for the first ticks and gone after them.
+  assert.equal! true, game.campfire_card_visible?
+  sparks = game.instance_variable_get(:@campfire_burn)[:sparks]
+  assert.equal! SnakeNestCampfire::CAMPFIRE_SPARK_COUNT, sparks.length
+  assert.true! sparks.all? { |spark| spark[:colour][0] == 255 && spark[:colour][2] < 100 }, 'every spark is red'
+  # They fly out in every direction and climb: the mean height rises, and two
+  # neighbours never travel the same line.
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_remove_screen
+  first = args.outputs[:nest_scene].primitives.grep(Hash).select { |p| p[:path] == :solid && p[:r] == 255 }
+  assert.true! first.length > 40, 'the burst is on the screen'
+  heights = []
+  30.times do
+    game.update_campfire_burn
+    heights << game.instance_variable_get(:@campfire_burn)[:sparks].map { |spark| spark[:y] }.inject(0) { |sum, v| sum + v } / sparks.length
+  end
+  assert.true! heights[-1] > heights[0] + 20, 'the sparks climb like sparks'
+  assert.true! heights.each_cons(2).all? { |a, b| (b - a) > 0.5 }, 'the climb never stops'
+  # The card stood under the burst for a moment and is the fire's after that.
+  assert.equal! false, game.campfire_card_visible?, 'the card has burned away'
+  # When the burst is over the card is gone from the deck and the encounter
+  # closes by itself: there is no REMOVE button to press.
+  remaining = SnakeNestCampfire::CAMPFIRE_BURN_TICKS
+  remaining.times { game.update_campfire_burn }
+  assert.equal! false, game.campfire_burn_active?
+  assert.equal! deck_before - 1, game.instance_variable_get(:@run_deck).length
+  assert.equal! :map, game.instance_variable_get(:@screen)
 end
