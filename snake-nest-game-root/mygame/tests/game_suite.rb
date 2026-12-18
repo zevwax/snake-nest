@@ -2253,15 +2253,17 @@ def test_profile_dropdown_switches_only_after_save_and_refresh args, assert
   end
   def game.profile_pixel_button(x, y, w, h, text, raw = false)
     (@profile_buttons ||= []) << [text, raw]
-    text == 'other'
+    false
   end
   game.instance_variable_set(:@screen, :menu)
   game.instance_variable_set(:@account_id, 'old')
   game.instance_variable_set(:@profile_menu_open, true)
   game.profile_menu
-  assert.equal! :switch_to_profile, game.instance_variable_get(:@progress_pending_action)
-  assert.equal! 'other', game.instance_variable_get(:@pending_profile_id)
-  assert.equal! '+ ADD PROFILE', game.instance_variable_get(:@profile_buttons)[-1][0]
+  # The drop only offers its two actions; a swap of the profile itself is asked
+  # for on the accounts screen, and still saves before it resumes the session.
+  assert.equal! [['MY PROFILE', false], ['SWITCH PROFILE', false]], game.instance_variable_get(:@profile_buttons)
+  game.instance_variable_set(:@pending_profile_id, 'other')
+  game.instance_variable_set(:@progress_pending_action, :switch_to_profile)
   def game.progress_snapshot_json; 'saved'; end
   def game.playtime_stop; @stopped_test_playtime = true; end
   def game.session_resume(row); @resumed_test_row = row; end
@@ -2283,40 +2285,45 @@ def test_profile_dropdown_switches_only_after_save_and_refresh args, assert
   assert.equal! :account_loading, game.instance_variable_get(:@screen)
 end
 
-def test_profile_dropdown_paginates_without_losing_add_button args, assert
+def test_the_profile_drop_is_two_equal_frames_on_the_right_margin args, assert
   game = new_game
   game.tick args
   def game.sessions_read
     (1..7).map { |i| { 'id' => i.to_s, 'username' => 'user' + i.to_s, 'email' => '', 'refresh' => 'token' } }
   end
   def game.profile_pixel_button(x, y, w, h, text, raw = false)
-    (@profile_buttons ||= []) << text
-    text == 'NEXT' && !@clicked_next && (@clicked_next = true)
+    (@profile_buttons ||= []) << [text, x, y, w, h]
+    false
   end
+  game.instance_variable_set(:@account_fields, { username: 'snake_test' })
   game.instance_variable_set(:@account_id, '1')
   game.instance_variable_set(:@profile_menu_open, true)
   game.profile_menu
-  assert.equal! 1, game.instance_variable_get(:@profile_page)
-  assert.equal! '+ ADD PROFILE', game.instance_variable_get(:@profile_buttons)[-1]
-  game.instance_variable_set(:@profile_buttons, [])
-  game.profile_menu
   buttons = game.instance_variable_get(:@profile_buttons)
-  assert.true! buttons.include?('user6') && buttons.include?('user7')
-  assert.true! !buttons.include?('user1')
-  assert.equal! '+ ADD PROFILE', buttons[-1]
+  # The accounts themselves are switched on the accounts screen: the drop keeps
+  # the two actions of the badge, without a list, paging or an add button.
+  assert.equal! ['MY PROFILE', 'SWITCH PROFILE'], buttons.map { |b| b[0] }
+  # Both frames end on the right margin of the tag, on the same line as the name.
+  assert.equal! [game.profile_label_right, game.profile_label_right], buttons.map { |b| b[1] + b[3] }
+  assert.equal! 1, buttons.map { |b| [b[1], b[3]] }.uniq.length
+  assert.equal! 198, buttons[0][3]
+  assert.equal! 530, buttons[0][2]
+  assert.equal! 470, buttons[1][2]
 end
 
 def test_profile_dropdown_add_preserves_current_session args, assert
   game = new_game
   game.tick args
   def game.sessions_read; []; end
-  def game.profile_pixel_button(x, y, w, h, text, raw = false); text == '+ ADD PROFILE'; end
+  def game.profile_pixel_button(x, y, w, h, text, raw = false); false; end
   def game.progress_snapshot_json; 'saved'; end
   def game.playtime_stop; end
   game.instance_variable_set(:@account_id, 'old')
   game.instance_variable_set(:@profile_menu_open, true)
   game.profile_menu
-  assert.equal! :add_profile, game.instance_variable_get(:@progress_pending_action)
+  # Adding a profile is the action of the accounts screen, but it still saves the
+  # session it leaves behind.
+  game.instance_variable_set(:@progress_pending_action, :add_profile)
   game.instance_variable_set(:@progress_loaded, true)
   game.instance_variable_set(:@progress_saved_json, 'saved')
   game.instance_variable_set(:@progress_request, nil)
@@ -3552,29 +3559,26 @@ def test_vertical_button_groups_match_on_all_standard_screens args, assert
   end
 end
 
-def test_profile_buttons_equal_and_long_names_remain_selectable args, assert
+def test_profile_buttons_equal_and_flush_with_the_right_edge args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@language, 'ru')
   game.instance_variable_set(:@account_id, 'id')
   game.instance_variable_set(:@profile_menu_open, true)
   game.instance_variable_set(:@click, nil)
-  long_name = 'a' * 100
-  row = { 'id' => 'other', 'username' => long_name }
-  game.instance_variable_set(:@test_profile_rows, [row])
-  def game.sessions_read; @test_profile_rows; end
   def game.ui_button_background(x, y, w, h, text, color, raw = false)
     actual = super
-    (@button_audit ||= []) << [text, actual]
+    (@button_audit ||= []) << [text, actual, x, w]
     actual
   end
   game.profile_menu
   audit = game.instance_variable_get(:@button_audit)
-  assert.equal! 4, audit.length
+  # Two frames of one width, both ending on the right margin of the tag.
+  assert.equal! 2, audit.length
   assert.equal! 1, audit.map { |entry| entry[1] }.uniq.length
-  assert.true! audit[2][0].end_with?('...')
-  assert.equal! 100, row['username'].length
   assert.true! audit.all? { |entry| entry[1] <= 360 }
+  assert.equal! [game.profile_label_right, game.profile_label_right],
+                audit.map { |entry| entry[2] + (entry[3] + entry[1]) / 2 }
 end
 
 def test_expanded_button_hit_area_and_group_scope args, assert

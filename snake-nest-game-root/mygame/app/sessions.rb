@@ -142,46 +142,22 @@ module SnakeNestSessions
     end
     @profile_menu_open = !@profile_menu_open if hit?(*badge)
     if @profile_menu_open
-      rows = sessions_read
-      last_page = [((rows.length - 1) / 5).to_i, 0].max
-      @profile_page = [[@profile_page || 0, 0].max, last_page].min
-      visible_rows = rows[@profile_page * 5, 5].to_a
-      display_names = visible_rows.map do |row|
-        chars = editor_chars(row['username']).map { |c| card_glyph_position(c) ? c : '?' }
-        chars.length > 24 ? chars[0, 21].join + '...' : chars.join
-      end
-      with_button_group(['MY PROFILE', 'SWITCH PROFILE', '+ ADD PROFILE'], display_names, 360) do
-        if profile_pixel_button(880, 530, 360, 48, 'MY PROFILE')
+      # The drop carries the two actions of the badge and nothing else: the
+      # accounts themselves are switched and added on the accounts screen.
+      with_button_group(['MY PROFILE', 'SWITCH PROFILE'], [], 360) do
+        # Both frames take the width of the group, and the column ends on the
+        # right margin of the tag: the drop hangs flush with the right edge of
+        # the screen, on the line of the picture and the name above it.
+        button_w = ui_button_width('SWITCH PROFILE', false, 360)
+        button_x = profile_label_right - button_w
+        if profile_pixel_button(button_x, 530, button_w, 48, 'MY PROFILE')
           @profile_menu_open = false
           @profile_return = :menu
           account_open(:account_settings)
         end
-        if profile_pixel_button(880, 470, 360, 48, 'SWITCH PROFILE')
+        if profile_pixel_button(button_x, 470, button_w, 48, 'SWITCH PROFILE')
           @profile_menu_open = false
           @progress_pending_action = :switch_account
-          @progress_dirty = true
-        end
-        visible_rows.each_with_index do |row, index|
-          if profile_pixel_button(880, 425 - index * 42, 360, 38, display_names[index], true)
-            @profile_menu_open = false
-            if row['id'] != @account_id
-              @pending_profile_id = row['id']
-              @progress_pending_action = :switch_to_profile
-              @progress_dirty = true
-            end
-          end
-        end
-        next_y = 421 - visible_rows.length * 42
-        if last_page > 0
-          with_button_group(['PREV', 'NEXT']) do
-            @profile_page -= 1 if profile_pixel_button(880, next_y, 170, 38, 'PREV') && @profile_page > 0
-            @profile_page += 1 if profile_pixel_button(1070, next_y, 170, 38, 'NEXT') && @profile_page < last_page
-          end
-          next_y -= 42
-        end
-        if profile_pixel_button(880, next_y, 360, 38, '+ ADD PROFILE')
-          @profile_menu_open = false
-          @progress_pending_action = :add_profile
           @progress_dirty = true
         end
       end
