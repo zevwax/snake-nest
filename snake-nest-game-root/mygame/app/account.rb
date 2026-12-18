@@ -462,23 +462,6 @@ module SnakeNestAccount
     clicked || (@account_focus == field && (keys.enter || keys.kp_enter))
   end
 
-  # An empty field is not a name: the server would invent one and hand out an
-  # account nobody asked for, so the game asks again instead of registering.
-  def account_name_missing?
-    (@account_fields[:username] || '').strip.empty?
-  end
-
-  def account_name_needed
-    return false unless account_name_missing?
-    @account_message = 'Enter a name first.'
-    @account_message_error = true
-    error_notify(@account_message)
-    @account_focus = :username
-    @editor_field = nil
-    DR.start_text_input
-    true
-  end
-
   def auth_present_text(target = :nest_auth_text)
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: target, scale_quality_enum: 0 }
   end
@@ -503,9 +486,7 @@ module SnakeNestAccount
     account_text_input
     auth_inline_field(420, 'Name:', :username)
     auth_placeholder(:username, 420)
-    if account_field_submit?(:username, auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request), !@account_request)
-      account_send(:name_check) unless account_name_needed
-    end
+    account_send(:name_check) if account_field_submit?(:username, auth_submit_button(925, 420, 180, 56, 'CHECK', !@account_request), !@account_request)
     account_open(:account_register) if !@account_request && auth_link(640, 365, "Don't have an account? Sign up")
     # The switch of the resources drop, the same 12x12 box at 2x that the
     # settings row and the password eye use: its own frame and hover art instead
@@ -541,9 +522,7 @@ module SnakeNestAccount
     account_text_input
     auth_inline_field(420, 'Name:', :username)
     auth_placeholder(:username, 420)
-    if account_field_submit?(:username, auth_submit_button(925, 420, 180, 56, 'PLAY', !@account_request), !@account_request)
-      account_send(:name_register) unless account_name_needed
-    end
+    account_send(:name_register) if account_field_submit?(:username, auth_submit_button(925, 420, 180, 56, 'PLAY', !@account_request), !@account_request)
     account_open(:account_login) if !@account_request && auth_link(640, 365, 'Have an account? Sign in')
     paragraph(180, 300, @account_message, 9, 920) unless @account_message.to_s.empty? || @account_message_error
     auth_present_text

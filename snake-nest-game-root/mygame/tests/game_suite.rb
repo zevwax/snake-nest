@@ -9628,31 +9628,32 @@ def test_the_web_build_asks_the_cors_door_for_the_functions args, assert
   end
 end
 
-# An empty field is not a name: pressing PLAY there used to register an account
-# the server had to invent a name for.
-def test_an_empty_name_never_registers_an_account args, assert
+# Registration is name-first and an empty field is part of the deal: the server
+# picks a snake_NNNN name for it (public.snake_nest_claim_name does exactly that).
+def test_play_with_an_empty_name_still_registers args, assert
   game = new_game
   game.tick args
-  game.instance_variable_set(:@language, 'en')
   game.instance_variable_set(:@transition, nil)
   game.instance_variable_set(:@screen, :account_register)
   game.instance_variable_set(:@account_focus, :username)
-  fields = game.instance_variable_get(:@account_fields)
-  fields[:username] = ''
-  args.inputs.mouse.x = 1000
-  args.inputs.mouse.y = 448
-  args.inputs.mouse.click = TestClick.new(1000, 448)
-  game.tick args
-  args.inputs.mouse.click = nil
-  assert.equal! nil, game.instance_variable_get(:@account_action), 'a press with no name asks again'
-  assert.equal! 'Enter a name first.', game.instance_variable_get(:@account_message)
-  fields[:username] = 'xP'
-  args.inputs.mouse.click = TestClick.new(1000, 448)
-  game.tick args
-  args.inputs.mouse.click = nil
-  assert.equal! :name_register, game.instance_variable_get(:@account_action), 'a typed name registers'
-  game.instance_variable_set(:@language, 'ru')
-  assert.equal! 'Сначала введи имя.', game.translate('Enter a name first.')
+  captured = nil
+  original = DR.method(:http_post_body)
+  DR.singleton_class.send(:define_method, :http_post_body) do |url, body, headers|
+    captured = { url: url, body: body }
+    nil
+  end
+  begin
+    game.instance_variable_get(:@account_fields)[:username] = ''
+    args.inputs.mouse.x = 1000
+    args.inputs.mouse.y = 448
+    args.inputs.mouse.click = TestClick.new(1000, 448)
+    game.tick args
+    args.inputs.mouse.click = nil
+  ensure
+    DR.singleton_class.send(:define_method, :http_post_body, original)
+  end
+  assert.equal! :name_register, game.instance_variable_get(:@account_action), 'an empty name goes to the server'
+  assert.equal! '{"action":"register","username":""}', captured[:body]
 end
 
 # A stray space or capital in the name the player typed is trimmed and folded
