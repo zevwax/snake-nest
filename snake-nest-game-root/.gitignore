@@ -1,6 +1,10 @@
 /tmp/
 /logs/
 
+# dragonruby-publish writes builds/ here: platform bundles and the html5 site,
+# tens of megabytes each, never part of the game's source.
+/builds/
+
 /mygame/snake_nest_save.txt
 /mygame/snake_nest_audio.txt
 /mygame/snake_nest_language.txt
