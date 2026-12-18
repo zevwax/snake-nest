@@ -53,8 +53,10 @@ module SnakeNestBreadcrumbs
   def breadcrumbs(interactive)
     return if @screen == :quit
     path = breadcrumb_path
-    # Reserve the bottom 16 pixels for the always-visible version stamp.
-    rect(0, 16, CRUMB_STRIP_W, 704, [0, 12, 12], 235)
+    # Reserve the bottom 16 pixels for the always-visible version stamp. The
+    # plate is solid black: a translucent strip let the scenery of the screen
+    # below read through the crumbs, which made the text hard to pick out.
+    rect(0, 16, CRUMB_STRIP_W, 704, [0, 0, 0], 255)
     y = 18
     path.each_with_index do |entry, index|
       title, destination = entry

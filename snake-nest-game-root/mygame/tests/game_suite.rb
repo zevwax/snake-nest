@@ -7193,7 +7193,7 @@ def test_the_removal_node_is_the_campfire_of_the_drop args, assert
                    Duplicatecard Egress Mushrooms].sort, symbols
 end
 
-def test_01ed866_card_and_voucher_use_exact_new_layers_and_cyan_text args, assert
+def test_01ed866_card_and_voucher_use_exact_new_layers_and_palette_text args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@card_index, 0)
@@ -7205,7 +7205,11 @@ def test_01ed866_card_and_voucher_use_exact_new_layers_and_cyan_text args, asser
   assert.true! !layers.any? { |v| v.is_a?(Hash) && v[:path].to_s.include?('card_layout/frame_') }
   glyphs = layers.select { |v| v.is_a?(Hash) && v[:path] == 'sprites/nest/fonts/dinowyde_vertical.png' }
   assert.equal! 5, glyphs.length
-  assert.true! glyphs.all? { |v| [v[:r], v[:g], v[:b]] == [0, 255, 255] && v[:angle].nil? }
+  # The name is part of the card's texture, which is built before the scene
+  # pass, so it carries the colour of the palette already: the documented cyan
+  # turned by the shift of the screen it is drawn on.
+  named = game.hue_shift_color([0, 255, 255])
+  assert.true! glyphs.all? { |v| [v[:r], v[:g], v[:b]] == named && v[:angle].nil? }
   assert.true! glyphs.all? { |v| v[:source_w] == 8 && v[:source_h] == 6 && v[:w] == 8 && v[:h] == 6 }
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_voucher_0].primitives.clear
@@ -7213,7 +7217,7 @@ def test_01ed866_card_and_voucher_use_exact_new_layers_and_cyan_text args, asser
   voucher = args.outputs[:nest_voucher_0].primitives
   assert.equal! 'sprites/nest/resources_01ed866/card/voucher_frame.png', voucher[0][:path]
   assert.true! !voucher.any? { |v| v.is_a?(Hash) && v[:path].to_s.include?('card_layout/frame_') }
-  assert.true! voucher.select { |v| v.is_a?(Hash) && v[:path] == 'sprites/nest/fonts/dinowyde_vertical.png' }.all? { |v| [v[:r], v[:g], v[:b]] == [0, 255, 255] }
+  assert.true! voucher.select { |v| v.is_a?(Hash) && v[:path] == 'sprites/nest/fonts/dinowyde_vertical.png' }.all? { |v| [v[:r], v[:g], v[:b]] == named }
   args.outputs[:nest_scene].primitives.clear
   game.card_back(100, 100, Main::CARD_W, Main::CARD_H)
   assert.true! args.outputs[:nest_scene].primitives.any? { |v| v.is_a?(Hash) && v[:path] == 'sprites/nest/resources_01ed866/card/back.png' }
@@ -9723,4 +9727,34 @@ def test_a_paused_loop_renews_the_lease_instead_of_signing_out args, assert
   game.device_update
   assert.equal! nil, game.instance_variable_get(:@account_token), 'a lost connection still ends the session'
   assert.equal! :account_login, game.instance_variable_get(:@screen)
+end
+
+def test_the_breadcrumb_strip_is_a_solid_black_plate args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  strip = game.breadcrumb_overlay(false).select { |p|
+    p.is_a?(Hash) && [p[:x], p[:y], p[:w], p[:h]] == [0, 16, 30, 704]
+  }
+  assert.equal! 1, strip.length, 'one plate along the left edge'
+  plate = strip.first
+  assert.equal! [0, 0, 0], [plate[:r], plate[:g], plate[:b]], 'black'
+  # Nothing of the screens behind the strip may read through it.
+  assert.equal! 255, plate[:a], 'opaque'
+end
+
+def test_the_card_name_wears_the_palette args, assert
+  game = new_game
+  game.tick args
+  # Whatever palette the screen wears, the name is drawn in its colour.
+  plain = []
+  game.card_vertical_name(plain, 'Mouse')
+  assert.equal! [game.hue_shift_color([0, 255, 255])] * 5, plain.map { |p| [p[:r], p[:g], p[:b]] }
+  # Palette #3 turns it with the rest of the screen.
+  game.instance_variable_set(:@map, {})
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@location_number, 3)
+  shifted = []
+  game.card_vertical_name(shifted, 'Mouse')
+  assert.equal! [[0, 170, 255]] * 5, shifted.map { |p| [p[:r], p[:g], p[:b]] }
 end

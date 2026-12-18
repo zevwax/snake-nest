@@ -61,7 +61,12 @@ module SnakeNestResourceCards
     [(code % 16) * 10 + 1, VERTICAL_FONT_H - (row * 8 + 1) - 6]
   end
 
+  # The name is drawn into the card's own texture, and that texture is built
+  # before the scene pass that recolours the screen, so the colour has to be
+  # rotated here: without this the name kept the documented cyan while the
+  # frame around it moved with the palette.
   def card_vertical_name(primitives, text, color = [0, 255, 255])
+    color = hue_shift_color(color)
     chars = editor_chars(text.to_s)[0, 6].to_a
     return primitives if chars.empty?
     # The blueprint (resources_01ed866/card/card_content_containers_variant_1)
