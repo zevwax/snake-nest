@@ -56,8 +56,18 @@ module SnakeNestSessions
   # The picture of the drop is 48x48 author pixels, drawn at twice its size like
   # every other symbol of the game.
   PROFILE_ART = 'sprites/nest/resources_e43c7cf/screens/main_menu/profile_picture.png'
+  # profile_picture_mask.png is that picture's alpha in white, made by
+  # tools/profile_mask.py: the silhouette the badge paints.
   PROFILE_ART_W = 48
   PROFILE_ICON = PROFILE_ART_W * 2
+  # The picture of the drop is one flat colour, RGB(0, 85, 85), and a sprite is
+  # only ever tinted by multiplication, so it can never come out brighter than
+  # the colour it was drawn in. The badge paints the silhouette instead - the
+  # white mask of the picture's own alpha - with one colour for both the picture
+  # and the tag: RGB(0, 170, 170), and RGB(0, 255, 255) under the cursor.
+  PROFILE_MASK = 'sprites/nest/profile/profile_picture_mask.png'
+  PROFILE_COLOR = [0, 170, 170]
+  PROFILE_HOVER_COLOR = [0, 255, 255]
   PROFILE_TOP = 20
   # Literals: this module is loaded before Main is assembled.
   PROFILE_ICON_Y = 720 - PROFILE_TOP - (PROFILE_ART_W * 2)
@@ -94,27 +104,43 @@ module SnakeNestSessions
     [x, PROFILE_ICON_Y, PROFILE_ICON, PROFILE_ICON]
   end
 
+  # The picture and the tag are one target: the rectangle that holds both of them
+  # and eight pixels of air around them.
+  def profile_badge_rect(icon = profile_icon_rect, width = profile_label_width)
+    left = [icon[0], profile_label_right - width].min
+    top = icon[1] + PROFILE_ICON + 8
+    [left - 8, PROFILE_LABEL_Y - 7, (profile_label_right + 8 - left) + 8,
+     top - (PROFILE_LABEL_Y - 7)]
+  end
+
+  # The cursor over the picture or over the tag lights both of them.
+  def profile_badge_hovered?(badge = profile_badge_rect)
+    x, y, w, h = badge
+    mouse = @args.inputs.mouse
+    mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h
+  end
+
   def profile_menu
     return unless @account_id
     # The drop draws the picture of the profile: a round head and shoulders. It
     # and the username are one hit target, and the picture is centred over the
     # tag instead of sitting at a fixed corner.
     icon = profile_icon_rect
-    scene_primitives << { x: icon[0], y: icon[1], w: PROFILE_ICON, h: PROFILE_ICON,
-                          path: PROFILE_ART, scale_quality_enum: 0 }
     shown_username = profile_label
+    width = shown_username.empty? ? 0 : profile_label_width
+    badge = profile_badge_rect(icon, width)
+    colour = profile_badge_hovered?(badge) ? PROFILE_HOVER_COLOR : PROFILE_COLOR
+    scene_primitives << { x: icon[0], y: icon[1], w: PROFILE_ICON, h: PROFILE_ICON,
+                          path: PROFILE_MASK, r: colour[0], g: colour[1], b: colour[2],
+                          hue_locked: true, scale_quality_enum: 0 }
     unless shown_username.empty?
-      width = profile_label_width
       # The label hangs on the right margin under the icon, so a long name grows
-      # to the left instead of running off the screen.
+      # to the left instead of running off the screen. It wears the colour of the
+      # picture: the two are one badge, not two drawings.
       pixel_grid_text(:nest_profile_text, shown_username, profile_label_right - (width / 2),
-                      PROFILE_LABEL_Y, width + 8, [0, 190, 190])
+                      PROFILE_LABEL_Y, width + 8, colour, locked: true)
     end
-    badge_left = [icon[0], profile_label_right - profile_label_width].min
-    badge_top = icon[1] + PROFILE_ICON + 8
-    @profile_menu_open = !@profile_menu_open if hit?(badge_left - 8, PROFILE_LABEL_Y - 7,
-                                                    (profile_label_right + 8 - badge_left) + 8,
-                                                    badge_top - (PROFILE_LABEL_Y - 7))
+    @profile_menu_open = !@profile_menu_open if hit?(*badge)
     if @profile_menu_open
       rows = sessions_read
       last_page = [((rows.length - 1) / 5).to_i, 0].max

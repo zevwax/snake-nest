@@ -7728,9 +7728,11 @@ def test_the_menu_badge_hangs_on_the_right_margin_with_the_icon_over_it args, as
     tag_centre = left + ((right - left) / 2)
     assert.equal! tag_centre, icon[0] + (Main::PROFILE_ICON / 2), name
     assert.equal! Main::PROFILE_ICON, icon[2], name
-    # The picture of the drop is drawn at twice its 48x48 author size, and it is
-    # the only thing in the badge box: no hand-drawn frame is left.
-    picture = args.outputs[:nest_scene].primitives.grep(Hash).find { |p| p[:path] == Main::PROFILE_ART }
+    # The silhouette of the drop's picture is drawn at twice its 48x48 author
+    # size in the colour of the badge, and it is the only thing in the badge box:
+    # no hand-drawn frame is left.
+    picture = args.outputs[:nest_scene].primitives.grep(Hash).find { |p| p[:path] == Main::PROFILE_MASK }
+    assert.equal! [0, 170, 170], [picture && picture[:r], picture && picture[:g], picture && picture[:b]], name
     assert.true! !!picture, name
     assert.equal! [icon[0], icon[1], Main::PROFILE_ICON, Main::PROFILE_ICON],
                  [picture[:x], picture[:y], picture[:w], picture[:h]], name
@@ -8555,4 +8557,52 @@ def test_every_fire_frame_is_a_two_digit_name args, assert
   # A float tick is cut to a whole frame before it becomes a name: "4.0.png" is a
   # missing sprite, and that was the bug of the wordmark of the menu.
   assert.equal! '04', game.campfire_frame_name_for(12.9)
+end
+
+# The corner badge is one colour: the picture of the profile and the name with
+# its rank are the same RGB(0, 170, 170), and both go RGB(0, 255, 255) under the
+# cursor. The picture itself is a flat RGB(0, 85, 85) art of the drop, so it is
+# painted through the white mask of its silhouette instead of being shown as it
+# is.
+def test_the_badge_of_the_profile_is_one_colour_and_lights_under_the_cursor args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_get(:@account_fields)[:username] = 'snake_test'
+  dim = [0, 170, 170]
+  bright = [0, 255, 255]
+  drawn = lambda do
+    args.outputs[:nest_scene].primitives.clear
+    args.outputs[:nest_profile_text].primitives.clear
+    game.profile_menu
+    icon = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.include?('profile_picture_mask') }
+    tag = args.outputs[:nest_profile_text].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') }
+    [icon, tag]
+  end
+
+  # Nowhere near the badge: the dim colour, on the picture and on every glyph of
+  # the tag.
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
+  icon, tag = drawn.call
+  assert.true! !!icon, 'the picture of the profile is drawn'
+  assert.equal! [96, 96], [icon[:w], icon[:h]]
+  assert.equal! dim, [icon[:r], icon[:g], icon[:b]]
+  assert.true! !tag.empty?, 'the tag of the name and the rank is drawn'
+  assert.equal! [dim], tag.map { |p| [p[:r], p[:g], p[:b]] }.uniq, 'picture and tag are one colour'
+
+  # The cursor over the badge lights both of them.
+  x, y, w, h = game.profile_badge_rect
+  args.inputs.mouse.x = x + (w / 2)
+  args.inputs.mouse.y = y + (h / 2)
+  icon, tag = drawn.call
+  assert.equal! bright, [icon[:r], icon[:g], icon[:b]], 'the picture lights up'
+  assert.equal! [bright], tag.map { |p| [p[:r], p[:g], p[:b]] }.uniq, 'the tag lights up with it'
+
+  # Leaving the badge puts it back.
+  args.inputs.mouse.x = [x - 30, 0].max
+  args.inputs.mouse.y = y + (h / 2)
+  icon, = drawn.call
+  assert.equal! dim, [icon[:r], icon[:g], icon[:b]]
 end

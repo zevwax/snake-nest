@@ -174,8 +174,11 @@ module Main
     end
   end
 
-  def card_pixel_text(primitives, text, center_x, y, max_width, max_scale, color)
-    color = hue_shift_color(color)
+  # `locked:` keeps the colour exactly as given: the palette pass and this call
+  # both rotate a colour towards the hue of the screen, which a badge that has to
+  # be one documented RGB must not do.
+  def card_pixel_text(primitives, text, center_x, y, max_width, max_scale, color, locked: false)
+    color = hue_shift_color(color) unless locked
     chars = editor_chars(text)
     return false unless chars.all? { |c| card_glyph_position(c) }
     return true if chars.empty?
@@ -185,9 +188,11 @@ module Main
     y = y.round
     chars.each_with_index do |char, index|
       source = card_glyph_position(char)
-      primitives << { x: x + index * 6 * scale, y: y, w: 6 * scale, h: 8 * scale,
+      glyph = { x: x + index * 6 * scale, y: y, w: 6 * scale, h: 8 * scale,
         path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0], source_y: 384 - source[1] - 8, source_w: 6, source_h: 8,
         r: color[0], g: color[1], b: color[2], scale_quality_enum: 0 }
+      glyph[:hue_locked] = true if locked
+      primitives << glyph
     end
     true
   end

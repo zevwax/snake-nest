@@ -165,14 +165,14 @@ module Main
     label(center_x, bottom_y + 34, text, 12, color, 1) unless ok
   end
 
-  def pixel_grid_text(target_name, text, center_x, bottom_y, max_width, color)
+  def pixel_grid_text(target_name, text, center_x, bottom_y, max_width, color, locked: false)
     target = @args.outputs[target_name]
     target.w = LOGICAL_W
     target.h = LOGICAL_H
     target.background_color = [0, 0, 0, 0]
     return false if editor_chars(text).length * 12 > max_width
     card_pixel_text(target.primitives, text, center_x.round,
-      bottom_y.round, max_width.round, 2, color)
+      bottom_y.round, max_width.round, 2, color, locked: locked)
   end
 
   def menu_nav_button(x, y, w, h, text, enabled = true)
