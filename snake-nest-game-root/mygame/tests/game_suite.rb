@@ -5049,6 +5049,47 @@ def test_email_banner_preview_shows_the_glitch_voucher args, assert
   assert.equal! 'ПОЛУЧИТЬ ВАУЧЕР ХАКЕР', game.translate('GET HACKER VOUCHER') if game.instance_variable_get(:@language) == 'ru'
 end
 
+def test_email_banner_voucher_answers_the_cursor_without_a_tooltip args, assert
+  game = new_game
+  game.tick args
+  def game.playtime_total; 420; end
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@account_id, 'id')
+  game.instance_variable_set(:@account_confirmed_email, '')
+  game.instance_variable_set(:@tooltip, nil)
+  card_x = Main::REMINDER_X + 12
+  card_y = Main::REMINDER_Y + 4
+  args.inputs.mouse.x = card_x + Main::CARD_W / 2
+  args.inputs.mouse.y = card_y + Main::CARD_H / 2
+  game.password_reminder
+  tilt = game.instance_variable_get(:@card_tilts)["menu:#{card_x}:#{card_y}"]
+  assert.true! !!tilt, 'the reward is drawn from the slot of a living card'
+  assert.true! tilt[2] > 0, 'the voucher lifts under the cursor'
+  assert.equal! nil, game.instance_variable_get(:@tooltip), 'its tooltip would cover the form'
+  8.times { game.password_reminder }
+  lifted = tilt[2]
+  args.inputs.mouse.x = 1200
+  args.inputs.mouse.y = 700
+  8.times { game.password_reminder }
+  assert.true! tilt[2] < lifted, 'the voucher settles back when the cursor leaves'
+  assert.equal! nil, game.instance_variable_get(:@tooltip)
+end
+
+def test_blood_flows_only_when_the_blow_lands_on_a_card args, assert
+  game = new_game
+  game.tick args
+  attacker = [game.make_unit('snake'), nil, nil, nil, nil, nil]
+  game.instance_variable_set(:@enemy_hp, 20)
+  game.clear_blood
+  empty = [nil, nil, nil, nil, nil, nil]
+  game.attack_one(attacker, empty, false, 0)
+  assert.true! game.instance_variable_get(:@enemy_hp) < 20, 'the blow still lands on the player'
+  assert.equal! [], game.instance_variable_get(:@blood_pending), 'an empty slot is not wounded'
+  board = [game.make_unit('alpha'), nil, nil, nil, nil, nil]
+  game.attack_one(attacker, board, false, 0)
+  assert.true! game.instance_variable_get(:@blood_pending).to_a.length > 0, 'a struck card bleeds'
+end
+
 def test_glitch_noise_takes_a_float_seed args, assert
   game = new_game
   game.tick args

@@ -49,11 +49,10 @@ module SnakeNestAccount
                     REMINDER_Y + REMINDER_H - 34, REMINDER_W - 12, [0, 220, 220])
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
     # The reward is a voucher, not a foil of the collection: the art shows the
-    # voucher the linked address grants.
-    old_tooltip = @tooltip
+    # voucher the linked address grants. It still answers the cursor like any
+    # card - only its tooltip would cover the very form it is advertising.
     voucher(REMINDER_X + 12, REMINDER_Y + 4, 'glitch_hacker', Main::CARD_W, Main::CARD_H,
-            true, false, :email_hacker_preview)
-    @tooltip = old_tooltip
+            true, false, :email_hacker_preview, false)
     account_text_input if @account_focus == :email
     label(REMINDER_X + 122, REMINDER_Y + 110, 'Email:', 13, [0, 220, 220])
     editor_draw(:email, REMINDER_X + 122, REMINDER_Y + 62, 272, 34, 26)

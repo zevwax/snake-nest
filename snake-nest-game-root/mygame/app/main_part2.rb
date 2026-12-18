@@ -1489,7 +1489,8 @@ module Main
     else
       damage.times { @net_wounds << { lane: target_lane, target: other == 'me' ? :me : :enemy } }
     end
-    if damage > 0
+    # Blood belongs to a wound: a blow into an empty slot draws nothing at all.
+    if victim && damage > 0
       seat = @net_view && @net_view['player']
       blood_from_slots(online_visual_lane(seat, lane), side == 'me' ? PLAYER_ROW_Y : ENEMY_ROW_Y,
                        online_visual_lane(seat, target_lane), side == 'me' ? ENEMY_ROW_Y : PLAYER_ROW_Y)
@@ -2020,7 +2021,8 @@ module Main
     else
       @enemy_hp -= damage
     end
-    if damage > 0
+    # Blood belongs to a wound: a blow into an empty slot draws nothing at all.
+    if victim && damage > 0
       blood_from_slots(lane, enemy_side ? ENEMY_ROW_Y : PLAYER_ROW_Y,
                        target_lane, enemy_side ? PLAYER_ROW_Y : ENEMY_ROW_Y)
     end

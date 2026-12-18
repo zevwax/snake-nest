@@ -246,7 +246,10 @@ module Main
   end
 
   # A voucher identifies the card it grants; it is not itself a foil card.
-  def voucher(x, y, id, w = 100, h = 180, hoverable = true, immortal = false, render_index = nil)
+  # A voucher answers the cursor exactly as a card does - the same eased lift
+  # and tilt of its own slot - while the tooltip plate stays optional: the email
+  # reminder wants the living card without the popup over its form.
+  def voucher(x, y, id, w = 100, h = 180, hoverable = true, immortal = false, render_index = nil, tooltip = true)
     return unless CARDS[id]
     w, h = CARD_W, CARD_H
     @card_index ||= 0
@@ -260,9 +263,24 @@ module Main
       card_pixel_text(p, value, vx, vy, 18, 1, [0, 255, 255])
     end
     mouse = @args.inputs.mouse
-    @tooltip = { id: id, key: card_slot_key(x, y), x: mouse.x, y: mouse.y, immortal: immortal, rect: [x, y, w, h] } if hoverable && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !@drag
+    key = card_slot_key(x, y)
+    hovered = hoverable && !@drag && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h
+    @tooltip = { id: id, key: key, x: mouse.x, y: mouse.y, immortal: immortal, rect: [x, y, w, h] } if hovered && tooltip
+    @card_tilts ||= {}
+    tilt = hoverable ? (@card_tilts[key] ||= [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0]
+    dx = hovered ? (mouse.x - (x + w / 2.0)) / (w / 2.0) : 0.0
+    dy = hovered ? (mouse.y - (y + h / 2.0)) / (h / 2.0) : 0.0
+    tilt[0] += (dx - tilt[0]) * 0.20
+    tilt[1] += (dy - tilt[1]) * 0.20
+    tilt[2] += ((hovered ? 1.0 : 0.0) - tilt[2]) * 0.20
     p.each { |primitive| hue_shift_sprite!(primitive) }
-    scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, scale_quality_enum: 0 }
+    if tilt[2] < 0.001
+      # A resting voucher is a plain blit on the slot it was given; only a
+      # lifted one has to be projected, and that pass snaps to the art grid.
+      scene_primitives << { x: x, y: y, w: w, h: h, path: target_name, scale_quality_enum: 0 }
+    else
+      card_draw(target_name, x, y + 6 * tilt[2], w, h, tilt, [255, 255, 255], 0.0)
+    end
   end
 
   # A tooltip belongs to one card slot, not to a card id: the same card can sit
