@@ -294,15 +294,30 @@ module SnakeNestResourceCards
               scale: ['scale', 'scales'], wound: ['wound', 'wounds'], die: ['die', 'dice'] },
     'ru' => { cost: 'Стоимость', power: 'Сила', health: 'Здоровье', deals: 'наносит',
               rolled: 'выпадает при розыгрыше', from: 'от', to: 'до',
-              scale: ['чешуйка', 'чешуйки'], wound: ['рану', 'раны'], die: ['кубик', 'кубика'] }
+              scale: ['пластина', 'пластины', 'пластин'], wound: ['рану', 'раны', 'ран'],
+              die: ['кубик', 'кубика', 'кубиков'] }
   }.freeze
 
   def tooltip_words
     TOOLTIP_WORDS[@language == 'ru' ? 'ru' : 'en']
   end
 
+  # One plate, two plates, five plates: Russian needs the third form for the
+  # counts that end in 0, 5 to 9 and the teens, and a tooltip of a card that
+  # costs nothing reads «0 пластин», not «0 пластины».
   def tooltip_count(count, forms)
-    "#{count} #{count == 1 ? forms[0] : forms[1]}"
+    number = count.to_i
+    tens = number % 100
+    word = if tens >= 11 && tens <= 14
+             forms[2] || forms[1]
+           elsif number % 10 == 1
+             forms[0]
+           elsif number % 10 >= 2 && number % 10 <= 4
+             forms[1]
+           else
+             forms[2] || forms[1]
+           end
+    "#{count} #{word}"
   end
 
   def tooltip_stat_lines(tip, data)

@@ -218,7 +218,7 @@ module SnakeNestBattlePhases
     return unless skip
     alpha = phase_skip_alpha((skip[:elapsed] || 0).to_i)
     return if alpha <= 0.01
-    name = @language == 'ru' ? 'Сгорание чешуек' : 'Scales burn'
+    name = @language == 'ru' ? 'Сгорание пластин' : 'Scales burn'
     row = skip[:owner] == :enemy ? 4 : 9
     tone = (220 * alpha).round
     caption_x = 188 + editor_chars(name).length * 12 + 12
@@ -234,7 +234,7 @@ module SnakeNestBattlePhases
       opening_arm_phase_beat((idx + 5) % 10)
     end
     lines = if @language == 'ru'
-      ['+2 чешуйки', 'Розыгрыш карт', 'Взять 1 карту', 'Карты атакуют', 'Сгорание чешуек']
+      ['+2 пластины', 'Розыгрыш карт', 'Взять 1 карту', 'Карты атакуют', 'Сгорание пластин']
     else
       ['+2 Scales', 'Play cards', 'Draw 1 card', 'Cards attack', 'Scales burn']
     end
@@ -314,6 +314,8 @@ module SnakeNestBattlePhases
   def phase_beat_running?
     anim = @phase_anim
     return false unless anim
+    # The opening has no row to travel to, so no beat can own it.
+    return false if opening_intro?
     return true if anim[:elapsed].to_i < phase_beat_ticks(anim)
     anim[:dark].to_f > 0.01
   end

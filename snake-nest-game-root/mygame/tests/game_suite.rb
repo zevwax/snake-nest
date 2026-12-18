@@ -753,7 +753,7 @@ def test_offline_drag_highlights_only_legal_destinations args, assert
   game.render_battle_drop_captions
   assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'Slot' && p[:r] == 255 && p[:g] == 0 }
   game.instance_variable_set(:@language, 'ru')
-  assert.equal! 'чешуек', game.translate('scales')
+  assert.equal! 'пластин', game.translate('scales')
   assert.equal! 'сброса', game.translate('discard')
   game.instance_variable_set(:@energy, 1)
   assert.equal! [:siren, :occupied, :energy, :siren, nil], game.battle_drop_targets.map { |target| target[:reason] }
@@ -1539,7 +1539,7 @@ def test_localization_and_custom_font args, assert
   assert.equal! 'PLAY', game.translate('PLAY')
   game.instance_variable_set(:@language, 'ru')
   assert.equal! 'ИГРАТЬ', game.translate('PLAY')
-  assert.equal! 'ЧЕШУЙКИ ВРАГА  2', game.translate('ENEMY SCALES  2')
+  assert.equal! 'ПЛАСТИНЫ ВРАГА  2', game.translate('ENEMY SCALES  2')
   assert.equal! 'Ячейка занята', game.translate('Lane occupied')
   assert.equal! 'Простой змей без сигила.', game.translate('A simple snake. No sigil.')
   args.outputs[:nest_scene].primitives.clear
@@ -6086,7 +6086,7 @@ end
 def test_skipped_burn_shows_its_caption_on_the_phase_row args, assert
   [
     ['en', 'Scales burn', 'skipped'],
-    ['ru', 'Сгорание чешуек', 'пропускается']
+    ['ru', 'Сгорание пластин', 'пропускается']
   ].each do |language, name, word|
     game = new_game
     game.tick args
@@ -9555,9 +9555,59 @@ def test_the_surrender_panel_and_the_audited_captions_speak_russian args, assert
   game.breadcrumb_text('HUNT', 100, [0, 170, 170])
   texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
   assert.true! texts.include?('ОХОТА'), 'the crumb of the hunt reads ОХОТА'
+  # The tooltip of the campfire node goes through the wrap that draws it, so the
+  # whole line is read off the translated text.
+  lines = game.tooltip_wrap_block({ text: SnakeNestMapScreen::NODE_TEXTS['Campfire'] }, 500)[:lines]
+  assert.true! lines.join(' ').include?('костре'), 'the campfire node speaks Russian'
+  assert.equal! [], lines.join(' ').scan(/[A-Za-z]{3,}/), 'no English words in the node tooltip'
   # English keeps every word as it is.
   game.set_language('en')
   pairs.each_key do |english|
     assert.equal! english, game.translate(english), "#{english} stays English"
   end
+end
+
+# A battle that ended while the list was still travelling leaves its beat owed.
+# The opening of the next battle draws no phase row, so nothing advanced that
+# beat: the queue waited for it for ever and the cards were never dealt - no
+# hands, no dice, no first player, until the game was restarted.
+def test_a_battle_still_deals_after_a_beat_was_left_behind args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.instance_variable_set(:@phase_anim, { index: 3, position: 3.0, from: 0.0, target: 3.0,
+                                             elapsed: 0, span: SnakeNestBattlePhases::PHASE_SLIDE_TICKS, dark: 1.0 })
+  game.start_battle
+  260.times { game.update_battle_animation }
+  assert.equal! 4, game.instance_variable_get(:@hand).length, 'the hand of the player is dealt'
+  assert.equal! 4, game.instance_variable_get(:@enemy_hand).length, 'the hand of the opponent is dealt'
+  assert.equal! false, game.opening_intro?, 'the dice have landed'
+  assert.true! !game.battle_phase_index.nil?, 'the list points at the first phase'
+end
+
+# The scales of the Russian interface are plates: the phase list, the messages
+# and the tooltips all say пластина, not чешуйка.
+def test_the_scales_of_the_russian_ui_are_plates args, assert
+  game = new_game
+  game.tick args
+  game.set_language('ru')
+  assert.equal! 'Недостаточно пластин.', game.translate('Not enough scales this turn.')
+  assert.equal! 'Твой ход. У тебя 2 пластины.', game.translate('Your turn. You have 2 scales.')
+  assert.equal! 'ПЛАСТИНЫ ВРАГА  2', game.translate('ENEMY SCALES  2')
+  # A count of a plate takes its form from the number: 0 пластин, 1 пластина,
+  # 2 пластины, 5 пластин, 12 пластин, 21 пластина.
+  forms = ['пластина', 'пластины', 'пластин']
+  ['0 пластин', '1 пластина', '2 пластины', '5 пластин', '12 пластин', '21 пластина'].each do |expected|
+    assert.equal! expected, game.tooltip_count(expected.split(' ')[0].to_i, forms)
+  end
+  # The rows of the phase list say plates as well.
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [])
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_phases
+  texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
+  assert.true! texts.include?('+2 пластины'), 'the row of the scales says plates'
+  assert.true! texts.include?('Сгорание пластин'), 'the burn row says plates'
+  assert.true! texts.none? { |text| text.to_s.include?('чешуй') }, 'no scales are left in the Russian list'
 end

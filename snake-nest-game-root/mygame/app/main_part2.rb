@@ -1944,6 +1944,10 @@ module Main
     @phase_draw_choice = false
     @phase_attack_enemy = false
     @phase_hold = nil
+    # A beat the battle that just ended had not finished must not hold the queue
+    # of this one: the opening draws no phase row, so nothing would advance the
+    # beat and the cards would never be dealt.
+    @phase_anim = nil
     @draw_deny_at = nil
     @draw_deny_held = nil
     count_started_battle
