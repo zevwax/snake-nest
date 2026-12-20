@@ -417,12 +417,16 @@ module Main
       # Taking the card comes first; a hand drag only flashes the deck slot red.
       draw_deny_check if phase_draw_choice?
     end
+    flying = hand_drop_flight_index
     @hand.each_with_index do |entry, i|
+      # The card the turn draws is drawn by its own flight until it lands.
+      next if flying && i == flying
       x = hand_card_x(i, @hand.length)
       id = card_id(entry)
       foil = card_foil?(entry)
       card(x, PLAYER_HAND_Y, id, foil, false, CARD_W, CARD_H, nil, true, entry) unless reserve_drag_render_slot?(:offline_hand, i)
     end
+    render_hand_drop
     render_battle_drop_captions
     render_battle_hand_targets
     finish_card_drag

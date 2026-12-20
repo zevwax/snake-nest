@@ -9758,3 +9758,96 @@ def test_the_card_name_wears_the_palette args, assert
   game.card_vertical_name(shifted, 'Mouse')
   assert.equal! [[0, 170, 255]] * 5, shifted.map { |p| [p[:r], p[:g], p[:b]] }
 end
+
+def test_a_battle_keeps_one_plate_for_every_tooltip args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_tooltip_box
+  box = SnakeNestResourceCards::BATTLE_TOOLTIP
+  plate = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == SnakeNestResourceCards::TOOLTIP_SHEET }
+  assert.true! !plate.empty?, 'the plate of the table is drawn while nothing is hovered'
+  assert.equal! box[0], plate.map { |p| p[:x] }.min
+  assert.equal! box[0] + box[2], plate.map { |p| p[:x] + p[:w] }.max
+  assert.equal! box[1], plate.map { |p| p[:y] }.min
+  assert.equal! box[1] + box[3], plate.map { |p| p[:y] + p[:h] }.max
+  # A tooltip of a card fills that same plate, wherever the card stands.
+  [[0, 0], [1100, 600]].each do |origin|
+    args.outputs[:nest_scene].primitives.clear
+    game.resource_render_tooltip({ id: 'mouse', key: 'battle', x: origin[0], y: origin[1],
+                                   rect: [origin[0], origin[1], Main::CARD_W, Main::CARD_H] })
+    slices = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == SnakeNestResourceCards::TOOLTIP_SHEET }
+    assert.equal! [box[0], box[1] + box[3]],
+                  [slices.map { |p| p[:x] }.min, slices.map { |p| p[:y] + p[:h] }.max]
+    assert.equal! box[3], slices.map { |p| p[:y] + p[:h] }.max - slices.map { |p| p[:y] }.min
+    # The title and the body of the card sit inside the plate.
+    glyphs = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') }
+    assert.true! !glyphs.empty?, 'the plate is filled with the card it stands for'
+    assert.true! glyphs.all? { |g| g[:y] >= box[1] && g[:y] + g[:h] <= box[1] + box[3] }
+  end
+  # Every other screen keeps the tooltip that follows its object.
+  game.instance_variable_set(:@screen, :map)
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_tooltip_box
+  assert.equal! 0, args.outputs[:nest_scene].primitives.length
+end
+
+def test_a_deck_card_let_go_over_the_hand_lands_before_the_turn_starts args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@hand, [{ id: 'alpha' }])
+  game.instance_variable_set(:@draw, [{ id: 'snake' }, { id: 'double' }])
+  game.instance_variable_set(:@player, Array.new(6))
+  game.instance_variable_set(:@enemy, Array.new(6))
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@animation, nil)
+  assert.true! game.begin_hand_drop(:main, [500, 300])
+  hand = game.instance_variable_get(:@hand)
+  # The hand takes the card on the tick of the release, so it makes room at once.
+  assert.equal! 2, hand.length
+  assert.equal! 'snake', game.card_id(hand.last)
+  assert.equal! 1, game.instance_variable_get(:@draw).length, 'the card left the deck'
+  # Nothing of the turn is queued while the card is still in the air.
+  assert.equal! [], game.instance_variable_get(:@animation_queue)
+  assert.true! game.battle_busy?, 'the table waits for the card'
+  # The flying card is the last of the hand, and only the flight draws it.
+  assert.equal! 1, game.hand_drop_flight_index
+  flight = game.instance_variable_get(:@hand_drop_flight)
+  game.update_hand_drop
+  assert.true! flight[:elapsed] < Main::HAND_DROP_TICKS
+  assert.equal! [], game.instance_variable_get(:@animation_queue)
+  (Main::HAND_DROP_TICKS - 1).times { game.update_hand_drop }
+  assert.equal! nil, game.instance_variable_get(:@hand_drop_flight), 'the card has landed'
+  assert.equal! nil, game.hand_drop_flight_index
+  queued = game.instance_variable_get(:@animation_queue).map { |step| step[:type] }
+  assert.true! queued.include?(:enemy_begin), 'the turn starts after the landing, not before'
+  assert.equal! 2, hand.length, 'the card stays in the hand'
+end
+
+def test_the_card_let_go_over_the_hand_is_drawn_only_by_its_flight args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@hand, [{ id: 'alpha' }, { id: 'snake' }])
+  game.instance_variable_set(:@hand_drop_flight, { source: :main, entry: { id: 'snake' }, x: 500, y: 300, elapsed: 0 })
+  target = :nest_card_120
+  card_x = lambda do
+    args.outputs[:nest_scene].primitives.clear
+    game.render_hand_drop
+    blit = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == target }
+    blit && blit[:x]
+  end
+  # It leaves from under the cursor, not from the pile.
+  assert.equal! 500, card_x.call
+  game.instance_variable_get(:@hand_drop_flight)[:elapsed] = Main::HAND_DROP_TICKS / 2
+  midway = card_x.call
+  hand_slot = game.hand_card_x(1, 2)
+  assert.true! midway > 500 && midway < hand_slot, 'the card travels towards its slot'
+  # The hand does not draw it twice while it is in the air.
+  assert.equal! 1, game.hand_drop_flight_index
+  game.instance_variable_set(:@hand_drop_flight, nil)
+  assert.equal! nil, game.hand_drop_flight_index
+  assert.equal! nil, card_x.call
+end

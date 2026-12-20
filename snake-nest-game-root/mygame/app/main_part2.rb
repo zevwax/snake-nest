@@ -1025,6 +1025,9 @@ module Main
     pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil, false, player_discard_entry)
     battle_blueprint_captions(enemy_name, enemy_rubies, player_rubies)
     battle_blueprint_tokens(enemy_hp, player_hp, enemy_energy, player_energy, enemy_max_hp, player_max_hp)
+    # The plate of every tooltip of the table: it is part of the table, so it is
+    # drawn here, under the content a hover fills it with.
+    battle_tooltip_box
   end
 
   def point_in?(point, x, y, w, h)
@@ -1135,7 +1138,10 @@ module Main
       return false unless point_in?(up, HAND_LEFT, PLAYER_HAND_Y, HAND_RIGHT - HAND_LEFT, CARD_H)
       side = d[:kind] == :offline_side_deck || d[:kind] == :online_side_deck
       if @screen == :battle && !battle_busy? && (d[:kind] == :offline_main_deck || d[:kind] == :offline_side_deck)
-        result = end_turn(side ? :side : :main)
+        # The card the turn draws is the card that was let go: it keeps flying
+        # from under the cursor into the slot the hand has already made for it,
+        # and the turn itself starts when it lands.
+        result = begin_hand_drop(side ? :side : :main, [up.x - d[:dx].to_i, up.y - d[:dy].to_i])
         @phase_draw_choice = false if result
         return !!result
       elsif @screen == :online_battle && @net_view && @net_view['status'] == 'playing' && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving && (d[:kind] == :online_main_deck || d[:kind] == :online_side_deck)
@@ -2099,7 +2105,75 @@ module Main
   end
 
   def battle_busy?
-    !!@animation || (@animation_queue && !@animation_queue.empty?)
+    !!@animation || !!@hand_drop_flight || (@animation_queue && !@animation_queue.empty?)
+  end
+
+  # A card of a deck let go over the hand is the card the turn draws. The hand
+  # takes it on the tick of the release, so it makes room for it at once, while
+  # the card itself travels from the cursor to its own new slot; the turn - the
+  # attacks, the phases, the enemy - starts only once it has landed.
+  HAND_DROP_TICKS = 22
+  # A render target of its own for the flight, taken from the boarded ones: a
+  # target that is new to the engine shows its missing-texture grid for a frame,
+  # and the identity has to stay the same for all the ticks of the flight.
+  HAND_DROP_TARGET = 120
+
+  def begin_hand_drop(source, from)
+    return false unless [:main, :side].include?(source)
+    return false if battle_busy? || @transition
+    entry = source == :side ? { id: 'mouse', foil: false } : @draw.first
+    return false unless entry
+    @draw.shift unless source == :side
+    card = copy_run_card(entry) || { id: card_id(entry), foil: card_foil?(entry) }
+    @hand << card
+    @hand_drop_flight = { source: source, entry: card, x: from[0].to_i, y: from[1].to_i, elapsed: 0 }
+    @selected = nil
+    @message = 'Drag a card onto an empty lane.'
+    @battle_message_error = false
+    true
+  end
+
+  def update_hand_drop
+    flight = @hand_drop_flight
+    return unless flight
+    flight[:elapsed] += 1
+    return if flight[:elapsed] < HAND_DROP_TICKS
+    @hand_drop_flight = nil
+    play_card_sound
+    end_turn_after_draw
+  end
+
+  # Everything a turn does once its card is in the hand: the queue of attacks and
+  # phases, exactly as it always ran, just not on the tick of the release.
+  def end_turn_after_draw
+    @selected = nil
+    @message = 'Resolving attacks...'
+    @battle_message_error = false
+    queue_attacks(:player)
+    @animation_queue << { type: :collect_wounds, side: :player, duration: 1 }
+    @animation_queue << { type: :phase_burn, owner: :player, duration: SnakeNestBattlePhases::BURN_PHASE_TICKS }
+    @animation_queue << { type: :enemy_begin, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
+    @animation_queue << { type: :enemy_plan, duration: 1 }
+    @animation_queue << { type: :enemy_play, duration: 36 }
+    @animation_queue << { type: :enemy_phase, duration: 1 }
+  end
+
+  # The hand already holds the drawn card, so the slot it owns is reserved: the
+  # flight must not ask for another one.
+  def hand_drop_flight_index
+    @hand_drop_flight ? @hand.length - 1 : nil
+  end
+
+  def render_hand_drop
+    flight = @hand_drop_flight
+    return unless flight
+    t = [[flight[:elapsed].to_f / HAND_DROP_TICKS, 0].max, 1].min
+    eased = 1.0 - (1.0 - t) ** 3
+    to_x = hand_card_x(@hand.length - 1, @hand.length)
+    x = flight[:x] + (to_x - flight[:x]) * eased
+    y = flight[:y] + (PLAYER_HAND_Y - flight[:y]) * eased
+    card(x, y, card_id(flight[:entry]), card_foil?(flight[:entry]), false, CARD_W, CARD_H,
+         nil, false, flight[:entry], nil, HAND_DROP_TARGET)
   end
 
   def queue_draw(front = false, source = :main)
@@ -2142,6 +2216,7 @@ module Main
   end
 
   def update_battle_animation
+    update_hand_drop
     update_scale_flights
     update_board_exits
     @hp_pulse -= 1 if @hp_pulse && @hp_pulse > 0

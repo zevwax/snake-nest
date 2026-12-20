@@ -224,14 +224,17 @@ module SnakeNestResourceCards
 
   # Every line is centred in the container of the plate. A block that carries an
   # icon keeps its lines to the right of the icon, and a description that is a
-  # list rather than a sentence is passed in left aligned.
-  def tooltip_body(x, top, blocks, width = TOOLTIP_WRAP_W, centred = true, _height = nil)
+  # list rather than a sentence is passed in left aligned. A plate of a fixed
+  # height drops the ink that would leave it instead of growing over the board it
+  # explains, so a battle can keep one plate of one size for every tooltip.
+  def tooltip_body(x, top, blocks, width = TOOLTIP_WRAP_W, centred = true, height = nil)
     at = TOOLTIP_BODY_INK
     blocks.each do |block|
-      height = tooltip_block_height(block)
+      block_h = tooltip_block_height(block)
       ink = TOOLTIP_TEXT_H + ((block[:lines].length - 1) * TOOLTIP_LINE)
       text_x = x + TOOLTIP_INSET
       if block[:icon]
+        next if height && at + TOOLTIP_ICON > height - TOOLTIP_TAIL
         scene_primitives << { x: text_x, y: top - at - TOOLTIP_ICON, w: TOOLTIP_ICON, h: TOOLTIP_ICON,
           path: block[:icon], scale_quality_enum: 0 }
         text_x += TOOLTIP_ICON + 8
@@ -239,8 +242,9 @@ module SnakeNestResourceCards
       # The ink of a line starts five pixels under the distance its label is
       # given, so a row is placed by the top of its own ink and never by the
       # size of the cell around it.
-      ink_top = at + ((height - ink) / 2).to_i
+      ink_top = at + ((block_h - ink) / 2).to_i
       block[:lines].each_with_index do |line, index|
+        next if height && ink_top + (index * TOOLTIP_LINE) + TOOLTIP_TEXT_H > height - TOOLTIP_TAIL
         y = top - ink_top - (index * TOOLTIP_LINE) + 5
         if centred && !block[:icon]
           label(x + (width / 2.0), y, line, 13, [0, 190, 190], 1)
@@ -248,7 +252,7 @@ module SnakeNestResourceCards
           label(text_x, y, line, 13, [0, 190, 190])
         end
       end
-      at += height + TOOLTIP_BLOCK_GAP
+      at += block_h + TOOLTIP_BLOCK_GAP
     end
   end
 
@@ -359,6 +363,23 @@ module SnakeNestResourceCards
     blocks
   end
 
+  # A battle keeps one plate for every tooltip. It stands in the empty corner of
+  # the table, always in the same place and always the same size, and it is drawn
+  # empty while nothing is under the pointer: a plate that followed the cursor
+  # would cover the board it is explaining.
+  BATTLE_TOOLTIP = [806, 196, 470, 308].freeze
+
+  def battle_tooltip_plate?
+    @screen == :battle || @screen == :online_battle
+  end
+
+  # The empty plate of a battle, drawn under the content of any tooltip.
+  def battle_tooltip_box
+    return unless battle_tooltip_plate?
+    x, y, w, h = BATTLE_TOOLTIP
+    tooltip_plate(x, y + h, w, h)
+  end
+
   def resource_render_tooltip(tip)
     # Remember the plate so the pointer can travel into it without dropping the
     # tooltip (and the opposing card flip) on the way.
@@ -369,7 +390,13 @@ module SnakeNestResourceCards
     title = Main::CARDS[tip[:id]][:name]
     width = tooltip_width(title, blocks)
     height = tooltip_content_height(blocks)
-    if tip[:rect]
+    if battle_tooltip_plate?
+      bx, by, bw, bh = BATTLE_TOOLTIP
+      x = bx
+      y = by + bh
+      width = bw
+      height = bh
+    elsif tip[:rect]
       x, y = tooltip_position(tip[:rect], width, height)
     else
       x = [[tip[:x] + 16, 0].max, [Main::LOGICAL_W - width - 10, 0].max].min
