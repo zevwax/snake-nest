@@ -9972,3 +9972,39 @@ def test_a_lost_hunt_keeps_the_card_of_the_box args, assert
   assert.equal! 'next battle contains a new enemy', game.next_box_caption, 'and the words are the promise again'
   assert.true! game.next_box_playable?
 end
+
+def test_the_snow_drifts_with_the_camera_and_never_stutters args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@map, {})
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@location_number, 1)
+  right = SnakeNestBackgroundCamera.offset_at(16)
+  left = SnakeNestBackgroundCamera.offset_at(0)
+  # The panorama of the drop runs leftwards while the camera turns right.
+  assert.true! right < left, 'the camera of this sample turns right'
+  # A flake of the far layer and one of the near layer both travel left when the
+  # camera turns right, and the near one travels further.
+  drift = [4, 5].map do |index|
+    game.snow_flake_position(index, 240, right)[:x] - game.snow_flake_position(index, 240, left)[:x]
+  end
+  assert.true! drift.all? { |value| value < 0 }, 'a right turn carries the snow to the left'
+  assert.true! drift[1].abs > drift[0].abs, 'the near layer travels further than the far one'
+  assert.equal! ((right - left) * SnakeNestHue::SNOW_PARALLAX[4 % 3]).round(6), drift[0].round(6)
+  assert.equal! ((right - left) * SnakeNestHue::SNOW_PARALLAX[5 % 3]).round(6), drift[1].round(6)
+  # Nothing is pressed onto whole pixels: every flake falls its own speed every
+  # tick, instead of a pixel every other tick and nothing in between.
+  [0.5, 1.0, 1.5].each_with_index do |speed, index|
+    step = game.snow_flake_position(index, 241, 0.0)[:y] - game.snow_flake_position(index, 240, 0.0)[:y]
+    assert.equal! (-speed).round(6), step.round(6), "flake #{index} falls #{speed} a tick"
+  end
+  flakes = game.snow_flakes(240)
+  assert.equal! SnakeNestHue::SNOW_FLAKES, flakes.length
+  assert.true! flakes.all? { |flake| flake[:y].is_a?(Float) && flake[:x].is_a?(Float) },
+              'the flakes are drawn between the pixels'
+  # The clock of the flakes is the clock of the scenery: a paused background
+  # keeps them where they are instead of sawing them sideways every six ticks.
+  frozen = game.snow_flakes(240).map { |flake| flake[:x] }
+  again = game.snow_flakes(240).map { |flake| flake[:x] }
+  assert.equal! frozen, again
+end

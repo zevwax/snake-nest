@@ -216,28 +216,40 @@ module SnakeNestHue
     hue_shift_degrees != SNOW_SHIFT
   end
 
-  def snow_flakes(frame_index = 0)
-    return nil unless snow_visible?
-    tick = Kernel.tick_count
-    camera = SnakeNestBackgroundCamera.offset_at(frame_index.to_f + (tick % 6) / 6.0)
-    tint = hue_shift_tint || [255, 255, 255]
-    flakes = []
-    SNOW_FLAKES.times do |i|
-      drift = 1 + (i % 3)
-      y = (720 - ((i * 97 + tick * drift) * SNOW_FALL % 760)).round
-      wobble = (Math.sin(((tick + (i * 31)) / 70.0)) * 24).round +
-               (Math.sin(((tick + (i * 17)) / 23.0)) * 6).round
-      parallax = SNOW_PARALLAX[i % SNOW_PARALLAX.length]
-      x = ((i * 137) + wobble - (camera * parallax)).round % 1280
-      flakes << { x: x, y: y, w: SNOW_SIZE, h: SNOW_SIZE,
-                  path: SNOW_SPRITE_ROOT + SNOW_SPRITES[i % SNOW_SPRITES.length],
-                  r: tint[0], g: tint[1], b: tint[2], a: 235, scale_quality_enum: 0 }
-    end
-    flakes
+  # One flake at one moment. The camera carries a flake the way it carries a
+  # layer standing in front of the scenery: a turn to the right (the camera of
+  # the panorama falling) moves every flake left, and a near layer moves further
+  # than a far one. Nothing is rounded: half a pixel a tick is a smooth fall,
+  # while a flake pressed onto whole pixels moves one pixel every other tick and
+  # visibly stutters.
+  def snow_flake_position(index, tick, camera = 0.0)
+    speed = SNOW_FALL * (1 + (index % 3))
+    fall = ((index * 97) + (tick * speed)) % 760
+    wobble = Math.sin((tick + (index * 31)) / 70.0) * 24 +
+             Math.sin((tick + (index * 17)) / 23.0) * 6
+    parallax = SNOW_PARALLAX[index % SNOW_PARALLAX.length]
+    x = ((index * 137) + wobble + (camera * parallax)) % 1280
+    { x: x, y: 720 - fall }
   end
 
-  def render_snow(frame_index = 0)
-    flakes = snow_flakes(frame_index)
+  # The clock is the one the scenery uses, so the flakes and the panorama move
+  # together: a background that is paused - the battle of a hunt - holds the snow
+  # in place instead of sawing it sideways every six ticks.
+  def snow_flakes(animation_tick = 0)
+    return nil unless snow_visible?
+    tick = Kernel.tick_count
+    camera = SnakeNestBackgroundCamera.offset_at(animation_tick.to_f / 6.0)
+    tint = hue_shift_tint || [255, 255, 255]
+    SNOW_FLAKES.times.map do |i|
+      at = snow_flake_position(i, tick, camera)
+      { x: at[:x], y: at[:y], w: SNOW_SIZE, h: SNOW_SIZE,
+        path: SNOW_SPRITE_ROOT + SNOW_SPRITES[i % SNOW_SPRITES.length],
+        r: tint[0], g: tint[1], b: tint[2], a: 235, scale_quality_enum: 0 }
+    end
+  end
+
+  def render_snow(animation_tick = 0)
+    flakes = snow_flakes(animation_tick)
     return unless flakes
     flakes.each { |flake| @args.outputs.primitives << flake }
   end
@@ -330,7 +342,7 @@ module SnakeNestHue
   end
 
   # One call for both halves of the sky: the palette picks the weather.
-  def render_weather(frame_index = 0)
-    snow_visible? ? render_snow(frame_index) : render_fog
+  def render_weather(animation_tick = 0)
+    snow_visible? ? render_snow(animation_tick) : render_fog
   end
 end
