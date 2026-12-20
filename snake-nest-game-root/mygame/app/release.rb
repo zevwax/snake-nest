@@ -7,7 +7,7 @@ module SnakeNestRelease
   # It is not the published version: public.snake_nest_release.latest_version is
   # the operator's lv, a separate number moved only by /lv+ and /lvXXXX. A build
   # may start an online match when its number is not below that row (wv >= lv).
-  CLIENT_VERSION = 36
+  CLIENT_VERSION = 37
 
   def release_setup
     @release_latest = nil
