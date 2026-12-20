@@ -6522,14 +6522,14 @@ def test_glossary_card_choices_have_exactly_one_unknown_and_only_reveal_when_vis
   assert.equal! 0, game.glossary_choice_cards.count { |id| !game.glossary_seen.include?(id) }
 end
 
-def test_glossary_offline_enemy_deck_has_at_most_one_unseen_card args, assert
+def test_glossary_offline_enemy_deck_holds_no_ordinary_stranger args, assert
   game = new_game
   game.tick args
+  # A stranger comes through the next box of the run, never out of the draw.
   100.times do
     deck = game.glossary_offline_enemy_deck
     unknown = deck.select { |id| !game.glossary_seen.include?(id) }
-    assert.equal! 1, unknown.length
-    assert.true! (unknown & SnakeNestGlossary::GLOSSARY_SPECIAL).empty?
+    assert.equal! 0, unknown.length
   end
   game.instance_variable_set(:@glossary_seen, Main::CARDS.keys.dup)
   assert.equal! 0, game.glossary_offline_enemy_deck.count { |id| !game.glossary_seen.include?(id) }

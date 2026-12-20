@@ -40,13 +40,11 @@ module SnakeNestGlossary
     known = ['snake', 'double', 'alpha'] if known.empty?
     if difficulty_key(difficulty) == :expert
       # Only the best opponent reaches for its own, harder cards.
-      deck = (known + known + EXPERT_ENEMY_CARDS.sample(EXPERT_ENEMY_CARDS_IN_DECK) + ['snake']).shuffle
-      deck.insert(rand(deck.length + 1), unseen.sample) unless unseen.empty?
-      return deck
+      return (known + known + EXPERT_ENEMY_CARDS.sample(EXPERT_ENEMY_CARDS_IN_DECK) + ['snake']).shuffle
     end
-    deck = (known + known + ['snake', 'snake']).shuffle
-    deck.insert(rand(deck.length + 1), unseen.sample) unless unseen.empty?
-    deck
+    # An ordinary stranger never sits in a deck: it comes to the table through
+    # the next box of the run, one battle at a time.
+    (known + known + ['snake', 'snake']).shuffle
   end
 
   # A card that belongs to the Expert opponent survives a reload untouched.
