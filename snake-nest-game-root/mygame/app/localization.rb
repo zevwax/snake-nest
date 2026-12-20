@@ -6,6 +6,8 @@ module SnakeNestLocalization
     'ACCOUNT' => 'АККАУНТ', 'SIGN IN OR CREATE ACCOUNT' => 'ВОЙТИ ИЛИ СОЗДАТЬ АККАУНТ',
     'SIGN IN' => 'ВОЙТИ', 'SIGN UP' => 'РЕГИСТРАЦИЯ', 'CREATE ACCOUNT' => 'СОЗДАТЬ АККАУНТ', 'SIGN OUT' => 'ВЫЙТИ',
     'GLOSSARY' => 'ГЛОССАРИЙ', 'NEW' => 'НОВОЕ',
+    'next battle contains a new enemy' => 'в следующем бою новый враг',
+    'won the battle to get a new card' => 'победа в бою даёт новую карту',
     'RUBIES' => 'РУБИНЫ', 'PLAYER' => 'ИГРОК', 'OPPONENT' => 'СОПЕРНИК', 'COMPUTER' => 'КОМПЬЮТЕР',
     'Pitch a card to gain 2 scales' => 'Сбрось карту и получи 2 пластины.',
     'Pitch a card to gain 1 scale' => 'Сбрось карту и получи 1 пластину.',

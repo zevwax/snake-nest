@@ -21,6 +21,7 @@ require 'app/error_notice.rb'
 require 'app/battle_ui.rb'
 require 'app/hacker_tooltip.rb'
 require 'app/glossary.rb'
+require 'app/next_box.rb'
 require 'app/ranks.rb'
 require 'app/enemy_ai.rb'
 require 'app/resource_cards.rb'
@@ -63,6 +64,7 @@ module Main
   include SnakeNestBattleUI
   include SnakeNestHackerTooltip
   include SnakeNestGlossary
+  include SnakeNestNextBox
   include SnakeNestRanks
   include SnakeNestEnemyAI
   include SnakeNestResourceCards

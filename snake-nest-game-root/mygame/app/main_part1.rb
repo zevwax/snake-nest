@@ -237,6 +237,9 @@ module Main
       @click = nil
       @hunt_pause_click = nil
     end
+    # The box of the next battle hangs over every screen of a hunt, under the
+    # tooltips and over the scenery the screen drew.
+    render_next_box unless @hunt_pause
     render_card_tooltip if @tooltip && !@drag && !@hacker_notice_open && !@hunt_pause
     tooltip_appearance_sound
     @click = panel_click if hacker_notice_mouse_in_panel? && panel_click

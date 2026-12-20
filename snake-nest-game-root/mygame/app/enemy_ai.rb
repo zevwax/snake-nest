@@ -37,6 +37,21 @@ module SnakeNestEnemyAI
     end
   end
 
+  # The stranger of the box, in the lane it is worth the most. The box promises
+  # that the next battle holds this enemy, so it is brought on the first turn
+  # the opponent can pay for it - the hand was already pitched for it by the
+  # plan of the turn.
+  def next_box_move
+    return nil unless next_box_playable?
+    data = Main::CARDS[@next_card]
+    return nil unless data
+    return nil if data[:cost].to_i > @enemy_energy.to_i
+    lanes = (0...Main::LANES).to_a.select { |lane| allowed_lane?(@enemy, lane) }
+    return nil if lanes.empty?
+    level = enemy_level(@run_difficulty)
+    [:box, lanes.max_by { |lane| enemy_move_value(@next_card, lane, level) }]
+  end
+
   # Every card of the hand that fits the plates of this turn, in every lane the
   # opponent may still take.
   def enemy_legal_moves(hand)

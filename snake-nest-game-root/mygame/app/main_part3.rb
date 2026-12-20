@@ -71,7 +71,11 @@ module Main
       card(event[:from_x] + (target_x - event[:from_x]) * eased, event[:from_y] + (PLAYER_ROW_Y - event[:from_y]) * eased, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
     elsif event[:type] == :enemy_play
       target_x = board_lane_x(event[:lane])
-      enemy_card(640 + (target_x - 640) * eased, ENEMY_HAND_Y + (ENEMY_ROW_Y - ENEMY_HAND_Y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, event[:glossary_new])
+      # A card of the next box starts in the box and crosses the table to its
+      # lane; the hand cards keep leaving from the middle of the enemy's side.
+      from_x = event[:from_box] ? SnakeNestNextBox::NEXT_BOX_CARD_X : 640
+      from_y = event[:from_box] ? SnakeNestNextBox::NEXT_BOX_CARD_Y : ENEMY_HAND_Y
+      enemy_card(from_x + (target_x - from_x) * eased, from_y + (ENEMY_ROW_Y - from_y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, event[:glossary_new])
     elsif event[:type] == :enemy_draw
       source_x = event[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
       target_x = enemy_hand_card_x((@enemy_hand || []).length, (@enemy_hand || []).length)
@@ -110,6 +114,10 @@ module Main
       @fangs = (@fangs || 0) + (@boss_battle ? 2 : 1)
     end
     play_sound('found_cards')
+    # A won battle owes the card the opponent brought: the choice stands between
+    # the table and the shop of the node, and its own screen closes into the
+    # encounter the way a bought encounter does.
+    return if next_box_open_choice
     switch_screen(:encounter_result)
   end
 
@@ -562,6 +570,11 @@ module Main
     @bonus_slots = nil
     @bonus_new_ids = nil
     campfire_burn_cancel
+    # The reward of a won battle is spent by its choice, whether a card was
+    # taken or not: the box goes back to the stranger of the next battle.
+    next_box_clear_reward if @bonus_forced
+    @bonus_forced = false
+    @bonus_fly_start = nil
     switch_screen(@bonus_return)
   end
 
@@ -840,8 +853,15 @@ module Main
       label(640, 620, @bonus_message, 18, [0, 220, 220], 1) unless @bonus_message_error
     end
     if @bonus_type == :cards || @bonus_type == :treasure
+      flying = nil
       @bonus_choices.each_with_index do |id, index|
         x = 395 + index * 170
+        # The stranger of the box is still crossing the room: its slot waits
+        # empty and cannot be chosen until the card has landed in it.
+        if (position = bonus_choice_flight_position(index))
+          flying = [id, position]
+          next
+        end
         if @bonus_type == :treasure
           voucher(x, 330, id, 120, 190)
         else
@@ -849,7 +869,11 @@ module Main
         end
         choose_bonus_card(index) if button(x, 265, 120, 40, 'CHOOSE')
       end if @bonus_choices
-      complete_bonus if @bonus_type == :cards && button(1010, 75, 175, 45, 'SKIP')
+      if flying
+        card(flying[1][0], flying[1][1], flying[0], false, false, 120, 190, nil, false, nil, nil, SnakeNestNextBox::BONUS_FLY_TARGET, true)
+      end
+      # A choice owed by a won battle has no way past it.
+      complete_bonus if @bonus_type == :cards && !@bonus_forced && button(1010, 75, 175, 45, 'SKIP')
     elsif @bonus_type == :merge || @bonus_type == :sacrifice
       bonus_two_slots_screen
     elsif @bonus_type == :remove

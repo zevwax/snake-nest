@@ -9851,3 +9851,124 @@ def test_the_card_let_go_over_the_hand_is_drawn_only_by_its_flight args, assert
   assert.equal! nil, game.hand_drop_flight_index
   assert.equal! nil, card_x.call
 end
+
+
+def test_the_next_box_holds_a_stranger_and_shows_him_as_a_silhouette args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  stranger = game.instance_variable_get(:@next_card)
+  assert.true! !stranger.nil?, 'the box holds a card'
+  assert.true! !game.glossary_seen.include?(stranger), 'the card of the box is closed in the glossary'
+  assert.true! !SnakeNestGlossary::GLOSSARY_SPECIAL.include?(stranger), 'a special card never sits in the box'
+  assert.equal! 'next battle contains a new enemy', game.next_box_caption
+  # The box hangs over the screens of a hunt only.
+  assert.true! game.next_box_visible?
+  game.instance_variable_set(:@screen, :menu)
+  assert.true! !game.next_box_visible?
+  game.instance_variable_set(:@screen, :map)
+  args.outputs[:nest_scene].primitives.clear
+  game.render_next_box
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+  x, y, w, h = SnakeNestNextBox::NEXT_BOX_RECT
+  plate = prims.find { |p| p[:path] == :solid && [p[:x], p[:y], p[:w], p[:h]] == [x, y, w, h] }
+  assert.true! !!plate, 'the plate of the box'
+  assert.equal! [0, 0, 0, 255], [plate[:r], plate[:g], plate[:b], plate[:a]]
+  face = prims.find { |p| p[:path] == :solid && p[:w] == Main::CARD_W && p[:h] == Main::CARD_H }
+  assert.equal! [0, 85, 85], [face[:r], face[:g], face[:b]], 'the face of a stranger'
+  art = prims.find { |p| p[:path].to_s.include?('cards/') }
+  assert.true! !!art, 'the art of the card is on the silhouette'
+  assert.equal! [0, 0, 0], [art[:r], art[:g], art[:b]]
+  # Neither tone may turn with the palette of the location.
+  assert.equal! true, face[:hue_locked]
+  assert.equal! true, art[:hue_locked]
+end
+
+def test_the_opponent_brings_the_card_of_the_box_and_the_box_owes_it args, assert
+  game = new_game
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  stranger = game.instance_variable_get(:@next_card)
+  game.start_battle
+  # The plan of the turn pays for the stranger out of the hand, Mouse first.
+  game.instance_variable_set(:@enemy_energy, 0)
+  game.instance_variable_set(:@enemy_hand, ['snake', 'mouse'])
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@animation, { type: :enemy_plan, elapsed: 0, duration: 0 })
+  game.update_battle_animation
+  pitched = game.instance_variable_get(:@animation_queue).select { |step| step[:type] == :enemy_discard_hand }
+  assert.true! !pitched.empty?, 'the hand is pitched for the stranger'
+  assert.equal! 'mouse', pitched.first[:discard_id], 'the Mouse goes first'
+  assert.equal! nil, game.next_box_move, 'a card it cannot pay for is not brought'
+  # Paid for, it is brought to the lane it is worth the most in.
+  game.instance_variable_set(:@enemy_energy, 99)
+  move = game.next_box_move
+  assert.equal! :box, move[0]
+  assert.true! move[1].is_a?(Integer)
+  # The hand keeps everything it did not pitch.
+  hand_before = game.instance_variable_get(:@enemy_hand).dup
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [{ type: :enemy_play, duration: 36 }])
+  game.update_battle_animation
+  play = game.instance_variable_get(:@animation)
+  assert.equal! stranger, play[:id]
+  assert.equal! true, play[:from_box]
+  assert.equal! hand_before, game.instance_variable_get(:@enemy_hand), 'the box card is not taken out of the hand'
+  (SnakeNestNextBox::BONUS_FLY_TICKS + 2).times { game.update_battle_animation }
+  assert.equal! stranger, game.instance_variable_get(:@next_reward_card), 'the box owes the card it brought'
+  assert.true! game.next_box_caption.include?('won the battle')
+  fresh = game.instance_variable_get(:@next_card)
+  assert.true! fresh && fresh != stranger, 'a new stranger takes the box'
+  assert.true! !game.glossary_seen.include?(fresh), 'the next stranger is still closed'
+  assert.true! game.glossary_seen.include?(stranger), 'the card on the table is read'
+end
+
+def test_a_won_battle_owes_the_three_cards_before_the_shop args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  played = game.instance_variable_get(:@next_card)
+  game.instance_variable_set(:@next_reward_card, played)
+  game.instance_variable_set(:@next_box_played, played)
+  fresh = game.next_box_pick
+  game.instance_variable_set(:@next_card, fresh)
+  assert.true! game.next_box_choice_due?
+  game.won_battle
+  assert.equal! :bonus, game.instance_variable_get(:@screen), 'the choice stands before the shop'
+  choices = game.instance_variable_get(:@bonus_choices)
+  assert.equal! played, choices[0], 'the card the opponent brought'
+  assert.equal! fresh, choices[1], 'the stranger the box holds next'
+  assert.true! choices[2] && game.glossary_seen.include?(choices[2]), 'and a card the player already knows'
+  assert.equal! true, game.instance_variable_get(:@bonus_forced)
+  # Nothing of it stands in the air: the stranger is drawn out of the box.
+  assert.true! game.bonus_choice_flight_position(1).nil? || game.bonus_choice_flight_position(1).is_a?(Array)
+  game.choose_bonus_card(0)
+  assert.equal! :encounter_result, game.instance_variable_get(:@screen)
+  assert.equal! nil, game.instance_variable_get(:@next_reward_card), 'the box is paid'
+  assert.equal! fresh, game.instance_variable_get(:@next_card)
+  assert.true! game.next_box_active?
+  assert.equal! 'next battle contains a new enemy', game.next_box_caption
+end
+
+def test_a_lost_hunt_keeps_the_card_of_the_box args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  played = game.instance_variable_get(:@next_card)
+  # The battle was won and the choice was never taken: the hunt is over.
+  game.instance_variable_set(:@next_reward_card, played)
+  game.instance_variable_set(:@next_box_played, played)
+  game.instance_variable_set(:@next_card, nil)
+  game.start_run
+  assert.equal! played, game.instance_variable_get(:@next_card), 'the same card waits in the box'
+  assert.equal! nil, game.instance_variable_get(:@next_reward_card)
+  assert.equal! 'next battle contains a new enemy', game.next_box_caption, 'and the words are the promise again'
+  assert.true! game.next_box_playable?
+end

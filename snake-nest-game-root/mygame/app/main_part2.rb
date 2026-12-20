@@ -1922,6 +1922,7 @@ module Main
     @boss_battle = false
     @fangs = 0
     @run_earned_foils = []
+    next_box_start_run
     new_location
     switch_screen(:map)
   end
@@ -1956,6 +1957,7 @@ module Main
     @phase_anim = nil
     @draw_deny_at = nil
     @draw_deny_held = nil
+    next_box_start_battle
     count_started_battle
     @player = Array.new(LANES)
     @enemy = Array.new(LANES)
@@ -2251,9 +2253,19 @@ module Main
           @animation[:source] = :side
         end
       elsif @animation[:type] == :enemy_play
-        choice = enemy_pick_play(@run_difficulty)
+        choice = next_box_move || enemy_pick_play(@run_difficulty)
         if choice
-          @animation[:id] = @enemy_hand.delete_at(choice[0])
+          if choice[0] == :box
+            # The stranger of the box is brought to the table on this turn: it
+            # is not part of the hand, so nothing leaves it, and the flight that
+            # draws it starts in the corner of the box.
+            @animation[:id] = @next_card
+            @animation[:from_box] = true
+            @animation[:duration] = SnakeNestNextBox::BONUS_FLY_TICKS
+            @next_box_played = @next_card
+          else
+            @animation[:id] = @enemy_hand.delete_at(choice[0])
+          end
           @animation[:lane] = choice[1]
           @animation[:glossary_new] = glossary_discover(@animation[:id])
           @animation[:cost] = CARDS[@animation[:id]][:cost]
@@ -2264,7 +2276,11 @@ module Main
           start_scale_flight(@animation, true)
         end
       elsif @animation[:type] == :enemy_discard_hand
-        @animation[:id] = @enemy_hand.pop
+        # The plan names the card it pitches, so the Mouse goes before anything
+        # the hand could better use; an old plan without a name pops the last.
+        named = @animation[:discard_id]
+        index = named ? (@enemy_hand.index(named) || (@enemy_hand.length - 1)) : (@enemy_hand.length - 1)
+        @animation[:id] = @enemy_hand.delete_at(index) if @enemy_hand && !@enemy_hand.empty?
       end
     end
     return unless @animation
@@ -2329,6 +2345,20 @@ module Main
       available = @enemy_energy
       actions = []
       can_play = (0...LANES).any? { |i| allowed_lane?(@enemy, i) }
+      # The stranger of the box is brought on this turn, so the hand is pitched
+      # for it before anything else is planned - the Mouse first, then the rest
+      # of the hand, one plate at a time, until its cost is paid.
+      if can_play && next_box_playable?
+        cost = CARDS[@next_card][:cost].to_i
+        while available < cost && !planned.empty?
+          index = planned.index('mouse') || (planned.length - 1)
+          discarded = planned.delete_at(index)
+          gained = discarded == 'mouse' ? 2 : 1
+          available += gained
+          actions << { type: :enemy_discard_hand, discard_id: discarded, duration: 24 }
+          gained.times { actions << { type: :enemy_plate, duration: 30 } }
+        end
+      end
       while can_play && planned.length > 1 && !planned.any? { |id| CARDS[id][:cost] <= available }
         discarded = planned.pop
         gained = discarded == 'mouse' ? 2 : 1
@@ -2347,6 +2377,7 @@ module Main
     when :enemy_play
       if event[:id]
         play_card_sound
+        next_box_reveal if event[:from_box]
         hp = event[:id] == 'mouse' ? 1 : rand(6) + 1
         @enemy[event[:lane]] = make_unit(event[:id], false, hp)
         @enemy[event[:lane]][:glossary_new] = event[:glossary_new] if event[:glossary_new]
