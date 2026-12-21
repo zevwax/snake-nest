@@ -9710,6 +9710,8 @@ def test_a_typed_name_is_trimmed_and_lowercased args, assert
   assert.equal! '(Invalid request)', game.account_server_note('{"error":"Invalid request"}')
   assert.equal! '', game.account_server_note('')
   assert.equal! '(plain words)', game.account_server_note('plain words')
+  assert.equal! '(plain words)', game.account_server_note("  plain \t\n words  "),
+                'the note folds whitespace without a regex'
 end
 
 # A hidden browser tab, a sleeping laptop or a switched phone stop the loop, not

@@ -254,7 +254,21 @@ module SnakeNestAccount
   # A refusal comes with one short sentence from the server; repeating it on
   # screen turns "HTTP 400" into something the player can act on.
   def account_server_note(data)
-    text = data.to_s.gsub(/\s+/, ' ').strip
+    # The engine's mruby has no Regexp constant, so a regex literal would stop
+    # the frame here; the whitespace is folded by hand instead.
+    collapsed = ''
+    pending_space = false
+    data.to_s.chars.each do |char|
+      code = char.ord
+      if code == 32 || (code >= 9 && code <= 13)
+        pending_space = true unless collapsed.empty?
+      else
+        collapsed << ' ' if pending_space
+        pending_space = false
+        collapsed << char
+      end
+    end
+    text = collapsed.strip
     return '' if text.empty?
     parsed = begin
       DR.parse_json(text)

@@ -24,6 +24,26 @@ test('the campfire cuts its frame with integer division', () => {
   assert.match(name, /to_i\.to_s\.rjust\(2, '0'\)/);
 });
 
+// The engine's mruby build has no Regexp constant: a regex literal is a
+// NameError on the player's machine while CRuby's headless suite stays green.
+// That is exactly how a failed account answer stopped the frame in
+// account_server_note after a profile switch. Fold text by hand instead.
+test('no app source uses Regexp or a regex literal', () => {
+  const offenders = [];
+  fs.readdirSync(appDir)
+    .filter((name) => name.endsWith('.rb'))
+    .forEach((name) => {
+      read(name).split('\n').forEach((line, i) => {
+        if (/^\s*#/.test(line)) return;
+        if (/\bRegexp\b/.test(line) || /\bgsub\(\s*\//.test(line) ||
+            /\bsplit\(\s*\//.test(line) || /=~/.test(line)) {
+          offenders.push(`${name}:${i + 1}: ${line.trim()}`);
+        }
+      });
+    });
+  assert.deepEqual(offenders, []);
+});
+
 test('no sprite frame name is built from a plain quotient', () => {
   const offenders = [];
   fs.readdirSync(appDir)
