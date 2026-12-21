@@ -1630,9 +1630,9 @@ module Main
         start_y = step[:owner] == :me ? PLAYER_HAND_Y : ENEMY_HAND_Y
         end_y = step[:owner] == :me ? PLAYER_ROW_Y : ENEMY_ROW_Y
         if step[:owner] == :enemy
-          enemy_card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, step[:glossary_new])
+          enemy_card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, nil, :"enemy_lane_#{visual_lane}", nil, step[:glossary_new])
         else
-          card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false)
+          card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, nil, :"player_lane_#{visual_lane}")
         end
       end
     end
@@ -1698,14 +1698,14 @@ module Main
       u = enemy['board'][lane]
       if u
         offset = online_attack_offset(:enemy, lane)
-        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u, nil, u, (@glossary_online_new || {})[lane] == u['id'])
+        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u, :"enemy_lane_#{i}", u, (@glossary_online_new || {})[lane] == u['id'])
       end
       u = me['board'][lane]
       if u
         begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving && !phase_draw_choice?
         unless reserve_drag_render_slot?(:online_board, lane)
           offset = online_attack_offset(:me, lane)
-          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u, nil, u)
+          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u, :"player_lane_#{i}", u)
         end
       end
     end
@@ -1715,14 +1715,14 @@ module Main
       u = enemy['board'][lane]
       if u
         offset = online_attack_offset(:enemy, lane)
-        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u, nil, u, (@glossary_online_new || {})[lane] == u['id'])
+        enemy_card(x, ENEMY_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:enemy, lane, true) ? nil : u, :"enemy_lane_#{i}", u, (@glossary_online_new || {})[lane] == u['id'])
       end
       u = me['board'][lane]
       if u
         begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving && !phase_draw_choice?
         unless reserve_drag_render_slot?(:online_board, lane)
           offset = online_attack_offset(:me, lane)
-          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u, nil, u)
+          card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u, :"player_lane_#{i}", u)
         end
       end
     end

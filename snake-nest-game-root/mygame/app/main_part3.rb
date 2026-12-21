@@ -92,7 +92,11 @@ module Main
       card(source_x + (target_x - source_x) * eased, PLAYER_HAND_Y, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry], nil, event[:source] == :side ? :side_player : :draw_preview)
     elsif event[:type] == :play
       target_x = board_lane_x(event[:lane])
-      card(event[:from_x] + (target_x - event[:from_x]) * eased, event[:from_y] + (PLAYER_ROW_Y - event[:from_y]) * eased, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry])
+      # The flight writes into its lane's own target, the very texture the
+      # board slot will show: the engine displays a target a frame late, so
+      # the face is already in the slot's texture when the card lands there,
+      # instead of the slot flashing empty for one frame.
+      card(event[:from_x] + (target_x - event[:from_x]) * eased, event[:from_y] + (PLAYER_ROW_Y - event[:from_y]) * eased, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry], nil, :"player_lane_#{event[:lane]}")
     elsif event[:type] == :enemy_play
       target_x = board_lane_x(event[:lane])
       # A card of the next box starts in the box and crosses the table to its
@@ -104,10 +108,16 @@ module Main
       if event[:from_box]
         # The stranger travels as the silhouette it was in the box: the card
         # itself leaves the box, so nothing of it stays behind there, and its
-        # face is read only once it stands in its lane.
+        # face is read only once it stands in its lane. Under the silhouette
+        # its face is still written into the lane's target every flight
+        # frame (the enemy composite sits two and six pixels further, so the
+        # opaque silhouette drawn over it covers it exactly): when the
+        # silhouette lands and the face takes the slot, the texture the
+        # engine shows a frame late already holds that face.
+        enemy_card(flight_x - 2, flight_y - 6, event[:id], false, false, CARD_W, CARD_H, nil, false, nil, nil, :"enemy_lane_#{event[:lane]}")
         next_box_silhouette(flight_x, flight_y, event[:id])
       else
-        enemy_card(flight_x, flight_y, event[:id], false, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, event[:glossary_new])
+        enemy_card(flight_x, flight_y, event[:id], false, false, CARD_W, CARD_H, nil, false, nil, nil, :"enemy_lane_#{event[:lane]}", nil, event[:glossary_new])
       end
     elsif event[:type] == :enemy_draw
       source_x = event[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
@@ -262,6 +272,21 @@ module Main
     [['nest_card_', CARD_TARGET_COUNT], ['nest_voucher_', VOUCHER_TARGET_COUNT]].each do |prefix, count|
       count.times do |index|
         name = "#{prefix}#{index}".to_sym
+        target = @args.outputs[name]
+        target.w = CARD_TARGET_W
+        target.h = CARD_TARGET_H
+        target.background_color = [0, 0, 0, 0]
+        target.primitives << { x: 0, y: 0, w: 1, h: 1, path: :solid, r: 0, g: 0, b: 0, a: 0 }
+        @card_targets_warm[name] = true
+      end
+    end
+    # The board lanes keep one named target each for the whole battle (see
+    # battle_screen), so a card's flight and its landing write the very same
+    # texture: the target the engine shows a frame late is already carrying
+    # that card's face when the slot takes it, and the landing cannot blink.
+    ['player_lane_', 'enemy_lane_'].each do |prefix|
+      6.times do |index|
+        name = "nest_card_#{prefix}#{index}".to_sym
         target = @args.outputs[name]
         target.w = CARD_TARGET_W
         target.h = CARD_TARGET_H
@@ -442,13 +467,13 @@ module Main
       x = board_lane_x(i)
       if @enemy[i]
         offset = attack_offset(:enemy, i)
-        enemy_card(x, ENEMY_ROW_Y + offset, @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], offset == 0, nil, dice_pending?(:enemy, i) ? nil : @enemy[i], nil, @enemy[i])
+        enemy_card(x, ENEMY_ROW_Y + offset, @enemy[i][:id], false, false, CARD_W, CARD_H, @enemy[i][:hp], offset == 0, nil, dice_pending?(:enemy, i) ? nil : @enemy[i], :"enemy_lane_#{i}", @enemy[i])
       end
       if @player[i]
         begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy? || phase_draw_choice?
         unless reserve_drag_render_slot?(:offline_board, i)
           offset = attack_offset(:player, i)
-          card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry], dice_pending?(:player, i) ? nil : @player[i], nil, @player[i])
+          card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry], dice_pending?(:player, i) ? nil : @player[i], :"player_lane_#{i}", @player[i])
         end
       end
     end
@@ -459,7 +484,7 @@ module Main
       begin_card_drag(:offline_board, i, u[:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, u[:foil]) unless battle_busy? || phase_draw_choice?
       unless reserve_drag_render_slot?(:offline_board, i)
         offset = attack_offset(:player, i)
-        card(x, PLAYER_ROW_Y + offset, u[:id], u[:foil], false, CARD_W, CARD_H, u[:hp], offset == 0, u[:entry], dice_pending?(:player, i) ? nil : u, nil, u)
+        card(x, PLAYER_ROW_Y + offset, u[:id], u[:foil], false, CARD_W, CARD_H, u[:hp], offset == 0, u[:entry], dice_pending?(:player, i) ? nil : u, :"player_lane_#{i}", u)
       end
     end
     unless battle_busy?

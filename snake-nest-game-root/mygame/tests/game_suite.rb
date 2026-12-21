@@ -3226,13 +3226,55 @@ def test_two_dice_values_stay_with_card_and_round_trip args, assert
   game.instance_variable_set(:@card_index, 0)
   args.outputs[:nest_scene].primitives.clear
   game.battle_screen
-  card_target = args.outputs[:nest_card_0].primitives
+  card_target = args.outputs[:nest_card_player_lane_0].primitives
   dice = card_target.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/d6/result/') }
   assert.equal! 2, dice.length
   assert.equal! rolls.map { |r| "sprites/nest/resources_13830/d6/result/#{r}.png" }, dice.map { |d| d[:path] }
   assert.equal! [11, 27], dice.map { |d| d[:x] }
   assert.equal! [0, 0], dice.map { |d| d[:y] }
 
+end
+
+def test_a_played_card_keeps_its_lane_target_from_flight_into_the_slot args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.start_run
+  game.start_battle
+  # Every lane target is opened at boot, like the numeric card targets.
+  warm = game.instance_variable_get(:@card_targets_warm)
+  assert.true! !!(warm && warm[:nest_card_player_lane_1]), 'the player lane target is warmed'
+  assert.true! !!(warm && warm[:nest_card_enemy_lane_2]), 'the enemy lane target is warmed'
+  # Mid-flight the played card already writes into its lane's own texture:
+  # the engine shows a target a frame late, so the face is in the slot's
+  # texture before the landing, and the slot cannot flash empty.
+  game.instance_variable_set(:@animation, { type: :play, id: 'snake', foil: false, lane: 1,
+                                            from_x: 300, from_y: Main::PLAYER_HAND_Y, elapsed: 10, duration: 32, entry: { id: 'snake' } })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_animation
+  flight = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == :nest_card_player_lane_1 }
+  assert.true! !flight.empty?, 'the flight draws through the lane target'
+  assert.true! flight.any? { |p| p[:x].to_f > 300 && p[:x].to_f < game.board_lane_x(1) + Main::CARD_W }, 'still on its way to the lane'
+  # The landed card in the slot is drawn through the very same target.
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_get(:@player)[1] = game.make_unit('snake', false, 3, { id: 'snake' })
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_screen
+  landed = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == :nest_card_player_lane_1 }
+  assert.true! !landed.empty?, 'the slot draws through the lane target'
+  assert.true! landed.any? { |p| (p[:x].to_f - game.board_lane_x(1)).abs <= 2 }, 'at the lane itself'
+  # The box stranger writes its face into its lane target underneath the
+  # silhouette while it crosses, so the revealed face is already in the
+  # texture the slot shows on the landing frame.
+  game.instance_variable_set(:@animation, { type: :enemy_play, id: 'cobra', lane: 2, from_box: true,
+                                            elapsed: SnakeNestNextBox::BONUS_FLY_TICKS / 2, duration: SnakeNestNextBox::BONUS_FLY_TICKS })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_animation
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+  face = prims.index { |p| p[:path] == :nest_card_enemy_lane_2 }
+  silhouette = prims.index { |p| p[:path] == :solid && p[:w] == Main::CARD_W && p[:r] == 0 && p[:g] == 85 }
+  assert.true! !!face, 'the hidden face is written into the lane target'
+  assert.true! !!silhouette && face < silhouette, 'and the silhouette covers it in the air'
 end
 
 def test_online_dice_use_authoritative_roll_and_follow_mirrored_board args, assert
@@ -3248,6 +3290,10 @@ def test_online_dice_use_authoritative_roll_and_follow_mirrored_board args, asse
   args.outputs[:nest_scene].primitives.clear
   game.online_battle_screen
   targets = (0...game.instance_variable_get(:@card_index)).map { |i| args.outputs["nest_card_#{i}".to_sym].primitives }
+  (0..5).each do |lane_index|
+    targets << args.outputs["nest_card_player_lane_#{lane_index}".to_sym].primitives
+    targets << args.outputs["nest_card_enemy_lane_#{lane_index}".to_sym].primitives
+  end
   die = targets.flatten.find { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_13830/d6/result/5.png' }
   assert.true! !!die
   assert.equal! 27, die[:x]
@@ -10150,14 +10196,19 @@ def test_the_box_stranger_flies_as_a_silhouette_and_leaves_the_box_empty args, a
       p[:y] == SnakeNestNextBox::NEXT_BOX_CARD_Y && p[:w] == Main::CARD_W
   end
   assert.true! !box_face, 'no ghost card remains in the box'
-  # In the air the stranger is drawn as its silhouette, never as a full card.
+  # In the air the stranger is drawn as its silhouette, never as a visible
+  # full card: its face is written into the lane target underneath (so the
+  # landing texture already holds it a frame early), and the opaque
+  # silhouette is drawn over that write.
   args.outputs[:nest_scene].primitives.clear
   game.render_battle_animation
   prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
-  silhouette = prims.find { |p| p[:path] == :solid && p[:w] == Main::CARD_W && p[:h] == Main::CARD_H }
-  assert.true! !!silhouette, 'the travelling card is the silhouette'
+  silhouette_index = prims.index { |p| p[:path] == :solid && p[:w] == Main::CARD_W && p[:h] == Main::CARD_H }
+  assert.true! !!silhouette_index, 'the travelling card is the silhouette'
+  silhouette = prims[silhouette_index]
   assert.equal! [0, 85, 85], [silhouette[:r], silhouette[:g], silhouette[:b]]
-  assert.true! prims.none? { |p| p[:path].to_s.start_with?('nest_card') }, 'no full card crosses the table'
+  face_index = prims.index { |p| p[:path] == :"nest_card_enemy_lane_#{play[:lane]}" }
+  assert.true! !!face_index && face_index < silhouette_index, 'the hidden face write stays under the silhouette'
   # Halfway across it is still the silhouette, between the box and its lane.
   play[:elapsed] = SnakeNestNextBox::BONUS_FLY_TICKS / 2
   args.outputs[:nest_scene].primitives.clear
