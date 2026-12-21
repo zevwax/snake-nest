@@ -204,7 +204,7 @@ module SnakeNestAccount
         rescue
           if action == :resume || action == :get
             @transition = nil
-            @screen = :account_login
+            switch_screen(:account_login)
             @account_focus = :username
             DR.start_text_input
           end
@@ -215,7 +215,7 @@ module SnakeNestAccount
       else
         if action == :resume || action == :get
           @transition = nil
-          @screen = :account_login
+          switch_screen(:account_login)
           @account_focus = :username
           DR.start_text_input
         elsif action == :refresh
@@ -225,7 +225,7 @@ module SnakeNestAccount
           progress_cloud_reset
           @progress_pending_action = nil
           @transition = nil
-          @screen = :auth_choice
+          switch_screen(:auth_choice)
           DR.stop_text_input
         end
         code = request[:http_response_code].to_i
@@ -241,7 +241,7 @@ module SnakeNestAccount
       @account_refresh_at = Kernel.tick_count + 3600 if @account_action == :refresh
       if @account_action == :resume || @account_action == :get
         @transition = nil
-        @screen = :account_login
+        switch_screen(:account_login)
         @account_focus = :username
         DR.start_text_input
       end
@@ -298,14 +298,15 @@ module SnakeNestAccount
       end
     when :name_register, :name_check, :name_login
       if action == :name_check && data['password_required'] == true
-        @transition = nil
-        @screen = :account_password
-        @account_focus = :password
         @account_fields[:password] = ''
         @password_sent_email = data['password_sent_email'].is_a?(String) ? data['password_sent_email'] : nil
-        @editor_field = nil
-        @account_message = ''
-        @account_message_error = false
+        # The password screen arrives through the transition, never as an
+        # instant jump: its first frames open the password field's own
+        # texture, and the covered middle of the transition stretches until
+        # the destination has rendered long enough for that to be done, so
+        # the checkerboard of a fresh texture is never what meets the eye.
+        @transition = nil
+        account_open(:account_password, ready_frames: Main::TRANSITION_PHASE_TICKS)
       else
         @account_fields[:username] = data['username'] if data['username'].is_a?(String)
         account_response(:login, data)
@@ -328,7 +329,7 @@ module SnakeNestAccount
       else
         if action == :resume
           @transition = nil
-          @screen = :account_login
+          switch_screen(:account_login)
           @account_focus = :username
           DR.start_text_input
         end
@@ -350,6 +351,9 @@ module SnakeNestAccount
           DR.stop_text_input
           progress_cloud_reset
           @progress_enter_menu = true
+          # The loading screen is itself the cover while the progress copy
+          # loads, and a fast answer cancels straight into the menu fade
+          # from it (progress_apply_loaded), so it is entered at once.
           @transition = nil
           @screen = :account_loading
           progress_cloud_request(:load)
@@ -358,7 +362,7 @@ module SnakeNestAccount
         @account_token = nil
         if action == :get
           @transition = nil
-          @screen = :account_login
+          switch_screen(:account_login)
           @account_focus = :username
           DR.start_text_input
         end
@@ -398,7 +402,7 @@ module SnakeNestAccount
     end
   end
 
-  def account_open(screen)
+  def account_open(screen, ready_frames: 0)
     @account_message = ''
     @account_message_error = false
     @account_focus = screen == :account_password ? :password : :username
@@ -408,7 +412,7 @@ module SnakeNestAccount
     @editor_field = nil
     DR.start_text_input if screen == :account_login || screen == :account_password || screen == :account_register || screen == :account_settings
     DR.stop_text_input if screen == :auth_choice
-    switch_screen(screen)
+    switch_screen(screen, ready_frames: ready_frames)
     account_send(:profile) if screen == :account_settings && @account_token
   end
 

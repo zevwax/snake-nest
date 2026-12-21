@@ -249,6 +249,11 @@ module Main
     # The pause covers the screen it froze, node tooltip included.
     @tooltip_overlay_primitives = @hunt_pause ? nil : tooltip_overlay
     snap_scene_primitives(target.primitives)
+    # A transition waiting behind its cover counts the frames its destination
+    # has really rendered; the reveal begins once the owed frames are drawn.
+    if @transition && @transition[:switched] && @screen == @transition[:to]
+      @transition[:rendered] = (@transition[:rendered] || 0) + 1
+    end
   end
 
   # Positions are rounded in DragonRuby logical pixels, not to a shared
@@ -367,7 +372,13 @@ module Main
     end
   end
 
-  def switch_screen(destination)
+  # ready_frames stretches the fully covered middle of the transition: the
+  # destination screen is switched in while the cover is opaque, then the
+  # cover stays opaque until the destination has actually rendered that many
+  # frames, and only then does the reveal begin. A screen whose first frames
+  # still load textures or open render targets therefore never flashes the
+  # missing-texture checkerboard - the waiting happens behind the cover.
+  def switch_screen(destination, ready_frames: 0)
     if destination == :quit && @progress_loaded && @account_id
       @progress_pending_action = :quit
       @progress_dirty = true
@@ -399,13 +410,18 @@ module Main
     end
     @drag = nil
     @return_drag = nil
-    @transition = { to: destination, elapsed: 0 }
+    @transition = { to: destination, elapsed: 0, need: ready_frames, rendered: 0, switched: false, revealing: false, reveal_elapsed: 0 }
   end
 
   def advance_transition
     t = @transition
+    return unless t
     t[:elapsed] += 1
-    if t[:elapsed] == TRANSITION_PHASE_TICKS * 2
+    # Transitions written by hand (tests, leftovers) carry only to/elapsed:
+    # they reveal on the old three-phase timing, with no readiness wait.
+    t[:need] = 0 if t[:need].nil?
+    t[:rendered] = 0 if t[:rendered].nil?
+    if !t[:switched] && t[:elapsed] >= TRANSITION_PHASE_TICKS * 2
       if t[:to] == :quit
         DR.request_quit
       else
@@ -416,21 +432,35 @@ module Main
         end
         hunt_pause_arrive
       end
-    elsif t[:elapsed] >= TRANSITION_PHASE_TICKS * 3
-      @transition = nil
+      t[:switched] = true
+      t[:rendered] = 0
+    elsif t[:switched] && !t[:revealing]
+      # The cover stays opaque until the destination has rendered enough
+      # frames to be on screen for real; with no wait owed that is simply
+      # the next tick, the old timing.
+      if t[:rendered].to_i >= t[:need].to_i
+        t[:revealing] = true
+        t[:reveal_elapsed] = 1
+        @transition = nil if t[:reveal_elapsed] >= TRANSITION_PHASE_TICKS
+      end
+    elsif t[:revealing]
+      t[:reveal_elapsed] = (t[:reveal_elapsed] || 0) + 1
+      @transition = nil if t[:reveal_elapsed] >= TRANSITION_PHASE_TICKS
     end
   end
 
   def transition_alpha
     return 0 unless @transition
-    elapsed = @transition[:elapsed]
     phase = TRANSITION_PHASE_TICKS
+    if @transition[:revealing]
+      reveal = @transition[:reveal_elapsed] || 0
+      return [(255.0 * (phase - reveal) / phase).to_i, 0].max
+    end
+    elapsed = @transition[:elapsed]
     if elapsed < phase
       (255.0 * elapsed / phase).to_i
-    elsif elapsed <= phase * 2
-      255
     else
-      (255.0 * (phase * 3 - elapsed) / phase).to_i
+      255
     end
   end
 
@@ -560,6 +590,7 @@ module Main
     @ready = true
     disable_engine_auto_test
     warm_card_targets
+    warm_editor_targets
     @language = 'en'
     @glossary_seen = SnakeNestGlossary::GLOSSARY_STARTER.dup
     account_setup

@@ -940,6 +940,85 @@ def test_transition_three_phases_and_locked_input args, assert
   game.instance_variable_set(:@in_tick, false)
 end
 
+def test_transition_cover_stretches_until_the_destination_has_rendered args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :account_login)
+  game.instance_variable_set(:@in_tick, true)
+  game.switch_screen(:account_password, ready_frames: 3)
+  # The fade-out ends and the screen is switched in behind the opaque cover.
+  (Main::TRANSITION_PHASE_TICKS * 2).times { game.advance_transition }
+  assert.equal! :account_password, game.instance_variable_get(:@screen)
+  assert.equal! 255, game.transition_alpha
+  # Without real renders behind the cover, the cover stays: the zero-alpha
+  # segment stretches instead of revealing a half-loaded destination.
+  10.times { game.advance_transition }
+  assert.true! !!game.instance_variable_get(:@transition), 'the transition waits behind its cover'
+  assert.equal! 255, game.transition_alpha
+  # Each real render of the destination counts; the reveal begins only once
+  # the owed frames are drawn, and then runs the usual fifteen ticks.
+  2.times do
+    game.render_scene(false)
+    game.advance_transition
+    assert.equal! 255, game.transition_alpha
+  end
+  game.render_scene(false)
+  game.advance_transition
+  assert.true! game.transition_alpha < 255, 'the reveal starts once the destination is ready'
+  20.times { game.advance_transition }
+  assert.equal! nil, game.instance_variable_get(:@transition)
+  game.instance_variable_set(:@in_tick, false)
+end
+
+def test_name_check_reaches_the_password_screen_through_a_transition args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :account_login)
+  game.instance_variable_get(:@account_fields)[:password] = 'secret'
+  # In a real tick the answer is processed inside the frame, so the switch
+  # to the password screen must ride the transition, not jump straight in.
+  game.instance_variable_set(:@in_tick, true)
+  game.account_response(:name_check, { 'password_required' => true, 'password_sent_email' => 'player@example.com' })
+  assert.equal! :account_login, game.instance_variable_get(:@screen), 'no instant jump to the password screen'
+  transition = game.instance_variable_get(:@transition)
+  assert.equal! :account_password, transition[:to]
+  assert.equal! Main::TRANSITION_PHASE_TICKS, transition[:need], 'the cover waits for the destination frames'
+  assert.equal! :password, game.instance_variable_get(:@account_focus)
+  assert.equal! '', game.instance_variable_get(:@account_fields)[:password]
+  assert.equal! 'player@example.com', game.instance_variable_get(:@password_sent_email)
+  # Driven the way tick_frame drives it, the transition lands on the password
+  # screen and finishes.
+  90.times do
+    break unless game.instance_variable_get(:@transition)
+    game.advance_transition
+    game.render_scene(false)
+  end
+  assert.equal! nil, game.instance_variable_get(:@transition)
+  assert.equal! :account_password, game.instance_variable_get(:@screen)
+  game.instance_variable_set(:@in_tick, false)
+end
+
+def test_every_editor_field_target_is_opened_at_boot args, assert
+  game = new_game
+  game.tick args
+  # A fresh render target flashes the checkerboard: the password field's
+  # target must already exist before the password screen can show it.
+  SnakeNestTextEditor::EDITOR_TARGET_FIELDS.each do |field|
+    target = args.outputs["nest_editor_#{field}".to_sym]
+    assert.equal! [1280, 720], [target.w, target.h], "the #{field} target is warmed at boot"
+  end
+  # The launch form already drew the username field once, dropping its warm
+  # pixel; the password and email targets still wait warmed for first use.
+  assert.true! !game.instance_variable_get(:@editor_targets_warm)[:nest_editor_username]
+  assert.true! !!(game.instance_variable_get(:@editor_targets_warm)[:nest_editor_password])
+  assert.true! !!(game.instance_variable_get(:@editor_targets_warm)[:nest_editor_email])
+  # The first real password field drops its warm pixel, like the first card.
+  game.instance_variable_set(:@screen, :account_password)
+  game.account_password_screen
+  assert.true! !game.instance_variable_get(:@editor_targets_warm)[:nest_editor_password]
+  assert.true! !!(game.instance_variable_get(:@editor_targets_warm)[:nest_editor_email])
+end
+
 def test_offline_overkill_awards_one_fang_per_extra_direct_wound args, assert
   game = new_game
   game.instance_variable_set(:@foils, Main::STARTER.dup)

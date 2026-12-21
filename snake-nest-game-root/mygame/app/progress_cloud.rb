@@ -405,6 +405,7 @@ module SnakeNestProgressCloud
     @progress_loaded = false
     @progress_conflict = false
     @progress_error = nil
+    # The loading screen is itself the cover for the reload that follows.
     @transition = nil
     @screen = :account_loading
     progress_cloud_request(:load)
@@ -432,13 +433,20 @@ module SnakeNestProgressCloud
       account_setup
       progress_cloud_reset
       @transition = nil
-      @screen = action == :go_root ? :auth_choice : (action == :sign_out || action == :add_profile ? :account_login : :accounts)
-      if action == :switch_to_profile
-        row = sessions_read.find { |item| item['id'] == profile_id }
-        if row
-          @screen = :account_loading
-          session_resume(row)
-        end
+      profile_row = action == :switch_to_profile ? sessions_read.find { |item| item['id'] == profile_id } : nil
+      if profile_row
+        # The loading screen is the cover while the other profile's progress
+        # loads; it is entered at once, as after a sign-in.
+        @screen = :account_loading
+        session_resume(profile_row)
+      else
+        destination = action == :go_root ? :auth_choice : (action == :sign_out || action == :add_profile ? :account_login : :accounts)
+        # A pending action arrives through the same fade as a tap, but it
+        # must not leave the signed-out account's screens in the back
+        # history on the other side of the switch.
+        @screen_back_navigating = true
+        switch_screen(destination)
+        @screen_back_navigating = false
       end
       if action == :sign_out || action == :add_profile
         @account_focus = :username

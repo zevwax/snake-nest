@@ -12,6 +12,31 @@ module SnakeNestTextEditor
   # edge of the box instead of touching the border.
   EDITOR_TEXT_INSET = 4
 
+  # Every field text is composited into its own full-screen render target
+  # (nest_editor_<field>), and a target that has never been drawn shows the
+  # missing-texture checkerboard - the password field's target was opened by
+  # the password screen itself, so arriving there flashed that grid. All
+  # three are opened once at boot, like the card targets, so no field's
+  # first frame is ever a fresh texture.
+  EDITOR_TARGET_FIELDS = [:username, :password, :email].freeze
+
+  def warm_editor_targets
+    return if @editor_targets_warmed
+    @editor_targets_warmed = true
+    @editor_targets_warm = {}
+    EDITOR_TARGET_FIELDS.each do |field|
+      name = "nest_editor_#{field}".to_sym
+      target = @args.outputs[name]
+      target.w = 1280
+      target.h = 720
+      target.background_color = [0, 0, 0, 0]
+      target.primitives << { x: 0, y: 0, w: 1, h: 1, path: :solid, r: 0, g: 0, b: 0, a: 0 }
+      @editor_targets_warm[name] = true
+    end
+  rescue StandardError
+    nil
+  end
+
   # DragonRuby's mruby indexes strings by byte; do not split UTF-8 glyphs.
   def editor_chars(text)
     bytes = text.to_s.bytes
@@ -259,6 +284,11 @@ module SnakeNestTextEditor
     visible = shown.map { |char| card_glyph_position(char) ? char : '?' }.join
     if @editor_pixel_mode
       target = "nest_editor_#{field}".to_sym
+      # The transparent pixel of the boot warm is dropped by the first real
+      # field drawn into the target, mirroring the card targets.
+      if @editor_targets_warm && @editor_targets_warm.delete(target)
+        @args.outputs[target].primitives.clear
+      end
       pixel_grid_text(target, visible, x + EDITOR_TEXT_INSET + editor_width(visible, size) / 2.0,
         y + (height - 8 * 2.0) / 2.0, width - 6, [0, 220, 220])
       scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: target, scale_quality_enum: 0 }

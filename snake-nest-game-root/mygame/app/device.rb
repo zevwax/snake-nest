@@ -108,6 +108,8 @@ module SnakeNestDevice
 
   def device_claim_login
     @device_lease = nil
+    # The loading screen is itself the cover while the lease is claimed and
+    # the progress copy loads; the menu is faded in from it afterwards.
     @screen = :account_loading
     @transition = nil
     device_send(:claim)
@@ -131,7 +133,7 @@ module SnakeNestDevice
     @account_refresh_token = nil
     @device_lease = nil
     @transition = nil
-    @screen = :account_login
+    switch_screen(:account_login)
     @account_focus = :username
     DR.start_text_input
     @account_message = message
