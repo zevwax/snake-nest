@@ -2,10 +2,15 @@
 module SnakeNestTextEditor
   # Two presses in the same field inside this window take the whole value.
   EDITOR_DOUBLE_CLICK_TICKS = 24
-  # The caret is a 5x6 block on the glyph grid: its left edge is the caret
-  # position, which is always a glyph boundary.
-  EDITOR_CARET_W = 5
-  EDITOR_CARET_H = 6
+  # The caret is one glyph's ink: 5x6 game pixels, which is 10x12 logical
+  # pixels at the common 2x. Its left edge is the caret position, always a
+  # glyph boundary.
+  EDITOR_CARET_W = 5 * 2
+  EDITOR_CARET_H = 6 * 2
+  # Text stands one game pixel inside the frame: the border itself is one
+  # game pixel wide, so glyph cells start 4 logical pixels from the left
+  # edge of the box instead of touching the border.
+  EDITOR_TEXT_INSET = 4
 
   # DragonRuby's mruby indexes strings by byte; do not split UTF-8 glyphs.
   def editor_chars(text)
@@ -200,7 +205,7 @@ module SnakeNestTextEditor
         @editor_press_field = nil
       else
         # Recompute from the displayed segment, then pick the closest glyph boundary.
-        mouse_x = @args.inputs.mouse.x - (x + 2)
+        mouse_x = @args.inputs.mouse.x - (x + EDITOR_TEXT_INSET)
         cursor = start
         (start...finish).each do |i|
           midpoint = (editor_width(chars[start...i].join, size) + editor_width(chars[start..i].join, size)) / 2.0
@@ -215,7 +220,7 @@ module SnakeNestTextEditor
       end
       focused = true
     elsif focused && @editor_drag && @args.inputs.mouse.key_held.left
-      mouse_x = @args.inputs.mouse.x - (x + 2)
+      mouse_x = @args.inputs.mouse.x - (x + EDITOR_TEXT_INSET)
       cursor = start
       (start...finish).each do |i|
         midpoint = (editor_width(chars[start...i].join, size) + editor_width(chars[start..i].join, size)) / 2.0
@@ -244,7 +249,7 @@ module SnakeNestTextEditor
       left = [[first, start].max, finish].min
       right = [[last, start].max, finish].min
       if right > left
-        sel_x = x + 2 + editor_width(chars[start...left].join, size)
+        sel_x = x + EDITOR_TEXT_INSET + editor_width(chars[start...left].join, size)
         sel_w = editor_width(chars[left...right].join, size)
         rect(sel_x, y + 2, sel_w, height - 4, [0, 95, 95])
       end
@@ -254,16 +259,18 @@ module SnakeNestTextEditor
     visible = shown.map { |char| card_glyph_position(char) ? char : '?' }.join
     if @editor_pixel_mode
       target = "nest_editor_#{field}".to_sym
-      pixel_grid_text(target, visible, x + 2 + editor_width(visible, size) / 2.0,
+      pixel_grid_text(target, visible, x + EDITOR_TEXT_INSET + editor_width(visible, size) / 2.0,
         y + (height - 8 * 2.0) / 2.0, width - 6, [0, 220, 220])
       scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: target, scale_quality_enum: 0 }
     else
-      scene_primitives << { x: x + 2, y: y + (height + size) / 2, text: visible,
+      scene_primitives << { x: x + EDITOR_TEXT_INSET, y: y + (height + size) / 2, text: visible,
         font: SnakeNestLocalization::FONT, size_px: size, r: 0, g: 220, b: 220, primitive_marker: :label }
     end
     if focused && Kernel.tick_count % 60 < 30
-      caret_x = x + 2 + editor_width(chars[start...@editor_caret].join, size)
-      rect(caret_x, y + 2, EDITOR_CARET_W, EDITOR_CARET_H, [0, 255, 255])
+      caret_x = x + EDITOR_TEXT_INSET + editor_width(chars[start...@editor_caret].join, size)
+      # The top of the ink sits one game pixel under the top of its glyph
+      # cell, which is itself one game pixel under the frame border.
+      rect(caret_x, y + 4, EDITOR_CARET_W, EDITOR_CARET_H, [0, 255, 255])
     end
     @editor_pixel_mode = false
   end

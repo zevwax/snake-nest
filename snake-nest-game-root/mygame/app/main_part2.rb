@@ -101,7 +101,7 @@ module Main
     hover = @args.inputs.mouse.x >= hit_x && @args.inputs.mouse.x < hit_x + hit_width && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     ui_button_background(x, y, w, h, text, color)
-    label(x + w / 2, y + h / 2 + 13, text, 21, color, 1)
+    label(x + w / 2, y + h / 2 + 13, text, 21, color, 1, ink_centered: true)
     enabled && hit?(hit_x, y, hit_width, h)
   end
 
@@ -161,18 +161,18 @@ module Main
   end
 
   def menu_pixel_text(text, center_x, bottom_y, max_width, color = [0, 220, 220])
-    ok = pixel_grid_text(:nest_menu_text, translate(text), center_x, bottom_y, max_width, color)
-    label(center_x, bottom_y + 34, text, 12, color, 1) unless ok
+    ok = pixel_grid_text(:nest_menu_text, translate(text), center_x, bottom_y, max_width, color, ink_centered: true)
+    label(center_x, bottom_y + 34, text, 12, color, 1, ink_centered: true) unless ok
   end
 
-  def pixel_grid_text(target_name, text, center_x, bottom_y, max_width, color, locked: false)
+  def pixel_grid_text(target_name, text, center_x, bottom_y, max_width, color, locked: false, ink_centered: false)
     target = @args.outputs[target_name]
     target.w = LOGICAL_W
     target.h = LOGICAL_H
     target.background_color = [0, 0, 0, 0]
     return false if editor_chars(text).length * 12 > max_width
     card_pixel_text(target.primitives, text, center_x.round,
-      bottom_y.round, max_width.round, 2, color, locked: locked)
+      bottom_y.round, max_width.round, 2, color, locked: locked, ink_centered: ink_centered)
   end
 
   def menu_nav_button(x, y, w, h, text, enabled = true)

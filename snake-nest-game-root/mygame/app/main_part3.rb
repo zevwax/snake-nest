@@ -172,7 +172,7 @@ module Main
   # `locked:` keeps the colour exactly as given: the palette pass and this call
   # both rotate a colour towards the hue of the screen, which a badge that has to
   # be one documented RGB must not do.
-  def card_pixel_text(primitives, text, center_x, y, max_width, max_scale, color, locked: false)
+  def card_pixel_text(primitives, text, center_x, y, max_width, max_scale, color, locked: false, ink_centered: false)
     color = hue_shift_color(color) unless locked
     chars = editor_chars(text)
     return false unless chars.all? { |c| card_glyph_position(c) }
@@ -180,6 +180,19 @@ module Main
     scale = [max_scale, (max_width / (chars.length * 6)).to_i].min
     return false if scale < 1
     x = (center_x - chars.length * 6 * scale / 2).round
+    if ink_centered
+      # A glyph's ink is 5 of the 6 game pixels of its cell and starts at the
+      # cell's left edge, so centring the cells leaves the visible text half
+      # a game pixel to the left of the frame it sits in. Centre the ink:
+      # from the first drawn glyph to one game pixel before the last cell's
+      # right edge.
+      first = 0
+      first += 1 while first < chars.length && chars[first] == ' '
+      last = chars.length - 1
+      last -= 1 while last > first && chars[last] == ' '
+      ink_w = (last - first) * 6 + 5
+      x = (center_x - first * 6 * scale - ink_w * scale / 2.0).round
+    end
     y = y.round
     chars.each_with_index do |char, index|
       source = card_glyph_position(char)

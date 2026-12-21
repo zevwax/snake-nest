@@ -662,12 +662,24 @@ module Main
   end
 
   # Each glyph uses 2×2 logical pixels, with independently positioned origins.
-  def label(x, y, text, size = 18, color = [0, 220, 220], align = 0)
+  # `ink_centered:` centres the visible ink (5 of the 6 game pixels of each
+  # cell) instead of the cells, for the text that sits inside a button frame.
+  def label(x, y, text, size = 18, color = [0, 220, 220], align = 0, ink_centered: false)
     value = translate(text.to_s).gsub('—', '-').gsub('–', '-')
     chars = editor_chars(value).map { |c| card_glyph_position(c) ? c : '?' }
     gx = x.round
-    gx -= chars.length * 6 if align == 1
-    gx -= chars.length * 12 if align == 2
+    if ink_centered && align != 0 && !chars.empty?
+      first = 0
+      first += 1 while first < chars.length && chars[first] == ' '
+      last = chars.length - 1
+      last -= 1 while last > first && chars[last] == ' '
+      ink_w = (last - first) * 12 + 10
+      gx -= first * 12 + ink_w / 2 if align == 1
+      gx -= first * 12 + ink_w if align == 2
+    else
+      gx -= chars.length * 6 if align == 1
+      gx -= chars.length * 12 if align == 2
+    end
     gy = (y - 21).round
     chars.each_with_index do |char, i|
       src = card_glyph_position(char)

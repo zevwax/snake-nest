@@ -3867,13 +3867,14 @@ def test_textbox_padding_caret_selection_and_mouse_alignment args, assert
   args.outputs[:nest_editor_email].primitives.clear
   game.editor_draw(:email, 100, 100, 300, 56, 36)
   glyphs = args.outputs[:nest_editor_email].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
-  assert.equal! [102, 120], [glyphs[0][:x], glyphs[0][:y]]
+  assert.equal! [104, 120], [glyphs[0][:x], glyphs[0][:y]],
+                'the text stands one game pixel inside the frame border'
   assert.equal! 2, (100 + (56 - 20) / 2 + 20) - (glyphs[0][:y] + glyphs[0][:h])
   selection = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == :solid && p[:g] == 95 }
-  assert.equal! [102, 120, 24, 16], [selection[:x], selection[:y], selection[:w], selection[:h]]
+  assert.equal! [104, 120, 24, 16], [selection[:x], selection[:y], selection[:w], selection[:h]]
   caret = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == :solid && p[:g] == 255 }
-  assert.equal! [126, 120, 5, 6], [caret[:x], caret[:y], caret[:w], caret[:h]],
-                'the caret is a 5x6 block whose left edge is the glyph boundary at 126'
+  assert.equal! [128, 122, 10, 12], [caret[:x], caret[:y], caret[:w], caret[:h]],
+                'the caret is one glyph ink: 5x6 game pixels at 2x, left edge on the boundary at 128'
   args.inputs.mouse.x = 119
   args.inputs.mouse.y = 125
   game.instance_variable_set(:@click, TestClick.new(119, 125))
@@ -3890,11 +3891,51 @@ def test_login_and_register_placeholder_use_same_textbox_inset args, assert
   game.auth_placeholder(:username, 420)
   glyphs = args.outputs[:nest_auth_text].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
   assert.equal! 9, glyphs.length
-  assert.equal! [412, 440], [glyphs[0][:x], glyphs[0][:y]]
+  assert.equal! [414, 440], [glyphs[0][:x], glyphs[0][:y]],
+                'the hint text stands one game pixel inside the frame, like typed text'
   game.instance_variable_get(:@account_fields)[:username] = 'x'
   args.outputs[:nest_auth_text].primitives.clear
   game.auth_placeholder(:username, 420)
   assert.equal! 0, args.outputs[:nest_auth_text].primitives.length
+end
+
+def test_button_text_is_centered_by_its_ink_and_links_answer_the_hover args, assert
+  game = new_game
+  game.tick args
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
+  game.instance_variable_set(:@click, nil)
+  args.outputs[:nest_scene].primitives.clear
+  args.outputs[:nest_auth_text].primitives.clear
+  game.auth_submit_button(925, 420, 180, 56, 'PLAY', true)
+  frame = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.include?('button_from_1_to_4') }
+  glyphs = args.outputs[:nest_auth_text].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  # The ink of the last glyph ends 5 game pixels into its cell: 10 logical
+  # pixels from the cell's left edge. Both paddings are measured to the
+  # inside of the frame border, one game pixel wide on each side.
+  left_pad = glyphs.first[:x] - (frame[:x] + 2)
+  right_pad = (frame[:x] + frame[:w] - 2) - (glyphs.last[:x] + 10)
+  assert.equal! left_pad, right_pad, 'the PLAY ink is centred in its frame'
+  assert.equal! 2, left_pad
+  # The plain button path centres the same way through label.
+  args.outputs[:nest_scene].primitives.clear
+  game.button(440, 300, 400, 55, 'SETTINGS')
+  labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.equal! 593, labels.first[:x], 'SETTINGS ink starts centred on the button middle'
+  # The sign-in line answers the hover with the documented bright colour,
+  # handed to the palette like every other colour.
+  args.outputs[:nest_scene].primitives.clear
+  args.inputs.mouse.x = 640
+  args.inputs.mouse.y = 360
+  game.auth_link(640, 365, "Don't have an account? Sign up")
+  glyphs = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.true! glyphs.all? { |g| [g[:r], g[:g], g[:b]] == [0, 255, 255] }, 'the link lights under the pointer'
+  args.outputs[:nest_scene].primitives.clear
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
+  game.auth_link(640, 365, "Don't have an account? Sign up")
+  glyphs = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/fonts/dinowyde_wip.png' }
+  assert.true! glyphs.all? { |g| [g[:r], g[:g], g[:b]] == [0, 145, 145] }, 'the link rests at its documented colour'
 end
 
 def test_account_error_localization_for_http_and_connection args, assert
@@ -8477,7 +8518,7 @@ def test_the_settings_of_a_paused_hunt_lead_back_into_it args, assert
   # The wide button that used to sit at the bottom of the screen is gone: the
   # corner button is the way back now.
   assert.false! game.respond_to?(:hunt_settings_back)
-  def game.label(x, y, text, size = 18, color = [0, 220, 220], align = 0); (@test_labels ||= []) << text.to_s; end
+  def game.label(x, y, text, size = 18, color = [0, 220, 220], align = 0, ink_centered: false); (@test_labels ||= []) << text.to_s; end
   game.instance_variable_set(:@test_labels, [])
   game.instance_variable_set(:@transition, nil)
   game.settings_menu

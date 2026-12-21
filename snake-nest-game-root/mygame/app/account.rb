@@ -462,8 +462,8 @@ module SnakeNestAccount
     hover = @args.inputs.mouse.x >= hit_x && @args.inputs.mouse.x < hit_x + hit_width && @args.inputs.mouse.y >= y && @args.inputs.mouse.y < y + h
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     ui_button_background(x, y, w, h, text, color)
-    unless pixel_grid_text(target, translate(text), x + w / 2, y + (h - 8 * 2.0) / 2.0, hit_width - 4, color)
-      label(x + w / 2, y + h / 2 + 13, text, 21, color, 1)
+    unless pixel_grid_text(target, translate(text), x + w / 2, y + (h - 8 * 2.0) / 2.0, hit_width - 4, color, ink_centered: true)
+      label(x + w / 2, y + h / 2 + 13, text, 21, color, 1, ink_centered: true)
     end
     enabled && hit?(hit_x, y, hit_width, h)
   end
@@ -481,7 +481,11 @@ module SnakeNestAccount
   end
 
   def auth_link(x, y, text)
-    label(x, y + 20, text, 9, [0, 145, 145], 1)
+    # The documented hover colour goes through the palette like every other
+    # colour the operator names; it is never locked to the raw value.
+    hover = @args.inputs.mouse.x >= x - 250 && @args.inputs.mouse.x < x + 250 &&
+            @args.inputs.mouse.y >= y - 22 && @args.inputs.mouse.y < y + 10
+    label(x, y + 20, text, 9, hover ? [0, 255, 255] : [0, 145, 145], 1)
     hit?(x - 250, y - 22, 500, 32)
   end
 
@@ -529,7 +533,7 @@ module SnakeNestAccount
   def auth_placeholder(field, y)
     return unless (@account_fields[field] || '').empty?
     text = 'user_1234'
-    pixel_grid_text(:nest_auth_text, text, 412 + editor_chars(text).length * 6, y + 20, 494, [0, 80, 80])
+    pixel_grid_text(:nest_auth_text, text, 414 + editor_chars(text).length * 6, y + 20, 494, [0, 80, 80])
   end
 
   def account_register_screen
