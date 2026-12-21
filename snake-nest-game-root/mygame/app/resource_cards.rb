@@ -279,9 +279,10 @@ module SnakeNestResourceCards
   end
 
   # A line of stats stands on one row, and only a translation that would leave
-  # even the widest plate is wrapped.
-  def tooltip_line_block(line)
-    room = TOOLTIP_MAX_W - (2 * TOOLTIP_INSET)
+  # the widest plate is wrapped; a plate of a known width, the battle plate,
+  # wraps it to that width instead.
+  def tooltip_line_block(line, max_w = TOOLTIP_MAX_W)
+    room = max_w - (2 * TOOLTIP_INSET)
     return { lines: [line] } if tooltip_line_width(line) <= room
     { text: line, lines: wrap_text(line, 13 * Main::TEXT_SCALE, room) }
   end
@@ -348,9 +349,11 @@ module SnakeNestResourceCards
      "#{words[:health]}: #{health}"]
   end
 
-  def resource_tooltip_blocks(tip, sigils)
+  def resource_tooltip_blocks(tip, sigils, plate_width = nil)
     data = Main::CARDS[tip[:id]] || {}
-    blocks = tooltip_stat_lines(tip, data).map { |line| tooltip_line_block(line) }
+    blocks = tooltip_stat_lines(tip, data).map do |line|
+      plate_width ? tooltip_line_block(line, plate_width) : tooltip_line_block(line)
+    end
     blocks << { lines: ['IMMORTAL - Cannot be lost on defeat.'] } if tip[:immortal]
     blocks << { lines: ['NO SIGILS'] } if sigils.empty?
     sigils.each do |sigil|
@@ -358,7 +361,7 @@ module SnakeNestResourceCards
       icon = SIGIL_ICONS[sigil]
       block = { text: text }
       block[:icon] = "sprites/nest/resources_68567c3/sigils/#{icon}.png" if icon
-      blocks << tooltip_wrap_block(block)
+      blocks << tooltip_wrap_block(block, plate_width || TOOLTIP_WRAP_W)
     end
     blocks
   end
@@ -366,8 +369,11 @@ module SnakeNestResourceCards
   # A battle keeps one plate for every tooltip. It stands in the empty corner of
   # the table, always in the same place and always the same size, and it is drawn
   # empty while nothing is under the pointer: a plate that followed the cursor
-  # would cover the board it is explaining.
-  BATTLE_TOOLTIP = [806, 196, 470, 308].freeze
+  # would cover the board it is explaining. The plate keeps a padding of its own
+  # on both sides: clear of the enemy hand on the left and of the screen edge on
+  # the right, instead of running from one to the other.
+  BATTLE_TOOLTIP_PAD = 16
+  BATTLE_TOOLTIP = [806 + BATTLE_TOOLTIP_PAD, 196, 470 - 2 * BATTLE_TOOLTIP_PAD, 308].freeze
 
   def battle_tooltip_plate?
     @screen == :battle || @screen == :online_battle
@@ -386,11 +392,12 @@ module SnakeNestResourceCards
     @tip_id = tip[:id]
     @tip_key = tip[:key]
     @tip_mouse = [tip[:x], tip[:y]]
-    blocks = resource_tooltip_blocks(tip, resource_tooltip_sigils(tip))
+    battle = battle_tooltip_plate?
+    blocks = resource_tooltip_blocks(tip, resource_tooltip_sigils(tip), battle ? BATTLE_TOOLTIP[2] : nil)
     title = Main::CARDS[tip[:id]][:name]
     width = tooltip_width(title, blocks)
     height = tooltip_content_height(blocks)
-    if battle_tooltip_plate?
+    if battle
       bx, by, bw, bh = BATTLE_TOOLTIP
       x = bx
       y = by + bh

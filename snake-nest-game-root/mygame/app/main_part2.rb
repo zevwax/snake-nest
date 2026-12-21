@@ -367,15 +367,16 @@ module Main
   HUNT_PAUSE_H = 55
   # The frame of a menu button is ten art pixels tall and sits centred in the
   # taller hit box, and the letters of a label hang 21 pixels under its y. The
-  # list is laid out on what a player sees, so the same gap of 50 pixels stands
+  # list is laid out on what a player sees, so the same gap of 25 pixels stands
   # between the three buttons and between the last of them and the level.
   HUNT_PAUSE_FRAME_H = (10 * PIXEL_Y).to_i
-  HUNT_PAUSE_GAP = 50
+  HUNT_PAUSE_GAP = 25
   HUNT_PAUSE_LABEL_H = 16
-  # The list is one block - three buttons and the level of the hunt - and it is
-  # centred between the middle of the screen and its bottom edge.
+  # The list is one block - three buttons and the level of the hunt - and its
+  # centre is the middle of the segment from the centre of the screen to the
+  # centre of its bottom edge: LOGICAL_H / 4 from the bottom.
   HUNT_PAUSE_BLOCK = 3 * HUNT_PAUSE_FRAME_H + 3 * HUNT_PAUSE_GAP + HUNT_PAUSE_LABEL_H
-  HUNT_PAUSE_TOP = LOGICAL_H / 4 + HUNT_PAUSE_BLOCK / 2
+  HUNT_PAUSE_TOP = LOGICAL_H / 4 + (HUNT_PAUSE_BLOCK / 2.0).round
   HUNT_PAUSE_Y = [0, 1, 2].map do |i|
     HUNT_PAUSE_TOP - (i + 1) * HUNT_PAUSE_FRAME_H - i * HUNT_PAUSE_GAP - (HUNT_PAUSE_H - HUNT_PAUSE_FRAME_H) / 2
   end
@@ -395,9 +396,16 @@ module Main
     campfire(LOGICAL_W / 2 - SnakeNestCampfire::CAMPFIRE_ART_W * PIXEL_X / 2,
              LOGICAL_H / 2 - SnakeNestCampfire::CAMPFIRE_VISUAL_MIDDLE)
     with_button_group(['CONTINUE HUNT', 'SURRENDER', 'SETTINGS']) do
-      hunt_pause_close if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[0], HUNT_PAUSE_W, HUNT_PAUSE_H, 'CONTINUE HUNT')
-      hunt_pause_open(:surrender) if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[1], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SURRENDER')
-      if menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[2], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SETTINGS')
+      # The hit boxes are taller than the pitch now, so the click is read for
+      # all three buttons first and only the first one it belongs to acts.
+      continue_hunt = menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[0], HUNT_PAUSE_W, HUNT_PAUSE_H, 'CONTINUE HUNT')
+      surrender = menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[1], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SURRENDER')
+      settings = menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[2], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SETTINGS')
+      if continue_hunt
+        hunt_pause_close
+      elsif surrender
+        hunt_pause_open(:surrender)
+      elsif settings
         destination = @screen
         hunt_pause_close
         # The settings are the settings of the main menu; a crumb and a BACK

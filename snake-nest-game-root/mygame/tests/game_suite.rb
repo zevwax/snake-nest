@@ -3871,6 +3871,9 @@ def test_textbox_padding_caret_selection_and_mouse_alignment args, assert
   assert.equal! 2, (100 + (56 - 20) / 2 + 20) - (glyphs[0][:y] + glyphs[0][:h])
   selection = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == :solid && p[:g] == 95 }
   assert.equal! [102, 120, 24, 16], [selection[:x], selection[:y], selection[:w], selection[:h]]
+  caret = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path] == :solid && p[:g] == 255 }
+  assert.equal! [126, 120, 5, 6], [caret[:x], caret[:y], caret[:w], caret[:h]],
+                'the caret is a 5x6 block whose left edge is the glyph boundary at 126'
   args.inputs.mouse.x = 119
   args.inputs.mouse.y = 125
   game.instance_variable_set(:@click, TestClick.new(119, 125))
@@ -4122,6 +4125,32 @@ def test_launch_asks_the_network_once args, assert
   game.instance_variable_set(:@device_action, nil)
   game.tick args
   assert.equal! nil, game.instance_variable_get(:@device_action)
+end
+
+def test_launch_opens_sign_up_at_once_and_a_seen_address_moves_a_pristine_form args, assert
+  game = new_game
+  game.tick args
+  # No choice screen is held open for the probe: the launch form is SIGN UP.
+  assert.equal! :account_register, game.instance_variable_get(:@screen)
+  game.instance_variable_set(:@screen, :account_register)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@device_auth_settled, false)
+  game.instance_variable_set(:@device_action, :seen)
+  game.instance_variable_set(:@device_sent_at, Time.now.to_i)
+  game.instance_variable_set(:@device_request, { complete: true, http_response_code: 200, response_data: '{"seen":true}' })
+  game.instance_variable_get(:@account_fields)[:username] = ''
+  game.device_update
+  assert.equal! :account_login, game.instance_variable_get(:@screen)
+  # A name already typed into the launch form is not moved under the player.
+  game.instance_variable_set(:@screen, :account_register)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@device_auth_settled, false)
+  game.instance_variable_set(:@device_action, :seen)
+  game.instance_variable_set(:@device_sent_at, Time.now.to_i)
+  game.instance_variable_set(:@device_request, { complete: true, http_response_code: 200, response_data: '{"seen":true}' })
+  game.instance_variable_get(:@account_fields)[:username] = 'snake'
+  game.device_update
+  assert.equal! :account_register, game.instance_variable_get(:@screen)
 end
 
 def test_failed_probe_opens_sign_up args, assert
@@ -8936,9 +8965,9 @@ def test_the_hunt_pause_has_no_title_and_one_gap_between_its_buttons args, asser
   # of them and the level, centred between the middle of the screen and its edge.
   frame = Main::HUNT_PAUSE_FRAME_H
   bottom = ->(i) { Main::HUNT_PAUSE_Y[i] + (Main::HUNT_PAUSE_H - frame) / 2 }
-  assert.equal! 50, bottom.call(0) - (bottom.call(1) + frame)
-  assert.equal! 50, bottom.call(1) - (bottom.call(2) + frame)
-  assert.equal! 50, bottom.call(2) - (Main::HUNT_PAUSE_DIFFICULTY_Y - 5)
+  assert.equal! 25, bottom.call(0) - (bottom.call(1) + frame)
+  assert.equal! 25, bottom.call(1) - (bottom.call(2) + frame)
+  assert.equal! 25, bottom.call(2) - (Main::HUNT_PAUSE_DIFFICULTY_Y - 5)
   top = bottom.call(0) + frame
   level_bottom = Main::HUNT_PAUSE_DIFFICULTY_Y - 21
   assert.equal! Main::LOGICAL_H / 4, (top + level_bottom) / 2
@@ -9766,6 +9795,7 @@ def test_a_battle_keeps_one_plate_for_every_tooltip args, assert
   args.outputs[:nest_scene].primitives.clear
   game.battle_tooltip_box
   box = SnakeNestResourceCards::BATTLE_TOOLTIP
+  assert.equal! [822, 196, 438, 308], box, 'the battle plate keeps a padding on both sides'
   plate = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == SnakeNestResourceCards::TOOLTIP_SHEET }
   assert.true! !plate.empty?, 'the plate of the table is drawn while nothing is hovered'
   assert.equal! box[0], plate.map { |p| p[:x] }.min
@@ -9785,6 +9815,7 @@ def test_a_battle_keeps_one_plate_for_every_tooltip args, assert
     glyphs = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('dinowyde_wip') }
     assert.true! !glyphs.empty?, 'the plate is filled with the card it stands for'
     assert.true! glyphs.all? { |g| g[:y] >= box[1] && g[:y] + g[:h] <= box[1] + box[3] }
+    assert.true! glyphs.all? { |g| g[:x] >= box[0] && g[:x] + g[:w] <= box[0] + box[2] }
   end
   # Every other screen keeps the tooltip that follows its object.
   game.instance_variable_set(:@screen, :map)

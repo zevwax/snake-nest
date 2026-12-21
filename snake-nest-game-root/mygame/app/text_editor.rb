@@ -2,6 +2,10 @@
 module SnakeNestTextEditor
   # Two presses in the same field inside this window take the whole value.
   EDITOR_DOUBLE_CLICK_TICKS = 24
+  # The caret is a 5x6 block on the glyph grid: its left edge is the caret
+  # position, which is always a glyph boundary.
+  EDITOR_CARET_W = 5
+  EDITOR_CARET_H = 6
 
   # DragonRuby's mruby indexes strings by byte; do not split UTF-8 glyphs.
   def editor_chars(text)
@@ -259,7 +263,7 @@ module SnakeNestTextEditor
     end
     if focused && Kernel.tick_count % 60 < 30
       caret_x = x + 2 + editor_width(chars[start...@editor_caret].join, size)
-      rect(caret_x, y + 2, 2, height - 4, [0, 255, 255])
+      rect(caret_x, y + 2, EDITOR_CARET_W, EDITOR_CARET_H, [0, 255, 255])
     end
     @editor_pixel_mode = false
   end

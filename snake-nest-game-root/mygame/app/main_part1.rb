@@ -521,7 +521,10 @@ module Main
     account_setup
     progress_cloud_reset
     release_setup
-    @screen = :auth_choice
+    # A launch opens a form at once, not the SN choice screen: SIGN UP is the
+    # default, and the address probe below moves an untouched form to SIGN IN
+    # when this network has launched the game before.
+    @screen = :account_register
     @screen_history = []
     @screen_back_navigating = false
     @difficulty = :novice
@@ -542,7 +545,8 @@ module Main
     # Legacy shared files are deliberately not imported into an arbitrary account.
     DR.set_window_size 1280, 720
     # Saved refresh tokens alone are not proof that this installation and
-    # current network have been trusted. Start at SN until trust is verified.
+    # current network have been trusted, but the launch still opens SIGN UP at
+    # once; a trusted device replaces it when its answer comes back.
     DR.start_text_input
     device_setup
   end

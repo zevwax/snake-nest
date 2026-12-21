@@ -36,19 +36,21 @@ module SnakeNestDevice
   end
 
   # The first screen of a launch depends on the address, not on the device: a
-  # network that has started the game before opens SIGN IN, one that has not
-  # opens SIGN UP. Only the server can tell, so it is asked once per launch,
-  # after any trusted-device login has had its say.
+  # network that has started the game before should land on SIGN IN, one that
+  # has not on SIGN UP. Only the server can tell, so it is asked once per
+  # launch, after any trusted-device login has had its say. The launch does
+  # not wait on the choice screen for the answer: SIGN UP is already open, and
+  # a "seen" answer moves that still-untouched form to SIGN IN.
   #
-  # No answer counts as "not seen": the launch opens SIGN UP, where the line
+  # No answer counts as "not seen" and leaves SIGN UP in place, where the line
   # "Have an account? Sign in" is one click away. A probe that never comes back
-  # is dropped after AUTH_PROBE_TICKS instead of holding the choice screen, and
-  # a transport that hands back no request at all settles at once.
+  # is dropped after AUTH_PROBE_TICKS, and a transport that hands back no
+  # request at all settles at once.
   AUTH_PROBE_TICKS = 120 # 2 s at the fixed 60 Hz
 
   def device_auth_start
     return if @device_auth_settled || @account_request || @account_token
-    return unless @screen == :auth_choice
+    return unless [:auth_choice, :account_register, :account_login].include?(@screen)
     if @device_auth_asked
       return unless @device_auth_requested_tick && Kernel.tick_count - @device_auth_requested_tick > AUTH_PROBE_TICKS
       @device_request = nil if @device_action == :seen
@@ -65,8 +67,15 @@ module SnakeNestDevice
   def device_auth_conclude(seen)
     @device_auth_seen = seen == true
     @device_auth_settled = true
-    return unless @screen == :auth_choice && !@account_request && !@account_token && !@transition
-    account_open(@device_auth_seen ? :account_login : :account_register)
+    return if @account_request || @account_token || @transition
+    if @screen == :auth_choice
+      account_open(@device_auth_seen ? :account_login : :account_register)
+    elsif @device_auth_seen && @screen == :account_register &&
+          (@account_fields && @account_fields[:username].to_s.empty?)
+      # The launch form is still pristine, so the seen address can claim it
+      # for SIGN IN; a name already typed stays on SIGN UP.
+      account_open(:account_login)
+    end
   end
 
   def device_valid_uuid?(value)
@@ -177,7 +186,8 @@ module SnakeNestDevice
           end
           raise 'Invalid server response' unless data.is_a?(Hash)
           if action == :auto_login
-            return unless @screen == :auth_choice && !@account_request && !@account_token
+            return unless [:auth_choice, :account_register, :account_login].include?(@screen) &&
+                          !@account_request && !@account_token
             if data['trusted'] == true && device_valid_key?(data['lease_token']) && data['access_token'].is_a?(String) && data['refresh_token'].is_a?(String)
               @device_lease = data['lease_token']
               @device_deadline = @device_sent_at + 75
