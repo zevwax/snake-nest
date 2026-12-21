@@ -84,8 +84,15 @@ module SnakeNestNextBox
     @next_reward_card = nil
   end
 
+  # The stranger is in the air between the box and its lane: the silhouette
+  # itself has left the box, so the box stands empty while it crosses, and
+  # its words already speak of the reward the hunt now owes.
+  def next_box_card_in_flight?
+    !!(@animation && @animation[:type] == :enemy_play && @animation[:from_box])
+  end
+
   def next_box_caption
-    next_box_reward? ? NEXT_BOX_REWARD : NEXT_BOX_ENEMY
+    next_box_reward? || next_box_card_in_flight? ? NEXT_BOX_REWARD : NEXT_BOX_ENEMY
   end
 
   def render_next_box
@@ -96,6 +103,9 @@ module SnakeNestNextBox
     if next_box_reward?
       card(NEXT_BOX_CARD_X, NEXT_BOX_CARD_Y, @next_reward_card, false, false, Main::CARD_W, Main::CARD_H,
            nil, false, nil, nil, nil, nil, true)
+    elsif next_box_card_in_flight?
+      # Empty while its card crosses the table: the silhouette in the air is
+      # that card, and no copy of it stays behind in the box.
     else
       next_box_silhouette(NEXT_BOX_CARD_X, NEXT_BOX_CARD_Y, @next_card)
     end
@@ -152,6 +162,7 @@ module SnakeNestNextBox
     @bonus_choices = choices
     @bonus_forced = true
     @bonus_fly_start = Kernel.tick_count
+    @bonus_fly_landed = nil
     true
   end
 
@@ -164,7 +175,15 @@ module SnakeNestNextBox
   def bonus_choice_flight_position(index)
     return nil unless @bonus_forced && index == 1 && @bonus_fly_start
     t = (Kernel.tick_count - @bonus_fly_start).to_f / BONUS_FLY_TICKS
-    return nil if t >= 1
+    if t >= 1
+      # The stranger has settled into its slot of the choice: the same light
+      # settle as every other slot the game puts a card down in.
+      if @bonus_fly_landed != @bonus_fly_start
+        @bonus_fly_landed = @bonus_fly_start
+        camera_shake
+      end
+      return nil
+    end
     eased = 1.0 - (1.0 - [t, 0.0].max) ** 3
     from = [NEXT_BOX_CARD_X, NEXT_BOX_CARD_Y]
     to = [395 + 170, 330]

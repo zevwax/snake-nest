@@ -10047,6 +10047,131 @@ def test_a_lost_hunt_keeps_the_card_of_the_box args, assert
   assert.true! game.next_box_playable?
 end
 
+def test_the_box_stranger_flies_as_a_silhouette_and_leaves_the_box_empty args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  stranger = game.instance_variable_get(:@next_card)
+  game.start_battle
+  game.instance_variable_set(:@enemy_energy, 99)
+  game.instance_variable_set(:@animation_queue, [{ type: :enemy_play, duration: 36 }])
+  game.update_battle_animation
+  play = game.instance_variable_get(:@animation)
+  assert.equal! true, play[:from_box]
+  assert.equal! stranger, play[:id]
+  # From the moment the card leaves, the box already speaks of the reward.
+  assert.equal! SnakeNestNextBox::NEXT_BOX_REWARD, game.next_box_caption
+  # The box plate stands empty: no second copy of the travelling card behind.
+  args.outputs[:nest_scene].primitives.clear
+  game.render_next_box
+  box_face = args.outputs[:nest_scene].primitives.any? do |p|
+    p.is_a?(Hash) && p[:path] == :solid && p[:x] == SnakeNestNextBox::NEXT_BOX_CARD_X &&
+      p[:y] == SnakeNestNextBox::NEXT_BOX_CARD_Y && p[:w] == Main::CARD_W
+  end
+  assert.true! !box_face, 'no ghost card remains in the box'
+  # In the air the stranger is drawn as its silhouette, never as a full card.
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_animation
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+  silhouette = prims.find { |p| p[:path] == :solid && p[:w] == Main::CARD_W && p[:h] == Main::CARD_H }
+  assert.true! !!silhouette, 'the travelling card is the silhouette'
+  assert.equal! [0, 85, 85], [silhouette[:r], silhouette[:g], silhouette[:b]]
+  assert.true! prims.none? { |p| p[:path].to_s.start_with?('nest_card') }, 'no full card crosses the table'
+  # Halfway across it is still the silhouette, between the box and its lane.
+  play[:elapsed] = SnakeNestNextBox::BONUS_FLY_TICKS / 2
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_animation
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+  silhouette = prims.find { |p| p[:path] == :solid && p[:w] == Main::CARD_W && p[:h] == Main::CARD_H }
+  assert.true! silhouette[:x] > SnakeNestNextBox::NEXT_BOX_CARD_X, 'the silhouette has left the box'
+  assert.true! silhouette[:x] < game.board_lane_x(play[:lane]), 'and has not reached its lane yet'
+end
+
+def test_the_bonus_flying_card_lands_in_its_slot_without_crashing args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  played = game.instance_variable_get(:@next_card)
+  game.instance_variable_set(:@next_reward_card, played)
+  game.instance_variable_set(:@next_box_played, played)
+  game.instance_variable_set(:@next_card, game.next_box_pick)
+  game.won_battle
+  assert.equal! :bonus, game.instance_variable_get(:@screen)
+  # The flying stranger is composited while the flight runs: the call that
+  # once put `true` where the badge unit belongs must render cleanly.
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_screen
+  target = args.outputs[:nest_card_121].primitives.select { |p| p.is_a?(Hash) }
+  assert.true! target.any? { |p| p[:path].to_s.include?('card_frame') }, 'the flying card is drawn into its target'
+  # Once the flight time has passed, the card stands in its slot and the
+  # settle shakes the camera once.
+  before = $shim_tick_count
+  $shim_tick_count = 10_000
+  assert.equal! nil, game.bonus_choice_flight_position(1)
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+  $shim_tick_count = before
+end
+
+def test_a_finished_roll_keeps_its_face_until_the_board_die_takes_over args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  unit = { id: 'snake', hp: 4, foil: false, dice_rolls: [4], entry: { id: 'snake' } }
+  board = Array.new(Main::LANES)
+  board[0] = unit
+  game.instance_variable_set(:@player, board)
+  game.instance_variable_set(:@enemy, Array.new(Main::LANES))
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@animation, { type: :dice, owner: :player, lane: 0, rolls: [4], value: 4,
+                                            elapsed: Main::D6_TOTAL_TICKS - 1, duration: Main::D6_TOTAL_TICKS })
+  game.update_battle_animation
+  assert.true! !!game.instance_variable_get(:@dice_handoff), 'the finished roll arms its handoff'
+  expected_x = game.board_lane_x(0) + Main::CARD_W - 16 * Main::PIXEL_X
+  3.times do
+    args.outputs[:nest_scene].primitives.clear
+    game.render_battle_animation
+    die = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.include?('/d6/result/4.png') }
+    assert.true! !!die, 'the result face stays on screen through the handoff'
+    assert.equal! expected_x, die[:x]
+    assert.true! (die[:y] - Main::PLAYER_ROW_Y).abs < 0.01, 'at the place the board die settles'
+  end
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_animation
+  die = args.outputs[:nest_scene].primitives.find { |p| p.is_a?(Hash) && p[:path].to_s.include?('/d6/result/') }
+  assert.equal! nil, die, 'then the board die alone carries the face'
+  assert.equal! nil, game.instance_variable_get(:@dice_handoff)
+end
+
+def test_a_card_settling_into_a_slot_shakes_the_camera_lightly args, assert
+  game = new_game
+  game.tick args
+  # Idle: no offset at all. Armed: a few pixels at most, easing back to rest.
+  assert.equal! [0.0, 0.0], game.camera_shake_offset
+  game.camera_shake
+  offsets = Array.new(Main::CAMERA_SHAKE_TICKS) { game.camera_shake_offset }
+  assert.true! offsets.any? { |o| o[0].abs > 0.01 || o[1].abs > 0.01 }, 'the shake moves'
+  assert.true! offsets.all? { |o| o[0].abs <= Main::CAMERA_SHAKE_MAX_X + 0.001 && o[1].abs <= Main::CAMERA_SHAKE_MAX_Y + 0.001 }, 'very lightly'
+  assert.true! Main::CAMERA_SHAKE_MAX_X <= 2 && Main::CAMERA_SHAKE_MAX_Y <= 2, 'never more than a nudge'
+  assert.equal! [0.0, 0.0], game.camera_shake_offset
+  # A flight landing in an encounter slot arms the shake.
+  game.instance_variable_set(:@bonus_type, :merge)
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.card_flight_land({ id: 'snake', unit: { id: 'snake' }, land: [:slot, 0, 0] })
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+  # Landing in the hand does not: the hand is no slot.
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.instance_variable_set(:@hand, [])
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@animation, { type: :draw, id: 'snake', elapsed: 0, duration: 1 })
+  game.update_battle_animation
+  assert.equal! [{ id: 'snake', foil: nil }], game.instance_variable_get(:@hand)
+  assert.true! !(game.instance_variable_get(:@camera_shake_frames).to_i > 0), 'the hand never shakes the camera'
+end
+
 def test_the_snow_drifts_with_the_camera_and_never_stutters args, assert
   game = new_game
   game.tick args

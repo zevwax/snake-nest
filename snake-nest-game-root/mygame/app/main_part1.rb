@@ -446,6 +446,33 @@ module Main
     "sprites/nest/resources_e3d2ddf/background/frames/#{frame}.png"
   end
 
+  # A card settling into a fixed slot - a lane of the table, a slot of an
+  # encounter, a discard pile - nudges the whole camera for a few ticks. The
+  # hand has no fixed slot a card could settle into, so landing there never
+  # shakes. The nudge is a couple of logical pixels at most, easing out with
+  # a short attack, so it reads as weight rather than as an earthquake.
+  CAMERA_SHAKE_TICKS = 10
+  CAMERA_SHAKE_MAX_X = 1.6
+  CAMERA_SHAKE_MAX_Y = 1.2
+
+  def camera_shake
+    @camera_shake_frames = CAMERA_SHAKE_TICKS
+  end
+
+  # One frame of the nudge, consumed as it is read: present_scene asks once
+  # per tick, so a shake armed during the update moves that very frame.
+  def camera_shake_offset
+    frames = @camera_shake_frames || 0
+    return [0.0, 0.0] if frames <= 0
+    @camera_shake_frames = frames - 1
+    elapsed = CAMERA_SHAKE_TICKS - frames
+    decay = frames.to_f / CAMERA_SHAKE_TICKS
+    attack = [(elapsed + 1) / 3.0, 1.0].min
+    envelope = decay * attack
+    [Math.sin(elapsed * 2.3) * CAMERA_SHAKE_MAX_X * envelope,
+     Math.cos(elapsed * 1.9) * CAMERA_SHAKE_MAX_Y * envelope]
+  end
+
   # Pause at the last displayed frame from the beginning of the transition
   # into a battle until its result transition starts; resume without a jump.
   def background_animation_tick(now)
@@ -474,7 +501,10 @@ module Main
     # The scenery frames are drawn in the two documented hues only, so the tint
     # below is exactly their hue rotation.
     background_tint = hue_shift_tint
-    sky = { x: 0, y: 0, w: 1280, h: 720, path: background, scale_quality_enum: 0 }
+    # The camera shake moves the world - scenery, weather and scene together;
+    # the stamp, the breadcrumbs and the tooltips below stay put as a HUD.
+    shake_x, shake_y = camera_shake_offset
+    sky = { x: shake_x, y: shake_y, w: 1280, h: 720, path: background, scale_quality_enum: 0 }
     if background_tint
       sky[:r] = background_tint[0]
       sky[:g] = background_tint[1]
@@ -483,13 +513,27 @@ module Main
     @args.outputs.primitives << sky
     # Weather falls onto the scenery: above the background frames, below the
     # scene. Palette #1 snows, every other palette is veiled in fog.
+    weather_from = @args.outputs.primitives.length
     render_weather(animation_tick) unless @transition
-    @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
+    @args.outputs.primitives[weather_from, @args.outputs.primitives.length - weather_from].each do |weather|
+      next unless weather.is_a?(Hash) && weather[:x].is_a?(Numeric) && weather[:y].is_a?(Numeric)
+      weather[:x] += shake_x
+      weather[:y] += shake_y
+    end
+    @args.outputs.primitives << { x: shake_x, y: shake_y, w: 1280, h: 720, path: :nest_scene, scale_quality_enum: 0 }
     alpha = transition_alpha
     @args.outputs.primitives << sky.merge(a: alpha) if alpha > 0
     # A screen change fades the scenery, but the weather is continuous, so it is
     # composited over the fade and keeps moving through it.
-    render_weather(animation_tick) if @transition
+    if @transition
+      weather_from = @args.outputs.primitives.length
+      render_weather(animation_tick)
+      @args.outputs.primitives[weather_from, @args.outputs.primitives.length - weather_from].each do |weather|
+        next unless weather.is_a?(Hash) && weather[:x].is_a?(Numeric) && weather[:y].is_a?(Numeric)
+        weather[:x] += shake_x
+        weather[:y] += shake_y
+      end
+    end
     # The stamp is composited last, including over fully opaque transitions.
     stamp = build_stamp
     stamp_target = @args.outputs[:nest_build_stamp]

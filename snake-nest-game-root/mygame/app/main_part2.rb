@@ -1414,6 +1414,9 @@ module Main
       @net_visual[step[:owner].to_s]['energy'] = step[:energy]
       queue_alpha_after_placement(step[:owner], step[:lane], true)
       play_card_sound
+      camera_shake
+    when :dice
+      @net_dice_handoff = { owner: step[:owner], lane: step[:lane], rolls: [step[:value]], frames: 3 }
     when :discard
       if step[:owner] == :me
         @net_visual['me']['discard'] << step[:id]
@@ -1421,6 +1424,7 @@ module Main
         @net_visual['enemy']['discard_top'] = step[:id]
       end
       play_card_sound
+      camera_shake
     when :plate
       @net_visual[step[:owner].to_s]['energy'] += 1
     when :deal
@@ -1629,6 +1633,22 @@ module Main
           enemy_card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, step[:glossary_new])
         else
           card(start_x + (dest - start_x) * t, start_y + (end_y - start_y) * t, step[:id], true, false, CARD_W, CARD_H, nil, false)
+        end
+      end
+    end
+    # As offline: the finished roll keeps drawing its result face over the
+    # board die for a few frames, so the handoff cannot blink.
+    if @net_dice_handoff
+      if @net_dice_handoff[:frames] <= 0
+        @net_dice_handoff = nil
+      else
+        @net_dice_handoff[:frames] -= 1
+        side = @net_dice_handoff[:owner].to_s
+        unit = view[side] && view[side]['board'] && view[side]['board'][@net_dice_handoff[:lane]]
+        if unit
+          lane = online_lane(view, @net_dice_handoff[:lane])
+          dest_y = side == 'me' ? PLAYER_ROW_Y : ENEMY_ROW_Y
+          render_rolling_dice(board_lane_x(lane), dest_y, @net_dice_handoff[:rolls], D6_REVEAL_TICKS, side == 'enemy')
         end
       end
     end
@@ -2326,6 +2346,7 @@ module Main
       @message = 'Drag a card onto an empty lane.' if @animation_queue.empty?
     when :play
       play_card_sound
+      camera_shake
       entry = event[:entry] || { id: event[:id], foil: event[:foil] }
       rolls = event[:id] == 'mouse' ? [] : Array.new(entry[:dice] || 1) { rand(6) + 1 }
       total = event[:id] == 'mouse' ? 1 : rolls.inject(0) { |sum, value| sum + value }
@@ -2337,6 +2358,8 @@ module Main
       queue_alpha_after_placement(:player, event[:lane], false)
       @message = 'Play a card or drag a deck card into your hand.'
       @battle_message_error = false
+    when :dice
+      dice_handoff_arm(event[:owner], event[:lane], event[:rolls] || [event[:value]])
     when :enemy_draw
       if event[:id]
         @enemy_hand << event[:id]
@@ -2379,12 +2402,14 @@ module Main
       if event[:id]
         @enemy_discard << event[:id]
         play_card_sound
+        camera_shake
       end
     when :enemy_plate
       @enemy_energy += 1
     when :enemy_play
       if event[:id]
         play_card_sound
+        camera_shake
         next_box_reveal if event[:from_box]
         hp = event[:id] == 'mouse' ? 1 : rand(6) + 1
         @enemy[event[:lane]] = make_unit(event[:id], false, hp)

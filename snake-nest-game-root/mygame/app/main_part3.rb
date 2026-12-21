@@ -26,6 +26,13 @@ module Main
     end
   end
 
+  # A roll that has just ended keeps its result face drawn for a few frames
+  # more (see render_battle_animation), so the handoff to the die inside the
+  # card texture passes without a frame where neither die is on screen.
+  def dice_handoff_arm(owner, lane, rolls)
+    @dice_handoff = { owner: owner, lane: lane, rolls: rolls, frames: 3 }
+  end
+
   def render_battle_animation
     render_glitch_death
     event = @animation
@@ -59,6 +66,23 @@ module Main
       render_rolling_dice(board_lane_x(event[:lane]), dest_y, event[:rolls] || [event[:value]], event[:elapsed], event[:owner] == :enemy)
       return
     end
+    # The finished roll hands its face to the die the board prints into the
+    # card's own texture, and a render target shows the text written into it a
+    # frame late - so for the first frames of the board die the result face is
+    # still drawn here, at the exact place and size the board die settles at,
+    # and the roll never blinks between the animation and the card.
+    if @dice_handoff
+      @dice_handoff = nil if @dice_handoff[:frames] <= 0
+    end
+    if @dice_handoff
+      @dice_handoff[:frames] -= 1
+      lane = @dice_handoff[:lane]
+      unit = @dice_handoff[:owner] == :player ? (@player || [])[lane] : (@enemy || [])[lane]
+      if unit
+        dest_y = @dice_handoff[:owner] == :player ? PLAYER_ROW_Y : ENEMY_ROW_Y
+        render_rolling_dice(board_lane_x(lane), dest_y, @dice_handoff[:rolls], D6_REVEAL_TICKS, @dice_handoff[:owner] == :enemy)
+      end
+    end
     return unless event && (event[:type] == :draw || event[:type] == :play || (event[:type] == :enemy_play && event[:id]) || (event[:type] == :enemy_draw && event[:id]))
     progress = [event[:elapsed].to_f / event[:duration], 1.0].min
     eased = 1.0 - (1.0 - progress) ** 3
@@ -75,7 +99,16 @@ module Main
       # lane; the hand cards keep leaving from the middle of the enemy's side.
       from_x = event[:from_box] ? SnakeNestNextBox::NEXT_BOX_CARD_X : 640
       from_y = event[:from_box] ? SnakeNestNextBox::NEXT_BOX_CARD_Y : ENEMY_HAND_Y
-      enemy_card(from_x + (target_x - from_x) * eased, from_y + (ENEMY_ROW_Y - from_y) * eased, event[:id], false, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, event[:glossary_new])
+      flight_x = from_x + (target_x - from_x) * eased
+      flight_y = from_y + (ENEMY_ROW_Y - from_y) * eased
+      if event[:from_box]
+        # The stranger travels as the silhouette it was in the box: the card
+        # itself leaves the box, so nothing of it stays behind there, and its
+        # face is read only once it stands in its lane.
+        next_box_silhouette(flight_x, flight_y, event[:id])
+      else
+        enemy_card(flight_x, flight_y, event[:id], false, false, CARD_W, CARD_H, nil, false, nil, nil, nil, nil, event[:glossary_new])
+      end
     elsif event[:type] == :enemy_draw
       source_x = event[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
       target_x = enemy_hand_card_x((@enemy_hand || []).length, (@enemy_hand || []).length)
@@ -332,7 +365,8 @@ module Main
       p << { x: dx, y: 0, w: 16, h: 32, path: "sprites/nest/resources_13830/d6/result/#{value}.png", scale_quality_enum: 0 }
     end
     card_wound_tokens(p, die_unit)
-    glossary_new_badge(p) if new_badge || ((board_unit || die_unit) && ((board_unit || die_unit)[:glossary_new] || (board_unit || die_unit)['glossary_new']))
+    badge_unit = board_unit || die_unit
+    glossary_new_badge(p) if new_badge || (badge_unit.is_a?(Hash) && (badge_unit[:glossary_new] || badge_unit['glossary_new']))
     if selected
       border_rgb = hue_shift_color([255, 0, 0])
       p << { x: 0, y: 0, w: 43, h: 67, r: border_rgb[0], g: border_rgb[1], b: border_rgb[2], primitive_marker: :border }
@@ -883,7 +917,7 @@ module Main
         choose_bonus_card(index) if button(x, 265, 120, 40, 'CHOOSE')
       end if @bonus_choices
       if flying
-        card(flying[1][0], flying[1][1], flying[0], false, false, 120, 190, nil, false, nil, nil, SnakeNestNextBox::BONUS_FLY_TARGET, true)
+        card(flying[1][0], flying[1][1], flying[0], false, false, 120, 190, nil, false, nil, nil, SnakeNestNextBox::BONUS_FLY_TARGET, nil, true)
       end
       # A choice owed by a won battle has no way past it.
       complete_bonus if @bonus_type == :cards && !@bonus_forced && button(1010, 75, 175, 45, 'SKIP')

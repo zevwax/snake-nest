@@ -96,6 +96,7 @@ module SnakeNestBoardExit
     @dying.dup.each do |death|
       death[:elapsed] += 1
       next if death[:elapsed] < EXIT_TICKS
+      camera_shake
       unless death[:online]
         if death[:target] == :player
           @discard << copy_run_card(death[:entry] || death[:unit])
@@ -143,6 +144,9 @@ module SnakeNestBoardExit
   def card_flight_land(flight)
     land = flight[:land]
     return unless land
+    # Every flight that lands in a fixed place - a discard pile, a slot of an
+    # encounter, the far side of a swap - settles with the same light shake.
+    camera_shake
     case land[0]
     when :discard
       if land[1] == :enemy
