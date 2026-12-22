@@ -24,8 +24,12 @@ module SnakeNestBattlePhases
     begin_types = online ? [:phase_begin] : [:phase_begin, :enemy_begin, :new_turn]
     if begin_types.include?(event[:type]) && [PLATE_FLIGHT_TICKS, PLATE_PHASE_TICKS].include?(elapsed)
       play_sound('sfx_on_scale_token_placed')
+      # The token has settled into its slot: the same camera nudge a card
+      # settling into its slot gets.
+      camera_shake
     elsif [:plate, :enemy_plate].include?(event[:type]) && elapsed == event[:duration]
       play_sound('sfx_on_scale_token_placed')
+      camera_shake
     elsif event[:type] == :phase_burn && !event[:skipped] && elapsed == BURN_FADE_TICKS + BURN_WAIT_TICKS
       play_sound('sfx_scale_token_is_burning')
     end

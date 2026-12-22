@@ -10523,6 +10523,115 @@ def test_a_card_settling_into_a_slot_shakes_the_camera_lightly args, assert
   assert.true! !(game.instance_variable_get(:@camera_shake_frames).to_i > 0), 'the hand never shakes the camera'
 end
 
+def test_a_bite_shakes_the_camera_once_per_blow args, assert
+  game = new_game
+  game.tick args
+  empty = [nil, nil, nil, nil, nil, nil]
+  attacker = [game.make_unit('snake'), nil, nil, nil, nil, nil]
+  # A presented bite dealing one wound token to the hearts shakes once.
+  game.instance_variable_set(:@record_wounds, true)
+  game.instance_variable_set(:@wounds, [])
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.attack_one(attacker, empty, false, 0)
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+  assert.equal! 1, game.instance_variable_get(:@wounds).length
+  # A blow dealing two tokens is still one bite: the neighbouring ALPHA
+  # raises the first alpha's bite to 2, and the shake fires once for it.
+  pair = [game.make_unit('alpha'), game.make_unit('alpha'), nil, nil, nil, nil]
+  game.instance_variable_set(:@wounds, [])
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.attack_one(pair, empty, false, 0)
+  assert.equal! 2, game.instance_variable_get(:@wounds).length
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+  # A bite into a creature shakes too.
+  board = [game.make_unit('alpha'), nil, nil, nil, nil, nil]
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.attack_one(attacker, board, false, 0)
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+  # A DOUBLET bites twice: each lane's blow shakes on its own.
+  doublet_side = [nil, game.make_unit('double'), nil, nil, nil, nil]
+  [[1, 0], [1, 2]].each do |lane, target_lane|
+    game.instance_variable_set(:@camera_shake_frames, nil)
+    game.attack_one(doublet_side, empty, false, lane, target_lane)
+    assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+  end
+  # No damage, no shake: a 0-attack bite fizzles.
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.attack_one([game.make_unit('mouse'), nil, nil, nil, nil, nil], empty, false, 0)
+  assert.true! !(game.instance_variable_get(:@camera_shake_frames).to_i > 0), 'a bite that deals nothing does not shake'
+  # The synchronous rules path is not presented, so it stays quiet.
+  game.instance_variable_set(:@record_wounds, false)
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.instance_variable_set(:@enemy_hp, 20)
+  game.attack_one(attacker, empty, false, 0)
+  assert.true! !(game.instance_variable_get(:@camera_shake_frames).to_i > 0), 'an unpresented bite does not shake'
+end
+
+def test_a_wound_token_settling_into_a_heart_shakes_the_camera args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.start_run
+  game.instance_variable_set(:@run_difficulty, :normal)
+  game.start_battle
+  348.times { game.update_battle_animation }
+  wound = { target: :player, lane: 0 }
+  game.instance_variable_set(:@wounds, [wound])
+  game.instance_variable_set(:@animation_queue, [{ type: :wound, wound: wound, duration: 1 }])
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  hp_before = game.instance_variable_get(:@player_hp)
+  game.update_battle_animation
+  assert.equal! hp_before - 1, game.instance_variable_get(:@player_hp)
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+end
+
+def test_online_bites_and_wound_tokens_shake_the_camera args, assert
+  game = new_game
+  game.tick args
+  view = {
+    'me' => { 'hp' => 9, 'board' => [{ 'id' => 'snake', 'hp' => 6 }, nil, nil, nil], 'discard' => [] },
+    'enemy' => { 'hp' => 9, 'board' => [nil, nil, nil, nil], 'discard_top' => nil }
+  }
+  game.instance_variable_set(:@net_visual, view)
+  game.instance_variable_set(:@net_wounds, [])
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.online_strike({ owner: :me, lane: 0, target_lane: 0 })
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+  assert.equal! 1, game.instance_variable_get(:@net_wounds).length
+  # The token settles into the heart online too.
+  wound = game.instance_variable_get(:@net_wounds)[0]
+  game.instance_variable_set(:@net_steps, [{ type: :wound, wound: wound, duration: 1 }])
+  game.instance_variable_set(:@net_events, [])
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.update_online_animation
+  assert.equal! 8, view['enemy']['hp']
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+end
+
+def test_a_scale_token_settling_into_its_slot_shakes_the_camera args, assert
+  game = new_game
+  game.tick args
+  # The turn-opening flight lands its tokens one by one: each landing shakes,
+  # and nothing shakes while a token is still in the air.
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  (1...SnakeNestBattlePhases::PLATE_FLIGHT_TICKS).each do |t|
+    game.phase_sound({ type: :new_turn, elapsed: t, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }, false)
+  end
+  assert.true! !(game.instance_variable_get(:@camera_shake_frames).to_i > 0), 'no shake while the token is still flying'
+  game.phase_sound({ type: :new_turn, elapsed: SnakeNestBattlePhases::PLATE_FLIGHT_TICKS, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }, false)
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.phase_sound({ type: :new_turn, elapsed: SnakeNestBattlePhases::PLATE_PHASE_TICKS, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }, false)
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+  # A plate step landing offline and an online phase flight shake the same way.
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.phase_sound({ type: :enemy_plate, elapsed: 30, duration: 30 }, false)
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+  game.instance_variable_set(:@camera_shake_frames, nil)
+  game.phase_sound({ type: :phase_begin, owner: :enemy, elapsed: SnakeNestBattlePhases::PLATE_FLIGHT_TICKS, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }, true)
+  assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
+end
+
 def test_the_snow_drifts_with_the_camera_and_never_stutters args, assert
   game = new_game
   game.tick args

@@ -1443,6 +1443,7 @@ module Main
       target = wound[:target] == :me ? 'me' : 'enemy'
       @net_visual[target]['hp'] = [@net_visual[target]['hp'] - 1, 0].max
       @hp_pulse = 12
+      camera_shake
     end
   end
 
@@ -1553,6 +1554,8 @@ module Main
     else
       damage.times { @net_wounds << { lane: target_lane, target: other == 'me' ? :me : :enemy } }
     end
+    # A bite online shakes the camera like a bite offline: once per blow.
+    camera_shake if damage > 0
     # Blood belongs to a wound: a blow into an empty slot draws nothing at all.
     if victim && damage > 0
       seat = @net_view && @net_view['player']
@@ -2113,6 +2116,11 @@ module Main
     else
       @enemy_hp -= damage
     end
+    # A bite shakes the camera like a card settling into its slot: once per
+    # blow that deals damage, however many wound tokens it deals. A DOUBLET
+    # bites twice, once per lane. Only a presented bite shakes, so the
+    # synchronous rules path stays quiet.
+    camera_shake if damage > 0 && @record_wounds
     # Blood belongs to a wound: a blow into an empty slot draws nothing at all.
     if victim && damage > 0
       blood_from_slots(lane, enemy_side ? ENEMY_ROW_Y : PLAYER_ROW_Y,
@@ -2450,6 +2458,9 @@ module Main
         @player_hp = [@player_hp - 1, 0].max
       end
       @hp_pulse = 12
+      # The token has settled into its heart: the same nudge as a card
+      # settling into its slot.
+      camera_shake
     when :resolve_wounds
       if @enemy_hp <= 0
         @animation_queue.clear

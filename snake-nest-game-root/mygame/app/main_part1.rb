@@ -477,9 +477,11 @@ module Main
   end
 
   # A card settling into a fixed slot - a lane of the table, a slot of an
-  # encounter, a discard pile - nudges the whole camera for a few ticks. The
-  # hand has no fixed slot a card could settle into, so landing there never
-  # shakes. The nudge is a couple of logical pixels at most, easing out with
+  # encounter, a discard pile - nudges the whole camera for a few ticks. A
+  # bite dealing its wound tokens to the hearts, a wound token settling into
+  # a heart and a scale token settling into its slot nudge it the same way.
+  # The hand has no fixed slot a card could settle into, so landing there
+  # never shakes. The nudge is a couple of logical pixels at most, easing out with
   # a short attack, so it reads as weight rather than as an earthquake.
   CAMERA_SHAKE_TICKS = 10
   CAMERA_SHAKE_MAX_X = 1.6
