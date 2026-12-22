@@ -9963,7 +9963,7 @@ def test_a_battle_keeps_one_plate_for_every_tooltip args, assert
   args.outputs[:nest_scene].primitives.clear
   game.battle_tooltip_box
   box = SnakeNestResourceCards::BATTLE_TOOLTIP
-  assert.equal! [822, 196, 438, 308], box, 'the battle plate keeps a padding on both sides'
+  assert.equal! [836, 196, 424, 308], box, 'the battle plate keeps its right padding and stands clear of the TABLE caption'
   plate = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == SnakeNestResourceCards::TOOLTIP_SHEET }
   assert.true! !plate.empty?, 'the plate of the table is drawn while nothing is hovered'
   assert.equal! box[0], plate.map { |p| p[:x] }.min
@@ -10059,6 +10059,30 @@ def test_a_hovered_card_is_joined_to_the_battle_plate_by_the_map_line args, asse
   game.battle_screen
   prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
   assert.true! !prims.any? { |p| p[:path].to_s.include?('other/line/') }, 'no line without a hovered card'
+end
+
+def test_the_table_captions_keep_the_blueprint_gap_from_the_slots args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@screen, :battle)
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_blueprint_captions('FOE', 0, 0)
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] == 'TABLE' }
+  assert.equal! 2, prims.length, 'both TABLE captions are drawn'
+  player = prims.find { |p| p[:angle] == 90 }
+  enemy = prims.find { |p| p[:angle] == 270 }
+  # A glyph's ink is rows 1..6 of its 8-row cell: 12 logical px, centred in
+  # the 16 px prim, so turned sideways the ink spans [x, x + 12]. On the
+  # blueprint (table_english_example2) the ink stands one author pixel -
+  # 2 logical px - clear of the slot outline: the player outline is at 472,
+  # the enemy outline ends at 810.
+  assert.equal! 458, player[:x]
+  assert.equal! 2, 472 - (player[:x] + 12), 'the player TABLE keeps the blueprint gap'
+  assert.equal! 812, enemy[:x]
+  assert.equal! 2, enemy[:x] - 810, 'the enemy TABLE keeps the blueprint gap'
+  # The plate of the battle tooltip stands clear of the enemy caption.
+  assert.equal! 12, SnakeNestResourceCards::BATTLE_TOOLTIP[0] - (enemy[:x] + 12), 'the plate is clear of the caption'
 end
 
 def test_a_deck_card_let_go_over_the_hand_lands_before_the_turn_starts args, assert

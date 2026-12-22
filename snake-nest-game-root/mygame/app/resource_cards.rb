@@ -373,7 +373,10 @@ module SnakeNestResourceCards
   # on both sides: clear of the enemy hand on the left and of the screen edge on
   # the right, instead of running from one to the other.
   BATTLE_TOOLTIP_PAD = 16
-  BATTLE_TOOLTIP = [806 + BATTLE_TOOLTIP_PAD, 196, 470 - 2 * BATTLE_TOOLTIP_PAD, 308].freeze
+  # The plate keeps the 16 inset on its right edge of the blueprint rect
+  # [806, 196, 470, 308]; on the left it stands further in, clear of the TABLE
+  # caption of the enemy row, whose ink ends at 824.
+  BATTLE_TOOLTIP = [806 + 30, 196, 470 - 30 - BATTLE_TOOLTIP_PAD, 308].freeze
 
   def battle_tooltip_plate?
     @screen == :battle || @screen == :online_battle

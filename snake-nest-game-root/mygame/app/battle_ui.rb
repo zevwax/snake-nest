@@ -74,7 +74,7 @@ module SnakeNestBattleUI
     battle_vertical_label(930, 72, 'DISCARD')
     battle_vertical_label(338, 634, 'DISCARD', true)
     battle_vertical_label(810, 634, 'HAND', true)
-    battle_vertical_label(810, 468, 'TABLE', true)
+    battle_vertical_label(812, 468, 'TABLE', true)
     battle_vertical_label(918, 634, 'MAIN DECK', true)
     battle_vertical_label(1026, 634, 'SIDE DECK', true)
     # The rank always rides along in brackets; the offline opponent has none.
