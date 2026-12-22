@@ -8592,7 +8592,7 @@ def test_sn_and_menu_pause_the_hunt_instead_of_leaving_it args, assert
   assert.equal! before, game.instance_variable_get(:@map).inspect
 end
 
-def test_the_hunt_pause_has_continue_surrender_and_settings args, assert
+def test_the_hunt_pause_has_continue_settings_and_surrender args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :map)
@@ -8605,25 +8605,26 @@ def test_the_hunt_pause_has_continue_surrender_and_settings args, assert
   pause.call(640, button_center.call(0))
   assert.equal! nil, game.instance_variable_get(:@hunt_pause)
 
-  # SURRENDER asks first, and NO returns to the three buttons.
+  # SURRENDER is the third button; it asks first, and NO returns to the three buttons.
   game.instance_variable_set(:@in_tick, true)
   game.instance_variable_set(:@hunt_pause, :menu)
-  pause.call(640, button_center.call(1))
+  pause.call(640, button_center.call(2))
   assert.equal! :surrender, game.instance_variable_get(:@hunt_pause)
   assert.equal! :map, game.instance_variable_get(:@screen)
   pause.call(640, 298)
   assert.equal! :menu, game.instance_variable_get(:@hunt_pause)
   assert.equal! :map, game.instance_variable_get(:@screen)
-  pause.call(640, button_center.call(1))
+  pause.call(640, button_center.call(2))
   pause.call(640, 368)
   assert.equal! nil, game.instance_variable_get(:@hunt_pause)
   assert.equal! :result, game.instance_variable_get(:@transition)[:to]
 
-  # SETTINGS are the settings of the main menu, and lead back into the hunt.
+  # SETTINGS are the second button; they are the settings of the main menu,
+  # and lead back into the hunt.
   game.instance_variable_set(:@transition, nil)
   game.instance_variable_set(:@screen, :map)
   game.instance_variable_set(:@hunt_pause, :menu)
-  pause.call(640, button_center.call(2))
+  pause.call(640, button_center.call(1))
   assert.equal! nil, game.instance_variable_get(:@hunt_pause)
   assert.equal! :map, game.instance_variable_get(:@hunt_resume_screen)
   assert.equal! :settings, game.instance_variable_get(:@transition)[:to]

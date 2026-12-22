@@ -395,16 +395,14 @@ module Main
     # flames say the hunt is only suspended, and the buttons say what to do.
     campfire(LOGICAL_W / 2 - SnakeNestCampfire::CAMPFIRE_ART_W * PIXEL_X / 2,
              LOGICAL_H / 2 - SnakeNestCampfire::CAMPFIRE_VISUAL_MIDDLE)
-    with_button_group(['CONTINUE HUNT', 'SURRENDER', 'SETTINGS']) do
+    with_button_group(['CONTINUE HUNT', 'SETTINGS', 'SURRENDER']) do
       # The hit boxes are taller than the pitch now, so the click is read for
       # all three buttons first and only the first one it belongs to acts.
       continue_hunt = menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[0], HUNT_PAUSE_W, HUNT_PAUSE_H, 'CONTINUE HUNT')
-      surrender = menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[1], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SURRENDER')
-      settings = menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[2], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SETTINGS')
+      settings = menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[1], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SETTINGS')
+      surrender = menu_nav_button(HUNT_PAUSE_X, HUNT_PAUSE_Y[2], HUNT_PAUSE_W, HUNT_PAUSE_H, 'SURRENDER')
       if continue_hunt
         hunt_pause_close
-      elsif surrender
-        hunt_pause_open(:surrender)
       elsif settings
         destination = @screen
         hunt_pause_close
@@ -413,6 +411,8 @@ module Main
         @hunt_resume_screen = destination
         @resume_screen = destination
         switch_screen(:settings)
+      elsif surrender
+        hunt_pause_open(:surrender)
       end
     end
     # The level of the hunt is a footnote, not a title: it sits on the bottom
