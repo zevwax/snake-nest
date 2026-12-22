@@ -660,6 +660,10 @@ module Main
       error_notify(@bonus_message)
       return false
     end
+    # The stranger of the middle of the choice was taken: it leaves the box
+    # for good, and another closed card — never the one just taken — sits
+    # down in the box for the next battle.
+    @next_card = next_box_pick if @bonus_forced && id == @next_card
     @run_deck << { id: id, foil: foil }
     @run_earned_foils << id if foil
     @bonus_choices = nil
@@ -942,7 +946,12 @@ module Main
         choose_bonus_card(index) if button(x, 265, 120, 40, 'CHOOSE')
       end if @bonus_choices
       if flying
-        card(flying[1][0], flying[1][1], flying[0], false, false, 120, 190, nil, false, nil, nil, SnakeNestNextBox::BONUS_FLY_TARGET, nil, true)
+        # The stranger crosses the room as the shadow it was in the box: its
+        # face is written only into the slot it lands in, never shown in the
+        # air, so the middle card of the choice opens at the end of its flight.
+        target = :"nest_card_#{SnakeNestNextBox::BONUS_FLY_TARGET}"
+        next_box_silhouette(flying[1][0], flying[1][1], flying[0], target)
+        card_draw(target, flying[1][0], flying[1][1], CARD_W, CARD_H, [0.0, 0.0, 0.0], [255, 255, 255], 0.0)
       end
       # A choice owed by a won battle has no way past it.
       complete_bonus if @bonus_type == :cards && !@bonus_forced && button(1010, 75, 175, 45, 'SKIP')

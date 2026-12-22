@@ -1,25 +1,36 @@
 # The box in the corner of every offline run. It holds one stranger: the card
-# the opponent will bring to the next battle, drawn as a silhouette so its rules
-# stay unread until it is on the table. Once the opponent has played it, the box
-# keeps that card as the reward of the hunt and takes the next stranger, so a
-# run always shows one card the player has not met and one he is owed.
+# the opponent will bring to the next battle, drawn as its shadow version so
+# its rules stay unread until it is on the table. The moment the opponent
+# plays it, the box takes another stranger — never the card just played,
+# which is researched now — and keeps the played card as the reward of the
+# hunt, standing at the left of the choice a won battle opens. The stranger
+# the box took in that moment is the middle card of that choice: it crosses
+# the room as its shadow and opens only when it lands.
 module SnakeNestNextBox
-  # The empty corner of the table, above the strip of the breadcrumbs: a plate
-  # one card wide, the card in it and the words under the card.
-  NEXT_BOX_RECT = [48, 496, 132, 200].freeze
+  # The plate of the box, from the drop: a black box with the shadow slot in
+  # it, and the same box empty. The slot of the plate and the shadow card
+  # line up pixel for pixel at the two-times size the game draws in, so the
+  # card sits in the plate and the caption fits under it inside the box.
+  NEXT_BOX_RECT = [35, 492, 160, 196].freeze
+  NEXT_BOX_PLATE_PATH = 'sprites/nest/resources_339ccb9/screens/hunt/next_box/where_to_place.png'.freeze
+  NEXT_BOX_PLATE_EMPTY_PATH = 'sprites/nest/resources_339ccb9/screens/hunt/next_box/next_box_bg.png'.freeze
+  NEXT_BOX_SHADOW_PATH = 'sprites/nest/resources_339ccb9/card/shadow_version/shadow_bg.png'.freeze
   NEXT_BOX_CARD_X = 71
   NEXT_BOX_CARD_Y = 552
+  NEXT_BOX_CAPTION_X = 114
   NEXT_BOX_CAPTION_Y = 556
   NEXT_BOX_CAPTION_LINE = 12
-  NEXT_BOX_CAPTION_W = 124
-  # The silhouette is the card at its own size, filled with the dark teal of the
-  # palette and its art cut out of it in black; neither tone turns with the hue
-  # shift, so a stranger looks the same in every location.
-  NEXT_BOX_SILHOUETTE = [0, 85, 85].freeze
+  # The art of a shadow is the art of the card in black over the teal plate of
+  # the shadow version; neither tone turns with the hue shift, so a stranger
+  # looks the same in every location.
   NEXT_BOX_SILHOUETTE_ART = [0, 0, 0].freeze
 
+  # The words of the box, in the three lines the drop documents; the text
+  # inside the container stands centred.
   NEXT_BOX_ENEMY = 'next battle contains a new enemy'
-  NEXT_BOX_REWARD = 'won the battle to get a new card'
+  NEXT_BOX_REWARD = 'win the battle to get a new card'
+  NEXT_BOX_ENEMY_LINES = ['next battle', 'contains a', 'new enemy'].freeze
+  NEXT_BOX_REWARD_LINES = ['win the battle', 'to get a', 'new card'].freeze
 
   # The offline run screens the box hangs over, and no other: the menus, the
   # collection and the duels know nothing of a hunt.
@@ -66,13 +77,18 @@ module SnakeNestNextBox
   end
 
   # The box card is on the table of this battle only while the box still holds a
-  # silhouette: once it has been brought, the box owes a reward instead.
+  # shadow that has not been brought yet in this battle, and no reward of an
+  # earlier battle is still owed.
   def next_box_playable?
     !@next_card.nil? && @next_reward_card.nil? && @next_box_played.nil?
   end
 
-  # The opponent has played the card of the box: it becomes what the hunt owes,
-  # and the box takes the next stranger for the next battle.
+  # The opponent has played the card of the box: the card becomes what the hunt
+  # owes, and the box takes the next stranger at once — the pick excludes the
+  # card just played (held as the reward and as the box card at pick time), so
+  # a revealed card never sits down in the box again. Called as the flight
+  # leaves the box, not when it lands: from that moment the box already holds
+  # its new shadow and its words speak of the reward.
   def next_box_reveal
     return unless @next_card
     @next_reward_card = @next_card
@@ -84,9 +100,7 @@ module SnakeNestNextBox
     @next_reward_card = nil
   end
 
-  # The stranger is in the air between the box and its lane: the silhouette
-  # itself has left the box, so the box stands empty while it crosses, and
-  # its words already speak of the reward the hunt now owes.
+  # The stranger is in the air between the box and its lane.
   def next_box_card_in_flight?
     !!(@animation && @animation[:type] == :enemy_play && @animation[:from_box])
   end
@@ -95,37 +109,52 @@ module SnakeNestNextBox
     next_box_reward? || next_box_card_in_flight? ? NEXT_BOX_REWARD : NEXT_BOX_ENEMY
   end
 
+  def next_box_caption_lines
+    next_box_reward? || next_box_card_in_flight? ? NEXT_BOX_REWARD_LINES : NEXT_BOX_ENEMY_LINES
+  end
+
   def render_next_box
     return unless next_box_visible?
     x, y, w, h = NEXT_BOX_RECT
-    scene_primitives << { x: x, y: y, w: w, h: h, path: :solid, r: 0, g: 0, b: 0, a: 255, hue_locked: true }
-    scene_primitives << { x: x, y: y, w: w, h: h, r: 0, g: 200, b: 200, primitive_marker: :border }
-    if next_box_reward?
-      card(NEXT_BOX_CARD_X, NEXT_BOX_CARD_Y, @next_reward_card, false, false, Main::CARD_W, Main::CARD_H,
-           nil, false, nil, nil, nil, nil, true)
-    elsif next_box_card_in_flight?
-      # Empty while its card crosses the table: the silhouette in the air is
-      # that card, and no copy of it stays behind in the box.
-    else
+    if @next_card && !@bonus_forced
+      scene_primitives << { x: x, y: y, w: w, h: h, path: NEXT_BOX_PLATE_PATH,
+        r: 255, g: 255, b: 255, hue_locked: true, scale_quality_enum: 0 }
       next_box_silhouette(NEXT_BOX_CARD_X, NEXT_BOX_CARD_Y, @next_card)
+    else
+      # No stranger in the box: every card is researched already, or the
+      # stranger is out of it — crossing to the middle of the choice a won
+      # battle opened, where it lands as its face.
+      scene_primitives << { x: x, y: y, w: w, h: h, path: NEXT_BOX_PLATE_EMPTY_PATH,
+        r: 255, g: 255, b: 255, hue_locked: true, scale_quality_enum: 0 }
     end
-    wrap_text(translate(next_box_caption), 13, NEXT_BOX_CAPTION_W).each_with_index do |line, index|
-      label(NEXT_BOX_CARD_X, NEXT_BOX_CAPTION_Y - (index * NEXT_BOX_CAPTION_LINE), line, 12, [0, 200, 200])
+    next_box_caption_lines.each_with_index do |line, index|
+      label(NEXT_BOX_CAPTION_X, NEXT_BOX_CAPTION_Y - (index * NEXT_BOX_CAPTION_LINE), line, 12, [0, 200, 200], 1, ink_centered: true)
     end
   end
 
-  # The face of a stranger: the plate of the card in one tone and the art of the
-  # card in the other, both locked so the palette of the location leaves them be.
-  def next_box_silhouette(x, y, id)
+  # The face of a stranger: the plate of its shadow version from the drop and
+  # the art of the card cut out of it in black, both locked so the palette of
+  # the location leaves them be. With a target, the same two prims are written
+  # into that card target at its own 43x67 size, for a card that crosses the
+  # room as a shadow and opens only when it lands.
+  def next_box_silhouette(x, y, id, target = nil)
     return unless id
-    scene_primitives << { x: x, y: y, w: Main::CARD_W, h: Main::CARD_H, path: :solid,
-      r: NEXT_BOX_SILHOUETTE[0], g: NEXT_BOX_SILHOUETTE[1], b: NEXT_BOX_SILHOUETTE[2],
-      a: 255, hue_locked: true }
-    art = if SnakeNestResourceCards::RESOURCE_ART.include?(id)
-      { x: x + 18, y: y + 28, w: 52, h: 84,
+    prims = target ? card_target_primitives(target) : scene_primitives
+    resource = SnakeNestResourceCards::RESOURCE_ART.include?(id)
+    if target
+      prims << { x: 0, y: 0, w: 43, h: 67, path: NEXT_BOX_SHADOW_PATH,
+        r: 255, g: 255, b: 255, hue_locked: true, scale_quality_enum: 0 }
+      art_x, art_y, art_w, art_h = resource ? [9, 14, 26, 42] : [9, 17, 26, 36]
+    else
+      prims << { x: x, y: y, w: Main::CARD_W, h: Main::CARD_H, path: NEXT_BOX_SHADOW_PATH,
+        r: 255, g: 255, b: 255, hue_locked: true, scale_quality_enum: 0 }
+      art_x, art_y, art_w, art_h = resource ? [x + 18, y + 28, 52, 84] : [x + 18, y + 34, 52, 72]
+    end
+    art = if resource
+      { x: art_x, y: art_y, w: art_w, h: art_h,
         path: SnakeNestResourceCards::CARD_ART_PACK[id] || "sprites/nest/resources_68567c3/cards/#{id}.png" }
     else
-      { x: x + 18, y: y + 34, w: 52, h: 72, path: card_art_path(id),
+      { x: art_x, y: art_y, w: art_w, h: art_h, path: card_art_path(id),
         source_x: 7, source_y: 10, source_w: 26, source_h: 36 }
     end
     art[:r] = NEXT_BOX_SILHOUETTE_ART[0]
@@ -133,7 +162,7 @@ module SnakeNestNextBox
     art[:b] = NEXT_BOX_SILHOUETTE_ART[2]
     art[:hue_locked] = true
     art[:scale_quality_enum] = 0
-    scene_primitives << art
+    prims << art
   end
 
   # The choice a won battle leaves: the card the opponent brought (the box owes

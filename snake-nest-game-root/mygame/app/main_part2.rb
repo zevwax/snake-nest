@@ -2290,7 +2290,11 @@ module Main
             @animation[:id] = @next_card
             @animation[:from_box] = true
             @animation[:duration] = SnakeNestNextBox::BONUS_FLY_TICKS
-            @next_box_played = @next_card
+            # The box refills the moment its card leaves: the played card
+            # becomes the reward the hunt owes, and another stranger — never
+            # the card just played — is already sitting in the box, under the
+            # words of the reward, while the first shadow crosses the table.
+            next_box_reveal
           else
             @animation[:id] = @enemy_hand.delete_at(choice[0])
           end
@@ -2410,7 +2414,8 @@ module Main
       if event[:id]
         play_card_sound
         camera_shake
-        next_box_reveal if event[:from_box]
+        # A card of the box was spent at departure, when its flight began:
+        # the box refilled itself then, and nothing is owed at landing.
         hp = event[:id] == 'mouse' ? 1 : rand(6) + 1
         @enemy[event[:lane]] = make_unit(event[:id], false, hp)
         @enemy[event[:lane]][:glossary_new] = event[:glossary_new] if event[:glossary_new]

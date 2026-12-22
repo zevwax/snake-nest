@@ -3272,7 +3272,7 @@ def test_a_played_card_keeps_its_lane_target_from_flight_into_the_slot args, ass
   game.render_battle_animation
   prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
   face = prims.index { |p| p[:path] == :nest_card_enemy_lane_2 }
-  silhouette = prims.index { |p| p[:path] == :solid && p[:w] == Main::CARD_W && p[:r] == 0 && p[:g] == 85 }
+  silhouette = prims.index { |p| p[:path] == SnakeNestNextBox::NEXT_BOX_SHADOW_PATH && p[:w] == Main::CARD_W }
   assert.true! !!face, 'the hidden face is written into the lane target'
   assert.true! !!silhouette && face < silhouette, 'and the silhouette covers it in the air'
 end
@@ -10072,17 +10072,20 @@ def test_the_next_box_holds_a_stranger_and_shows_him_as_a_silhouette args, asser
   game.render_next_box
   prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
   x, y, w, h = SnakeNestNextBox::NEXT_BOX_RECT
-  plate = prims.find { |p| p[:path] == :solid && [p[:x], p[:y], p[:w], p[:h]] == [x, y, w, h] }
+  plate = prims.find { |p| p[:path] == SnakeNestNextBox::NEXT_BOX_PLATE_PATH }
   assert.true! !!plate, 'the plate of the box'
-  assert.equal! [0, 0, 0, 255], [plate[:r], plate[:g], plate[:b], plate[:a]]
-  face = prims.find { |p| p[:path] == :solid && p[:w] == Main::CARD_W && p[:h] == Main::CARD_H }
-  assert.equal! [0, 85, 85], [face[:r], face[:g], face[:b]], 'the face of a stranger'
+  assert.equal! [x, y, w, h], [plate[:x], plate[:y], plate[:w], plate[:h]]
+  # The shadow version of the card from the drop, at the size of a card.
+  face = prims.find { |p| p[:path] == SnakeNestNextBox::NEXT_BOX_SHADOW_PATH && [p[:x], p[:y], p[:w], p[:h]] == [SnakeNestNextBox::NEXT_BOX_CARD_X, SnakeNestNextBox::NEXT_BOX_CARD_Y, Main::CARD_W, Main::CARD_H] }
+  assert.true! !!face, 'the shadow of the stranger stands in the box'
+  assert.equal! [255, 255, 255], [face[:r], face[:g], face[:b]]
   art = prims.find { |p| p[:path].to_s.include?('cards/') }
-  assert.true! !!art, 'the art of the card is on the silhouette'
+  assert.true! !!art, 'the art of the card is on the shadow'
   assert.equal! [0, 0, 0], [art[:r], art[:g], art[:b]]
-  # Neither tone may turn with the palette of the location.
+  # Neither the plate nor the shadow may turn with the palette of the location.
   assert.equal! true, face[:hue_locked]
   assert.equal! true, art[:hue_locked]
+  assert.equal! true, plate[:hue_locked]
 end
 
 def test_the_opponent_brings_the_card_of_the_box_and_the_box_owes_it args, assert
@@ -10116,9 +10119,16 @@ def test_the_opponent_brings_the_card_of_the_box_and_the_box_owes_it args, asser
   assert.equal! stranger, play[:id]
   assert.equal! true, play[:from_box]
   assert.equal! hand_before, game.instance_variable_get(:@enemy_hand), 'the box card is not taken out of the hand'
+  # The box refills the moment the card leaves: the played card is already
+  # the reward the hunt owes, and another stranger — never the card just
+  # played — already sits in the box under the words of the reward.
+  assert.equal! stranger, game.instance_variable_get(:@next_reward_card), 'the reward is owed from the departure'
+  refilled = game.instance_variable_get(:@next_card)
+  assert.true! refilled && refilled != stranger, 'a new shadow is already in the box'
+  assert.equal! SnakeNestNextBox::NEXT_BOX_REWARD, game.next_box_caption, 'and the words already speak of the reward'
   (SnakeNestNextBox::BONUS_FLY_TICKS + 2).times { game.update_battle_animation }
   assert.equal! stranger, game.instance_variable_get(:@next_reward_card), 'the box owes the card it brought'
-  assert.true! game.next_box_caption.include?('won the battle')
+  assert.true! game.next_box_caption.include?('win the battle')
   fresh = game.instance_variable_get(:@next_card)
   assert.true! fresh && fresh != stranger, 'a new stranger takes the box'
   assert.true! !game.glossary_seen.include?(fresh), 'the next stranger is still closed'
@@ -10172,7 +10182,7 @@ def test_a_lost_hunt_keeps_the_card_of_the_box args, assert
   assert.true! game.next_box_playable?
 end
 
-def test_the_box_stranger_flies_as_a_silhouette_and_leaves_the_box_empty args, assert
+def test_the_box_stranger_flies_as_a_silhouette_and_the_box_refills_at_once args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@foils, Main::STARTER.dup)
@@ -10188,14 +10198,18 @@ def test_the_box_stranger_flies_as_a_silhouette_and_leaves_the_box_empty args, a
   assert.equal! stranger, play[:id]
   # From the moment the card leaves, the box already speaks of the reward.
   assert.equal! SnakeNestNextBox::NEXT_BOX_REWARD, game.next_box_caption
-  # The box plate stands empty: no second copy of the travelling card behind.
+  # The box did not stay empty: a new shadow — a different card than the one
+  # in the air — is already standing in it, and the travelling card is the
+  # only copy of itself.
+  fresh = game.instance_variable_get(:@next_card)
+  assert.true! fresh && fresh != stranger, 'the refilled shadow is a different card'
   args.outputs[:nest_scene].primitives.clear
   game.render_next_box
-  box_face = args.outputs[:nest_scene].primitives.any? do |p|
-    p.is_a?(Hash) && p[:path] == :solid && p[:x] == SnakeNestNextBox::NEXT_BOX_CARD_X &&
+  box_shadow = args.outputs[:nest_scene].primitives.find do |p|
+    p.is_a?(Hash) && p[:path] == SnakeNestNextBox::NEXT_BOX_SHADOW_PATH && p[:x] == SnakeNestNextBox::NEXT_BOX_CARD_X &&
       p[:y] == SnakeNestNextBox::NEXT_BOX_CARD_Y && p[:w] == Main::CARD_W
   end
-  assert.true! !box_face, 'no ghost card remains in the box'
+  assert.true! !!box_shadow, 'the new shadow stands in the box during the flight'
   # In the air the stranger is drawn as its silhouette, never as a visible
   # full card: its face is written into the lane target underneath (so the
   # landing texture already holds it a frame early), and the opaque
@@ -10203,10 +10217,10 @@ def test_the_box_stranger_flies_as_a_silhouette_and_leaves_the_box_empty args, a
   args.outputs[:nest_scene].primitives.clear
   game.render_battle_animation
   prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
-  silhouette_index = prims.index { |p| p[:path] == :solid && p[:w] == Main::CARD_W && p[:h] == Main::CARD_H }
-  assert.true! !!silhouette_index, 'the travelling card is the silhouette'
+  silhouette_index = prims.index { |p| p[:path] == SnakeNestNextBox::NEXT_BOX_SHADOW_PATH && p[:w] == Main::CARD_W && p[:h] == Main::CARD_H }
+  assert.true! !!silhouette_index, 'the travelling card is the shadow'
   silhouette = prims[silhouette_index]
-  assert.equal! [0, 85, 85], [silhouette[:r], silhouette[:g], silhouette[:b]]
+  assert.equal! true, silhouette[:hue_locked]
   face_index = prims.index { |p| p[:path] == :"nest_card_enemy_lane_#{play[:lane]}" }
   assert.true! !!face_index && face_index < silhouette_index, 'the hidden face write stays under the silhouette'
   # Halfway across it is still the silhouette, between the box and its lane.
@@ -10214,7 +10228,7 @@ def test_the_box_stranger_flies_as_a_silhouette_and_leaves_the_box_empty args, a
   args.outputs[:nest_scene].primitives.clear
   game.render_battle_animation
   prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
-  silhouette = prims.find { |p| p[:path] == :solid && p[:w] == Main::CARD_W && p[:h] == Main::CARD_H }
+  silhouette = prims.find { |p| p[:path] == SnakeNestNextBox::NEXT_BOX_SHADOW_PATH && p[:w] == Main::CARD_W && p[:h] == Main::CARD_H }
   assert.true! silhouette[:x] > SnakeNestNextBox::NEXT_BOX_CARD_X, 'the silhouette has left the box'
   assert.true! silhouette[:x] < game.board_lane_x(play[:lane]), 'and has not reached its lane yet'
 end
@@ -10236,7 +10250,14 @@ def test_the_bonus_flying_card_lands_in_its_slot_without_crashing args, assert
   args.outputs[:nest_scene].primitives.clear
   game.bonus_screen
   target = args.outputs[:nest_card_121].primitives.select { |p| p.is_a?(Hash) }
-  assert.true! target.any? { |p| p[:path].to_s.include?('card_frame') }, 'the flying card is drawn into its target'
+  assert.true! target.any? { |p| p[:path] == SnakeNestNextBox::NEXT_BOX_SHADOW_PATH }, 'the flying stranger is its shadow, drawn into its target'
+  assert.true! !target.any? { |p| p[:path].to_s.include?('card_frame') }, 'no face of it crosses the room: it opens only when it lands'
+  # While it crosses, its place in the box stands empty.
+  args.outputs[:nest_scene].primitives.clear
+  game.render_next_box
+  box_prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+  assert.true! box_prims.any? { |p| p[:path] == SnakeNestNextBox::NEXT_BOX_PLATE_EMPTY_PATH }, 'the box plate stands empty'
+  assert.true! !box_prims.any? { |p| p[:path] == SnakeNestNextBox::NEXT_BOX_SHADOW_PATH }, 'no second shadow waits in the box'
   # Once the flight time has passed, the card stands in its slot and the
   # settle shakes the camera once.
   before = $shim_tick_count
@@ -10244,6 +10265,68 @@ def test_the_bonus_flying_card_lands_in_its_slot_without_crashing args, assert
   assert.equal! nil, game.bonus_choice_flight_position(1)
   assert.equal! Main::CAMERA_SHAKE_TICKS, game.instance_variable_get(:@camera_shake_frames)
   $shim_tick_count = before
+end
+
+def test_the_box_caption_stands_in_the_documented_lines_centred args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  assert.equal! SnakeNestNextBox::NEXT_BOX_ENEMY_LINES, game.next_box_caption_lines
+  centred = lambda do |lines|
+    args.outputs[:nest_scene].primitives.clear
+    game.render_next_box
+    glyphs = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }
+    assert.equal! lines, glyphs.map { |p| p[:semantic_text] }, 'the words stand in the documented lines'
+    glyphs.each_with_index do |glyph, index|
+      ink_w = (lines[index].length - 1) * 12 + 10
+      assert.true! (glyph[:x] + ink_w / 2 - SnakeNestNextBox::NEXT_BOX_CAPTION_X).abs <= 1, 'every line is centred in the box'
+    end
+  end
+  centred.call(SnakeNestNextBox::NEXT_BOX_ENEMY_LINES)
+  game.instance_variable_set(:@next_reward_card, game.instance_variable_get(:@next_card))
+  assert.equal! SnakeNestNextBox::NEXT_BOX_REWARD_LINES, game.next_box_caption_lines
+  centred.call(SnakeNestNextBox::NEXT_BOX_REWARD_LINES)
+end
+
+def test_the_box_never_refills_with_the_card_just_played args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  25.times do
+    played = game.instance_variable_get(:@next_card)
+    assert.true! !!played, 'the box holds a stranger'
+    game.next_box_reveal
+    assert.equal! played, game.instance_variable_get(:@next_reward_card), 'the played card is the reward'
+    fresh = game.instance_variable_get(:@next_card)
+    assert.true! !!fresh && fresh != played, 'the new shadow is another card'
+  end
+end
+
+def test_taking_the_centre_stranger_refills_the_box args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  played = game.instance_variable_get(:@next_card)
+  game.instance_variable_set(:@next_reward_card, played)
+  game.instance_variable_set(:@next_box_played, played)
+  game.instance_variable_set(:@next_card, game.next_box_pick)
+  fresh = game.instance_variable_get(:@next_card)
+  # A played card is researched by the time the choice stands; with the
+  # glossary cleared the pick for the refill has the whole drop to choose from.
+  game.instance_variable_set(:@glossary_seen, [])
+  game.won_battle
+  choices = game.instance_variable_get(:@bonus_choices)
+  assert.equal! fresh, choices[1], 'the stranger stands in the middle'
+  game.choose_bonus_card(1)
+  refilled = game.instance_variable_get(:@next_card)
+  assert.true! refilled && refilled != fresh && refilled != played, 'another stranger takes the box'
+  assert.true! !game.glossary_seen.include?(refilled), 'and it is closed still'
 end
 
 def test_a_finished_roll_keeps_its_face_until_the_board_die_takes_over args, assert
