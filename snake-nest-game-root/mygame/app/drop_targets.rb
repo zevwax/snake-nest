@@ -119,6 +119,15 @@ module SnakeNestDropTargets
     end
     targets << { x: Main::RIGHT_PILE_X, y: Main::PLAYER_HAND_Y, w: Main::CARD_W, h: Main::CARD_H, kind: :discard,
                  reason: discard_reason, payout: discard_reason ? nil : discard_plates_for_drag } if hand || board
+    # The lesson shows one destination at a time: the discard slot while the
+    # Mouse is pitched, the lanes of the table once it stands.
+    if @tutorial && @tutorial_step != :free
+      targets = case @tutorial_step
+                when :discard then targets.select { |t| t[:kind] == :discard }
+                when :table then targets.select { |t| t[:kind] == :lane }
+                else []
+                end
+    end
     targets
   end
 

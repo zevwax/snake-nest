@@ -178,6 +178,7 @@ module Main
           enter_map_node(arrival) if arrival
         end
         update_battle_animation if @screen == :battle
+        update_tutorial if @tutorial && @screen == :battle
         if @screen == :bonus
           update_card_flights
           update_campfire_burn

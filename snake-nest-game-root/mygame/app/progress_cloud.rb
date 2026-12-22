@@ -228,9 +228,9 @@ module SnakeNestProgressCloud
   # need the enemy side converted, older saves need both sides. The stamp
   # keeps a save from being converted twice.
   OLD_PLAYER_HEALTH = { easy: 12, normal: 9, hard: 8, master: 7,
-                        basics: 12, novice: 9, senior: 8, expert: 7 }
+                        tutorial: 12, novice: 9, senior: 8, expert: 7 }
   OLD_ENEMY_HEALTH = { easy: 7, normal: 9, hard: 11, master: 13,
-                       basics: 7, novice: 9, senior: 11, expert: 13 }
+                       tutorial: 7, novice: 9, senior: 11, expert: 13 }
 
   def migrate_battle_player_health
     version = @battle_health_version

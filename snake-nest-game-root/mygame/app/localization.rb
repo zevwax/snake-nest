@@ -50,7 +50,7 @@ module SnakeNestLocalization
     'EMAIL AND PASSWORD' => 'ПОЧТА И ПАРОЛЬ', 'EMAIL ONLY' => 'ТОЛЬКО ПОЧТА',
     'EMAIL' => 'ПОЧТА', 'PASSWORD' => 'ПАРОЛЬ', 'USERNAME' => 'ИМЯ ПОЛЬЗОВАТЕЛЯ', 'SAVE' => 'СОХРАНИТЬ', 'ADD' => 'ДОБАВИТЬ', 'SN' => 'SN', 'MENU' => 'МЕНЮ',
     'PAUSE MENU' => 'ПАУЗА', 'RANK' => 'РАНГ',
-    'BASICS' => 'ОСНОВЫ', 'NOVICE' => 'НОВИЧОК', 'SENIOR' => 'СТАРШИЙ', 'EXPERT' => 'ЭКСПЕРТ',
+    'TUTORIAL' => 'ОБУЧЕНИЕ', 'NOVICE' => 'НОВИЧОК', 'SENIOR' => 'СТАРШИЙ', 'EXPERT' => 'ЭКСПЕРТ',
     'Novice' => 'Новичок', 'Senior' => 'Старший', 'Expert' => 'Эксперт', 'Master' => 'Мастер',
     'Reach the SENIOR rank to unlock EXPERT.' => 'Достигни ранга СТАРШИЙ, чтобы открыть ЭКСПЕРТ.', 'HUNT PAUSED' => 'ОХОТА НА ПАУЗЕ', 'SURRENDER' => 'СДАТЬСЯ',
     'SURRENDER THE HUNT?' => 'СДАТЬСЯ В ОХОТЕ?', 'YES' => 'ДА', 'NO' => 'НЕТ',
@@ -158,6 +158,7 @@ module SnakeNestLocalization
     'Your turn. You have 2 scales.' => 'Твой ход. У тебя 2 пластины.',
     'A new card and 2 scales. The nest watches.' => 'Новая карта и 2 пластины. Гнездо наблюдает.',
     'No card drawn. You have 2 scales.' => 'Карта не получена. У тебя 2 пластины.',
+    'To end the turn, choose which deck to take a card from.' => 'Чтобы закончить ход, выбери, из какой колоды взять карту.',
     'The hunt is over. Temporary cards are lost.' => 'Охота окончена. Временные карты потеряны.',
     'CHOOSE CARDS' => 'ВЫБОР КАРТ', 'Choose one of three cards.' => 'Выбери одну из трёх карт.',
     'Take one card out of three.' => 'Возьми одну карту из трёх.',
@@ -212,6 +213,7 @@ module SnakeNestLocalization
       ['ENEMY SCALES', 'ПЛАСТИНЫ ВРАГА'], ['ENEMY HP', 'ЗДОРОВЬЕ ВРАГА'], ['YOUR HP', 'ТВОЁ ЗДОРОВЬЕ'],
       ['HUNT DECK', 'КОЛОДА ОХОТЫ'], ['RESERVE PAGE', 'СТРАНИЦА ЗАПАСА'], ['RESERVE', 'ЗАПАС'],
       ['Found vouchers to save:', 'Найдено ваучеров для сохранения:'], ['Reached the river.', 'Река достигнута.'], ['Finished at the backpack.', 'Охота закончена у рюкзака.'],
+      ['Tutorial complete.', 'Обучение пройдено.'], ['The tutorial battle is lost.', 'Учебный бой проигран.'], ['The hunt is finished.', 'Охота завершена.'], ['The hunt is over.', 'Охота окончена.'],
       ['found voucher(s) saved.', 'найденных ваучеров сохранено.'], ['ENCOUNTER', 'ВСТРЕЧА'], ['BOSS', 'БОСС'],
       ['SCALES', 'ПЛАСТИНЫ'], ['RUBIES', 'РУБИНЫ'], ['TURN', 'ХОД'], ['PAGE', 'СТРАНИЦА'], [' OF ', ' ИЗ ']
     ]

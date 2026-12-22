@@ -1,7 +1,7 @@
 # The offline duelist. One turn it may place a single card, so the whole
 # character of a difficulty lives in which card goes to which lane:
 #
-#   BASICS  the training partner: any legal card, in any legal lane.
+#   TUTORIAL  the training partner: any legal card, in any legal lane.
 #   NOVICE  now and then a gross mistake: a DOUBLET in an edge lane, where one
 #           of its two attacks is swallowed by the wall, or a turn spent on
 #           nothing so the plates of the burned hand just go out.
@@ -11,8 +11,8 @@
 #
 # The opponent never cheats: it reads the same boards the attacks use.
 module SnakeNestEnemyAI
-  ENEMY_SLIP = { basics: 1.0, novice: 0.5, senior: 0.25, expert: 0.08 }.freeze
-  ENEMY_COMBO = { basics: 0.0, novice: 0.0, senior: 1.0, expert: 2.5 }.freeze
+  ENEMY_SLIP = { tutorial: 1.0, novice: 0.5, senior: 0.25, expert: 0.08 }.freeze
+  ENEMY_COMBO = { tutorial: 0.0, novice: 0.0, senior: 1.0, expert: 2.5 }.freeze
   # A kill is worth more than the damage itself, a heart more than a body.
   ENEMY_KILL_BONUS = 2.0
   ENEMY_HEART_VALUE = 1.5
@@ -30,7 +30,7 @@ module SnakeNestEnemyAI
     moves = enemy_legal_moves(hand)
     return nil if moves.empty?
     case level
-    when :basics then moves.sample
+    when :tutorial then moves.sample
     when :novice then enemy_novice_play(moves, hand)
     when :senior then rand < ENEMY_SLIP[:senior] ? moves.sample : enemy_best_move(moves, hand, level)
     else rand < ENEMY_SLIP[:expert] ? moves.sample : enemy_best_move(moves, hand, level)

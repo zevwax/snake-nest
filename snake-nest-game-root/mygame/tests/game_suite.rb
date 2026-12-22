@@ -2308,7 +2308,8 @@ def test_difficulty_keeps_nine_hearts_and_expert_stays_locked args, assert
     game.instance_variable_set(:@run_difficulty, difficulty)
     game.start_battle
     assert.equal! 9, game.instance_variable_get(:@player_hp)
-    assert.equal! 9, game.instance_variable_get(:@enemy_hp), difficulty.to_s
+    # The lesson's opponent stands on three hearts; every duel on nine.
+    assert.equal!(difficulty == :tutorial ? 3 : 9, game.instance_variable_get(:@enemy_hp), difficulty.to_s)
   end
 end
 
@@ -6572,6 +6573,88 @@ def test_phase_transition_beat_is_twice_as_slow args, assert
   assert.equal! 6.0, position
 end
 
+def test_tutorial_run_starts_directly_in_the_lesson args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@difficulty, :tutorial)
+  game.instance_variable_set(:@equipped, [])
+  game.start_run
+  key = ->(card) { card.is_a?(Hash) ? card[:id] : card }
+  assert.equal! :tutorial, game.instance_variable_get(:@run_difficulty)
+  assert.equal! :battle, game.instance_variable_get(:@screen)
+  assert.equal! [{ id: 'alpha', foil: false }], game.instance_variable_get(:@run_deck)
+  assert.equal! %w[mouse snake snake double], game.instance_variable_get(:@hand).map { |c| key.call(c) }
+  assert.equal! [{ id: 'alpha', foil: false }], game.instance_variable_get(:@draw)
+  assert.equal! 9, game.instance_variable_get(:@player_hp)
+  assert.equal! 3, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 'alpha', key.call(game.instance_variable_get(:@draw)[0]), 'the deck of the lesson holds its single Alpha'
+  assert.equal! Main::DIFFICULTY_ORDER, [:tutorial, :novice, :senior, :expert]
+  assert.equal! :tutorial, Main::DIFFICULTY_ALIASES[:easy]
+  assert.equal! :tutorial, Main::DIFFICULTY_ALIASES[:basics]
+end
+
+def test_tutorial_reveals_zones_and_gates_the_hand args, assert
+  game = new_game
+  game.tick args
+  now = Kernel.tick_count
+  game.instance_variable_set(:@difficulty, :tutorial)
+  game.instance_variable_set(:@equipped, [])
+  game.start_run
+  game.instance_variable_set(:@tutorial_step, :deal)
+  game.instance_variable_set(:@tutorial_at, now)
+  game.instance_variable_set(:@selected, 0)
+  game.play_card(0)
+  assert.equal! 4, game.instance_variable_get(:@hand).length, 'no card can be played during the deal'
+  game.tutorial_battle_screen
+  game.instance_variable_set(:@tutorial_at, now - 1000)
+  game.update_tutorial
+  assert.equal! :wait_tooltip, game.instance_variable_get(:@tutorial_step)
+  game.instance_variable_set(:@tutorial_at, now - 1000)
+  game.update_tutorial
+  assert.equal! :tooltip, game.instance_variable_get(:@tutorial_step)
+  game.instance_variable_set(:@tutorial_at, now - 1000)
+  game.update_tutorial
+  assert.equal! :discard, game.instance_variable_get(:@tutorial_step)
+  game.tutorial_battle_screen
+  assert.true! game.tutorial_hand_drag_allowed?(0), 'the Mouse may be pitched now'
+  assert.false! game.tutorial_hand_drag_allowed?(1), 'only the Mouse may move'
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'mouse' })
+  targets = game.battle_drop_targets
+  assert.true! targets.all? { |t| t[:kind] == :discard }, 'the discard slot is the only destination'
+  game.instance_variable_set(:@animation_queue, [{ type: :plate, duration: 30 }])
+  game.instance_variable_set(:@discard, [{ id: 'mouse', foil: false }])
+  game.tutorial_after_discard
+  game.update_tutorial
+  assert.equal! :scales, game.instance_variable_get(:@tutorial_step), 'the scales arrive only after the payout runs out'
+  game.instance_variable_set(:@animation_queue, [])
+  game.update_tutorial
+  assert.equal! :table, game.instance_variable_get(:@tutorial_step), 'with the payout spent the table follows the scales'
+  assert.true! game.tutorial_step_at_least?(:scales), 'the row of scales belongs to this step'
+  assert.false! game.tutorial_step_at_least?(:play), 'the decks are not shown yet'
+  game.tutorial_battle_screen
+  game.tutorial_after_play
+  assert.equal! :play, game.instance_variable_get(:@tutorial_step)
+  game.tutorial_battle_screen
+  game.tutorial_after_draw
+  assert.equal! :free, game.instance_variable_get(:@tutorial_step)
+  game.tutorial_battle_screen
+end
+
+def test_tutorial_winning_ends_the_hunt args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@difficulty, :tutorial)
+  game.instance_variable_set(:@equipped, [])
+  game.start_run
+  before = game.instance_variable_get(:@completed_runs).to_i
+  game.instance_variable_set(:@run_earned_foils, [])
+  game.won_battle
+  assert.equal! false, game.instance_variable_get(:@tutorial)
+  assert.equal! :result, game.instance_variable_get(:@screen)
+  assert.equal! before + 1, game.instance_variable_get(:@completed_runs).to_i
+  assert.equal! 0, game.instance_variable_get(:@battle_rubies).to_i, 'the lesson pays no rubies'
+end
+
 def test_alpha_effect_tracks_source_target_and_delays_attack_increase args, assert
   game = new_game
   game.tick args
@@ -6951,7 +7034,7 @@ def test_glossary_new_badge_follows_first_enemy_play_online_and_offline args, as
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :battle)
-  game.instance_variable_set(:@run_difficulty, :basics)
+  game.instance_variable_set(:@run_difficulty, :tutorial)
   game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
   game.instance_variable_set(:@player, [nil, nil, nil, nil])
   game.instance_variable_set(:@enemy_energy, 5)
@@ -8152,7 +8235,7 @@ def test_difficulty_levels_stand_in_one_vertical_list args, assert
   game.difficulty_screen
   prims = args.outputs[:nest_scene].primitives
   labels = prims.select { |p| p.is_a?(Hash) && p[:semantic_text] }
-  %w[BASICS NOVICE SENIOR EXPERT].each do |name|
+  %w[TUTORIAL NOVICE SENIOR EXPERT].each do |name|
     assert.true! labels.any? { |p| p[:semantic_text].to_s.start_with?(name) }, "no #{name} button"
   end
   # One column, like the other menus: the same x and width, and every button
@@ -8162,13 +8245,13 @@ def test_difficulty_levels_stand_in_one_vertical_list args, assert
   assert.equal! 4, tops.length
   assert.true! tops.each_cons(2).all? { |a, b| a > b }, 'the list runs downwards'
   assert.equal! tops.uniq.length, tops.length
-  rows = %w[EXPERT SENIOR NOVICE BASICS].map do |name|
+  rows = %w[EXPERT SENIOR NOVICE TUTORIAL].map do |name|
     glyph = labels.find { |p| p[:semantic_text].to_s.start_with?(name) }
     [glyph[:y], name]
   end
   assert.true! rows.each_cons(2).all? { |a, b| a[0] > b[0] }, 'the labels follow the buttons'
   assert.equal! 'EXPERT', rows.first[1], 'the hardest level stands on top'
-  assert.equal! 'BASICS', rows.last[1], 'the lowest level stands at the bottom'
+  assert.equal! 'TUTORIAL', rows.last[1], 'the lowest level stands at the bottom'
   # The menu beside it uses 340x60 buttons in the same column.
   assert.equal! Main::DIFFICULTY_BUTTON_X, 470
   assert.equal! Main::DIFFICULTY_BUTTON_W, 340
@@ -8280,7 +8363,7 @@ def test_rank_follows_a_finished_hunt_and_an_expert_duel args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@language, 'en')
-  assert.equal! nil, game.rank_after_hunt(:basics), 'the training partner promotes nobody'
+  assert.equal! nil, game.rank_after_hunt(:tutorial), 'the training partner promotes nobody'
   assert.equal! nil, game.rank_after_hunt(:novice)
   assert.equal! :senior, game.rank_after_hunt(:senior)
   assert.equal! nil, game.rank_after_duel(false, :master), 'a lost duel promotes nobody'
@@ -8315,7 +8398,7 @@ def test_rank_survives_the_snapshot_and_old_saves_climb_to_senior args, assert
   set_field.call('master_unlocked', ['b', true])
   decoded = game.progress_validate_snapshot(wrapper)
   assert.equal! :senior, decoded[:rank]
-  assert.equal! :basics, decoded[:difficulty]
+  assert.equal! :tutorial, decoded[:difficulty]
   assert.equal! :senior, decoded[:run_difficulty]
   # A rank the ladder never heard of is refused.
   set_field.call('rank', ['y', 'warlord'])
@@ -8373,7 +8456,7 @@ end
 def test_enemy_ai_never_wastes_a_play_it_can_make args, assert
   game = new_game
   game.tick args
-  [:basics, :novice, :senior, :expert].each do |level|
+  [:tutorial, :novice, :senior, :expert].each do |level|
     game.instance_variable_set(:@run_difficulty, level)
     game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
     game.instance_variable_set(:@player, [nil, nil, nil, nil])
@@ -8490,7 +8573,7 @@ def test_expert_opponent_keeps_cards_lower_levels_never_play args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@language, 'en')
-  [:basics, :novice, :senior].each do |level|
+  [:tutorial, :novice, :senior].each do |level|
     plain = 40.times.map { game.glossary_offline_enemy_deck(level) }.flatten
     assert.true! plain.none? { |id| Main::EXPERT_ENEMY_CARDS.include?(id) }, "#{level} never brings them"
   end
@@ -9130,7 +9213,7 @@ def test_the_enemy_play_waits_for_the_phase_list_to_land args, assert
   game.tick args
   def game.enemy_pick_play(*); [0, 0]; end
   game.instance_variable_set(:@screen, :battle)
-  game.instance_variable_set(:@run_difficulty, :basics)
+  game.instance_variable_set(:@run_difficulty, :tutorial)
   game.instance_variable_set(:@enemy, Array.new(Main::LANES))
   game.instance_variable_set(:@player, Array.new(Main::LANES))
   game.instance_variable_set(:@enemy_hand, ['alpha'])

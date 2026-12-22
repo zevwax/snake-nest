@@ -50,6 +50,7 @@ module SnakeNestNextBox
   # standing in the corner would only promise a card that cannot come: it
   # disappears instead.
   def next_box_visible?
+    return false if @tutorial
     return false unless NEXT_BOX_SCREENS.include?(@screen)
     return true if @next_card
     @bonus_forced && !!@bonus_fly_start && @bonus_fly_landed.nil?

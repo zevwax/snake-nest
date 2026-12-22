@@ -551,15 +551,16 @@ module Main
   end
 
   # Every player, human or computer, fights with the same nine hearts on every
-  # difficulty; the level only changes the opponent behind the table. BASICS is
-  # the training partner, and EXPERT stays locked until the player is a Senior.
-  DIFFICULTY_ORDER = [:basics, :novice, :senior, :expert].freeze
+  # difficulty; the level only changes the opponent behind the table. TUTORIAL
+  # is not a duel at all but the one scripted lesson, and EXPERT stays locked
+  # until the player is a Senior.
+  DIFFICULTY_ORDER = [:tutorial, :novice, :senior, :expert].freeze
   DIFFICULTIES = {
-    basics: { player_hp: 9, enemy_hp: 9 }, novice: { player_hp: 9, enemy_hp: 9 },
+    tutorial: { player_hp: 9, enemy_hp: 3 }, novice: { player_hp: 9, enemy_hp: 9 },
     senior: { player_hp: 9, enemy_hp: 9 }, expert: { player_hp: 9, enemy_hp: 9 }
   }
   # Saves written before the four levels were renamed keep their old keys.
-  DIFFICULTY_ALIASES = { easy: :basics, normal: :novice, hard: :senior, master: :expert }.freeze
+  DIFFICULTY_ALIASES = { easy: :tutorial, basics: :tutorial, normal: :novice, hard: :senior, master: :expert }.freeze
 
   def difficulty_key(level)
     level = DIFFICULTY_ALIASES[level] || level
@@ -1159,6 +1160,7 @@ module Main
         # and the turn itself starts when it lands.
         result = begin_hand_drop(side ? :side : :main, [up.x - d[:dx].to_i, up.y - d[:dy].to_i])
         @phase_draw_choice = false if result
+        tutorial_after_draw if @tutorial && result && @tutorial_step == :play
         return !!result
       elsif @screen == :online_battle && @net_view && @net_view['status'] == 'playing' && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving && (d[:kind] == :online_main_deck || d[:kind] == :online_side_deck)
         return false if !side && (@net_view['me']['deck'] || []).empty?
@@ -1188,13 +1190,15 @@ module Main
       end
     when :offline_hand, :offline_board, :online_hand, :online_board
       if point_in?(up, RIGHT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
-        if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[d[:index]]) == d[:id]
+        if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[d[:index]]) == d[:id] &&
+           (!@tutorial || @tutorial_step == :discard || @tutorial_step == :free)
           entry = @hand.delete_at(d[:index])
           # The pile takes the card when it lands, not on the tick it was let go.
           start_card_flight(entry, [up.x - d[:dx].to_i, up.y - d[:dy].to_i],
                             [RIGHT_PILE_X, PLAYER_HAND_Y], CARD_W, CARD_H, [:discard, :player, entry])
           discard_hand_plates(entry).times { @animation_queue << { type: :plate, duration: 30 } }
           play_card_sound
+          tutorial_after_discard if @tutorial && @tutorial_step == :discard
           return true
         elsif d[:kind] == :offline_board && @screen == :battle && !battle_busy? && @player[d[:index]] && @player[d[:index]][:id] == d[:id]
           u = @player[d[:index]]
@@ -1228,7 +1232,8 @@ module Main
       drop_lanes += [4, 5] if (d[:kind] == :offline_hand && sigil_count(@hand[d[:index]], 'GLITCH') > 0) || (d[:kind] == :online_hand && d[:id] == 'glitch_hacker')
       drop_lanes.each do |i|
         next unless point_in?(up, board_lane_x(i), PLAYER_ROW_Y, CARD_W, CARD_H)
-        if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && !@player[i] && card_id(@hand[d[:index]]) == d[:id]
+        if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && !@player[i] && card_id(@hand[d[:index]]) == d[:id] &&
+           (!@tutorial || @tutorial_step == :table || @tutorial_step == :free)
           @selected = d[:index]
           @play_from = [up.x - d[:dx], up.y - d[:dy]]
           original_count = @hand.length
@@ -1974,10 +1979,16 @@ module Main
   end
 
   def start_run
-    return false if @equipped.empty?
-    @resume_screen = nil
     @difficulty = difficulty_key(@difficulty)
     @difficulty = :novice if difficulty_locked?(@difficulty)
+    # The tutorial is not a hunt across a map: it is the one scripted lesson,
+    # and it needs no vouched deck - its cards are laid out by the script.
+    if @difficulty == :tutorial
+      start_tutorial_run
+      return true
+    end
+    return false if @equipped.empty?
+    @resume_screen = nil
     @run_counted = false
     @run_difficulty = @difficulty
     @run_promotion = nil
@@ -1994,6 +2005,26 @@ module Main
     next_box_start_run
     new_location
     switch_screen(:map)
+  end
+
+  # A tutorial run: no map, no collection at stake, one scripted battle.
+  # Winning it finishes the hunt; the deck of the lesson is the single Alpha
+  # that waits in the main deck for the draw of the first turn.
+  def start_tutorial_run
+    @resume_screen = nil
+    @run_counted = false
+    @run_difficulty = :tutorial
+    @run_promotion = nil
+    @location_number = 1
+    @run_endless = false
+    @run_staked_indices = []
+    run_hue_shifts
+    @run_deck = [{ id: 'alpha', foil: false }]
+    @encounter = 0
+    @boss_battle = false
+    @fangs = 0
+    @run_earned_foils = []
+    start_battle
   end
 
   def card_id(entry)
@@ -2016,6 +2047,9 @@ module Main
   end
 
   def start_battle
+    return start_tutorial_battle if difficulty_key(@run_difficulty) == :tutorial
+    @tutorial = false
+    @tutorial_step = nil
     clear_blood
     @phase_draw_choice = false
     @phase_attack_enemy = false
@@ -2096,6 +2130,8 @@ module Main
 
   def play_card(lane)
     return if battle_busy? || phase_draw_choice?
+    # In the lesson a card is played only when the table has been shown.
+    return if @tutorial && ![:table, :free].include?(@tutorial_step)
     return unless @selected && @hand[@selected]
     entry = @hand[@selected]
     return if lane >= LANES && (lane > 5 || sigil_count(entry, 'GLITCH') == 0)
@@ -2119,6 +2155,7 @@ module Main
         cost: CARDS[id][:cost], energy: @energy + CARDS[id][:cost], duration: 30 }
       @message = 'Playing a card...'
       @battle_message_error = false
+      tutorial_after_play if @tutorial && @tutorial_step == :table
     end
   end
 
