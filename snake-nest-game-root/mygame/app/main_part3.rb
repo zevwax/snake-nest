@@ -820,6 +820,12 @@ module Main
     campfire(REMOVE_FIRE_X, REMOVE_FIRE_Y, REMOVE_FIRE_SCALE)
     scene_primitives << { x: REMOVE_SLOT_X, y: REMOVE_SLOT_Y, w: CARD_W, h: CARD_H,
                           path: 'sprites/nest/resources_b3e8b69/card_slots/card_slot.png', scale_quality_enum: 0 }
+    # While a card is in the hand the fire slot wears the dashed box of a
+    # battle lane - the one place the card can go - in its unavailable frame
+    # while the fire is still burning the last card.
+    if @drag && (@drag[:kind] == :bonus_pool || @drag[:kind] == :bonus_slot)
+      dashed_drop_box(REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H, campfire_burn_active? ? :busy : nil)
+    end
     entry = slot && @run_deck[slot]
     # The card that was just dropped on the fire stands in the slot while the
     # first sparks go up and is gone with them.

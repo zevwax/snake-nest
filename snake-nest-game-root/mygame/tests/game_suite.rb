@@ -9633,6 +9633,50 @@ def test_a_card_dropped_on_the_fire_goes_up_in_sparks args, assert
   assert.equal! :map, game.instance_variable_get(:@screen)
 end
 
+def test_the_fire_slot_wears_the_dashed_box_while_a_card_is_dragged args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.begin_bonus(:remove, :map)
+  dashed = lambda do
+    args.outputs[:nest_scene].primitives.clear
+    game.bonus_remove_screen
+    args.outputs[:nest_scene].primitives.grep(Hash).select { |p| p[:path].to_s.include?('card_slots/frames/') }
+  end
+  assert.true! dashed.call.empty?, 'no box while nothing is dragged'
+  # The card leaves the ring: the fire slot wears the dashed box of a battle
+  # lane, animated on the drop's six frames.
+  rect = game.remove_circle_rect(0)
+  mouse = args.inputs.mouse
+  mouse.buttons.left.down = TestClick.new(rect[0] + 40, rect[1] + 60)
+  game.tick args
+  assert.true! !!game.instance_variable_get(:@drag), 'the card left the ring'
+  boxes = dashed.call
+  assert.equal! 1, boxes.length, 'the slot is boxed while the card is dragged'
+  box = boxes[0]
+  assert.equal! [Main::REMOVE_SLOT_X, Main::REMOVE_SLOT_Y, Main::CARD_W, Main::CARD_H], [box[:x], box[:y], box[:w], box[:h]]
+  frame = ((Kernel.tick_count / 6).to_i % 6).to_s.rjust(2, '0')
+  assert.equal! "sprites/nest/resources_b3e8b69/card_slots/frames/available_#{frame}.png", box[:path]
+  before = $shim_tick_count
+  $shim_tick_count = before + SnakeNestMapScreen::LINE_FRAME_TICKS
+  assert.true! dashed.call[0][:path] != box[:path], 'the box animates'
+  $shim_tick_count = before
+  # Dropped on the fire it burns; while the sparks are up the box of the next
+  # dragged card is the unavailable one, like a refused lane of the table.
+  mouse.buttons.left.up = TestClick.new(Main::REMOVE_SLOT_X + 40, Main::REMOVE_SLOT_Y + 60)
+  game.tick args
+  mouse.buttons.left.up = nil
+  SnakeNestBoardExit::CARD_FLIGHT_TICKS.times { game.update_card_flights }
+  assert.true! game.campfire_burn_active?, 'the burn is up'
+  rect = game.remove_circle_rect(1)
+  game.instance_variable_set(:@drag, { kind: :bonus_pool, index: 1, id: game.card_id(game.instance_variable_get(:@run_deck)[1]),
+                                       x: rect[0], y: rect[1], w: Main::CARD_W, h: Main::CARD_H, dx: 0, dy: 0,
+                                       start_x: rect[0], start_y: rect[1], foil: false })
+  boxes = dashed.call
+  assert.equal! 1, boxes.length, 'the slot is still boxed'
+  assert.true! boxes[0][:path].include?('unavailable_'), 'and refused while the fire burns'
+end
+
 # The highlighter of the phase list says whose Cards attack row is on. A side
 # that attacked with nothing never gets an :attack step, so its own turn must
 # still point at its own attack row instead of the row the opponent left lit.

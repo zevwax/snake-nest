@@ -162,11 +162,17 @@ module SnakeNestDropTargets
   def render_battle_drop_boxes
     battle_drop_targets.each do |target|
       next if target[:kind] == :hand
-      reason = target[:reason]
-      frame = ((Kernel.tick_count / 6).to_i % 6).to_s.rjust(2, '0')
-      scene_primitives << { x: target[:x], y: target[:y], w: target[:w], h: target[:h],
-        path: "sprites/nest/resources_b3e8b69/card_slots/frames/#{reason ? 'unavailable' : 'available'}_#{frame}.png", scale_quality_enum: 0 }
+      dashed_drop_box(target[:x], target[:y], target[:w], target[:h], target[:reason])
     end
+  end
+
+  # One dashed box: the drop's six frames at the drop's pace, the available
+  # frame while a drop would be taken and the unavailable one while it would
+  # be refused - on the table of a battle and on the slot of the campfire alike.
+  def dashed_drop_box(x, y, w, h, reason = nil)
+    frame = ((Kernel.tick_count / 6).to_i % 6).to_s.rjust(2, '0')
+    scene_primitives << { x: x, y: y, w: w, h: h,
+      path: "sprites/nest/resources_b3e8b69/card_slots/frames/#{reason ? 'unavailable' : 'available'}_#{frame}.png", scale_quality_enum: 0 }
   end
 
   # The caption of a box stays above the cards: it belongs to the box, but it has
