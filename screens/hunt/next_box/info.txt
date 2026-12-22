@@ -1,0 +1,17 @@
+next box содержит shadow версию карты и подпись
+
+2 варианта подписи:
+
+"
+next battle
+contains a
+new enemy
+"
+
+"
+win the battle
+to get a
+new card
+"
+
+текст внутри контейнера должен быть выровнен по центру
