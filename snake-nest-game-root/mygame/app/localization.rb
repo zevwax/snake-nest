@@ -11,6 +11,7 @@ module SnakeNestLocalization
     'RUBIES' => 'РУБИНЫ', 'PLAYER' => 'ИГРОК', 'OPPONENT' => 'СОПЕРНИК', 'COMPUTER' => 'КОМПЬЮТЕР',
     'Pitch a card to gain 2 scales' => 'Сбрось карту и получи 2 пластины.',
     'Pitch a card to gain 1 scale' => 'Сбрось карту и получи 1 пластину.',
+    'Play the card' => 'Играй карту', 'Burn the card' => 'Сожги карту',
     'DISCARD' => 'СБРОС', 'HAND' => 'РУКА', 'TABLE' => 'СТОЛ',
     'MOUSE' => 'МЫШЬ', 'NUTRITIOUS' => 'ПИТАТЕЛЬНЫЙ', 'SIDE' => 'САЙД', 'MAIN' => 'ОСНОВНАЯ', 'SIDE DECK' => 'САЙД КОЛОДА', 'MAIN DECK' => 'ОСН. КОЛОДА',
     'NUTRITIOUS - Discard from hand for 2 scales.' => 'ПИТАТЕЛЬНЫЙ - За сброс с руки даёт 2 пластины.',

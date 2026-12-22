@@ -781,7 +781,9 @@ def test_the_lit_discard_slot_says_what_a_card_pays args, assert
   game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake' })
   args.outputs[:nest_scene].primitives.clear
   game.render_battle_drop_captions
-  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }
+  # The playable lanes speak too ('Play the card', covered by their own test);
+  # this box promises what the discard pays.
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] && p[:x] >= Main::RIGHT_PILE_X }
   # A card of the hand pays one plate, and the caption says one: the drop grants
   # exactly what the box promises.
   assert.equal! ['Pitch a', 'card to', 'gain 1', 'scale'], prims.map { |p| p[:semantic_text] }
@@ -806,7 +808,7 @@ def test_the_lit_discard_slot_says_what_a_card_pays args, assert
   game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake' })
   args.outputs[:nest_scene].primitives.clear
   game.render_battle_drop_captions
-  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] && p[:x] >= Main::RIGHT_PILE_X }
   assert.equal! ['Pitch a', 'card to', 'gain 2', 'scales'], prims.map { |p| p[:semantic_text] }
   # A card that cannot be discarded keeps the red refusal instead.
   game.instance_variable_set(:@hand, [{ id: 'snake' }])
@@ -5485,7 +5487,9 @@ def test_enemy_tilt_rotates_texture_coordinates args, assert
   game.instance_variable_set(:@render_enemy_card, true)
   game.draw_card_perspective(:texture, 468, Main::ENEMY_ROW_Y, Main::CARD_W, Main::CARD_H, 0.2, 0.2, [255, 255, 255])
   triangle = args.outputs[:nest_scene].primitives[0]
-  assert.equal! [43.0, 67.0], [triangle[:source_x], triangle[:source_y]]
+  # The far corner stops one texel short of the texture edge (42, 66), so no
+  # triangle ever samples outside the texture and wraps the opposite edge in.
+  assert.equal! [42.0, 66.0], [triangle[:source_x], triangle[:source_y]]
   game.instance_variable_set(:@render_enemy_card, false)
   args.outputs[:nest_scene].primitives.clear
   game.draw_card_perspective(:texture, 468, Main::PLAYER_ROW_Y, Main::CARD_W, Main::CARD_H, 0.2, 0.2, [255, 255, 255])
@@ -9675,6 +9679,126 @@ def test_the_fire_slot_wears_the_dashed_box_while_a_card_is_dragged args, assert
   boxes = dashed.call
   assert.equal! 1, boxes.length, 'the slot is still boxed'
   assert.true! boxes[0][:path].include?('unavailable_'), 'and refused while the fire burns'
+end
+
+# The lifted card is projected from its texture by triangles. Their source
+# rect used to reach exactly 43 and 67 - the texture's own size - so the
+# sampling stepped one texel past the edge and the wrap brought the bottom
+# of the texture in at the top: the bright border of the dice result showed
+# as a thin line over every lifted card that carries a die. The frame's
+# transparent margins also let whatever stands behind the card through at
+# its top edge while it lifts, so a lifted card's texture carries an opaque
+# backing the resting card does not need.
+def test_the_lifted_card_texture_never_samples_outside_itself args, assert
+  game = new_game
+  game.tick args
+  unit = game.make_unit('snake')
+  entry = { id: 'snake', foil: false }
+  x = game.board_lane_x(0)
+  mouse = args.inputs.mouse
+  mouse.x = x + Main::CARD_W - 4
+  mouse.y = Main::PLAYER_ROW_Y + Main::CARD_H - 4
+  20.times do
+    game.card(x, Main::PLAYER_ROW_Y, 'snake', false, false, Main::CARD_W, Main::CARD_H, 2, true, entry, nil, :player_lane_0, unit)
+  end
+  args.outputs[:nest_scene].primitives.clear
+  game.card(x, Main::PLAYER_ROW_Y, 'snake', false, false, Main::CARD_W, Main::CARD_H, 2, true, entry, nil, :player_lane_0, unit)
+  tris = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:x2] }
+  assert.true! tris.any?, 'a lifted card is drawn as projected triangles'
+  assert.true! tris.all? { |p| [p[:source_x], p[:source_x2], p[:source_x3]].all? { |v| v >= 0 && v <= Main::CARD_TARGET_W - 1 } },
+    'no triangle samples past the texture side edges'
+  assert.true! tris.all? { |p| [p[:source_y], p[:source_y2], p[:source_y3]].all? { |v| v >= 0 && v <= Main::CARD_TARGET_H - 1 } },
+    'no triangle samples past the texture top, where the wrapped dice border bleeds in'
+  backing = args.outputs[:nest_card_player_lane_0].primitives.select do |p|
+    p.is_a?(Hash) && p[:path] == :solid && p[:w] == Main::CARD_TARGET_W && p[:h] == Main::CARD_TARGET_H && p[:a] == 255
+  end
+  assert.true! backing.any?, 'a lifted card carries an opaque backing inside its texture'
+  # At rest, with the cursor away, the margins stay transparent and no
+  # backing is drawn.
+  mouse.x = 0
+  mouse.y = 0
+  game.card(x + 200, Main::PLAYER_ROW_Y, 'snake', false, false, Main::CARD_W, Main::CARD_H, 2, true, entry, nil, :player_lane_1, unit)
+  resting = args.outputs[:nest_card_player_lane_1].primitives.select do |p|
+    p.is_a?(Hash) && p[:path] == :solid && p[:w] == Main::CARD_TARGET_W && p[:h] == Main::CARD_TARGET_H && p[:a] == 255
+  end
+  assert.true! resting.empty?, 'a resting card needs no backing'
+  # A voucher answers the cursor with the same lift and the same backing.
+  mouse.x = 240
+  mouse.y = 280
+  game.voucher(200, 200, 'snake', 100, 180, true, false, 7)
+  voucher_backing = args.outputs[:nest_voucher_7].primitives.select do |p|
+    p.is_a?(Hash) && p[:path] == :solid && p[:w] == Main::CARD_TARGET_W && p[:h] == Main::CARD_TARGET_H && p[:a] == 255
+  end
+  assert.true! voucher_backing.any?, 'a lifted voucher carries the same backing'
+end
+
+# A lane that would take the dragged card says so inside its frame, in the
+# colour of an open slot; a refused lane keeps its red reason.
+def test_a_playable_lane_says_play_the_card_inside_its_frame args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  348.times { game.update_battle_animation }
+  game.instance_variable_set(:@hand, [{ id: 'snake' }])
+  game.instance_variable_set(:@energy, 2)
+  game.instance_variable_set(:@player, [nil, game.make_unit('snake'), nil, nil])
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake' })
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_drop_captions
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }
+  play_prims = prims.select { |p| p[:semantic_text] == 'Play' }
+  assert.equal! 3, play_prims.length, 'every playable lane says play the card'
+  assert.true! play_prims.all? { |p| p[:r] == 0 && p[:g] == 220 && p[:b] == 220 }, 'in the colour of an open slot'
+  assert.true! prims.any? { |p| p[:semantic_text] == 'Slot' && p[:r] == 255 }, 'the taken lane keeps its red refusal'
+  inside_lane = play_prims.all? { |p| (0...Main::LANES).any? { |i| p[:x] >= game.board_lane_x(i) && p[:x] < game.board_lane_x(i) + Main::CARD_W } }
+  assert.true! inside_lane, 'the caption stands inside a lane frame'
+  lane_caption_prims = prims.select { |p| ['Play', 'the', 'card'].include?(p[:semantic_text]) }
+  assert.true! lane_caption_prims.all? { |p| p[:y] >= Main::PLAYER_ROW_Y && p[:y] + Main::GLYPH_CELL_H <= Main::PLAYER_ROW_Y + Main::CARD_H },
+    'the caption stands inside the lane frame vertically'
+  game.instance_variable_set(:@language, 'ru')
+  args.outputs[:nest_scene].primitives.clear
+  game.render_battle_drop_captions
+  ru_prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }
+  assert.equal! 3, ru_prims.count { |p| p[:semantic_text] == 'Играй' }, 'the caption is localized'
+end
+
+# Inside the dashed box the fire slot says what a drop here does while a
+# card is dragged over it - and goes quiet while the fire is still burning
+# the last card, when the box itself refuses the drop.
+def test_the_fire_slot_says_burn_the_card_while_a_card_is_dragged args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.begin_bonus(:remove, :map)
+  captions = lambda do
+    args.outputs[:nest_scene].primitives.clear
+    game.bonus_remove_screen
+    args.outputs[:nest_scene].primitives.grep(Hash).select { |p| p[:semantic_text] }
+  end
+  assert.true! captions.call.none? { |p| p[:semantic_text] == 'Burn' }, 'no caption while nothing is dragged'
+  rect = game.remove_circle_rect(0)
+  mouse = args.inputs.mouse
+  mouse.buttons.left.down = TestClick.new(rect[0] + 40, rect[1] + 60)
+  game.tick args
+  assert.true! !!game.instance_variable_get(:@drag), 'the card left the ring'
+  caps = captions.call.select { |p| Main::REMOVE_SLOT_X <= p[:x] && p[:x] < Main::REMOVE_SLOT_X + Main::CARD_W }
+  assert.equal! ['Burn', 'the', 'card'], caps.map { |p| p[:semantic_text] }
+  assert.true! caps.all? { |p| p[:r] == 0 && p[:g] == 220 && p[:b] == 220 }, 'in the colour of an open slot'
+  assert.true! caps.all? { |p| p[:y] >= Main::REMOVE_SLOT_Y && p[:y] + Main::GLYPH_CELL_H <= Main::REMOVE_SLOT_Y + Main::CARD_H },
+    'the caption stands inside the fire slot frame'
+  mouse.buttons.left.up = TestClick.new(Main::REMOVE_SLOT_X + 40, Main::REMOVE_SLOT_Y + 60)
+  game.tick args
+  mouse.buttons.left.up = nil
+  SnakeNestBoardExit::CARD_FLIGHT_TICKS.times { game.update_card_flights }
+  assert.true! game.campfire_burn_active?, 'the burn is up'
+  rect = game.remove_circle_rect(1)
+  game.instance_variable_set(:@drag, { kind: :bonus_pool, index: 1, id: game.card_id(game.instance_variable_get(:@run_deck)[1]),
+                                       x: rect[0], y: rect[1], w: Main::CARD_W, h: Main::CARD_H, dx: 0, dy: 0,
+                                       start_x: rect[0], start_y: rect[1], foil: false })
+  assert.true! captions.call.none? { |p| p[:semantic_text] == 'Burn' }, 'no burn caption while the fire is busy'
 end
 
 # The highlighter of the phase list says whose Cards attack row is on. A side

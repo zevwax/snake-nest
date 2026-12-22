@@ -195,6 +195,9 @@ module SnakeNestDropTargets
   end
 
   def drop_hint_lines(target, width)
+    # A lane that would take the card says so inside its frame, like the
+    # discard slot says what it pays; a refused lane keeps its red reason.
+    return wrap_text(translate('Play the card'), Main::GLYPH_CELL_H, width) if target[:kind] == :lane
     return [] unless target[:kind] == :discard
     text = target[:payout] ? discard_hint_text(target[:payout]) : DISCARD_HINT
     wrap_text(translate(text), Main::GLYPH_CELL_H, width)

@@ -322,6 +322,15 @@ module Main
     target_name = "nest_voucher_#{render_index.nil? ? @card_index : render_index}".to_sym
     @card_index += 1 if render_index.nil?
     p = card_target_primitives(target_name)
+    # Same opaque backing as a lifted card: the voucher frame's margins are
+    # transparent, and a lifted voucher must not let the panel behind it
+    # through at its top edge.
+    peek_key = card_slot_key(x, y)
+    peek_tilt = @card_tilts && @card_tilts[peek_key]
+    peek_mouse = @args.inputs.mouse
+    lifting = (peek_tilt && peek_tilt[2] > 0.001) ||
+      (hoverable && peek_mouse.x >= x && peek_mouse.x < x + w && peek_mouse.y >= y && peek_mouse.y < y + h)
+    p << { x: 0, y: 0, w: CARD_TARGET_W, h: CARD_TARGET_H, path: :solid, r: 0, g: 0, b: 0, a: 255 } if lifting
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/voucher_frame.png', scale_quality_enum: 0 }
     resource_card_art(p, id)
     card_vertical_name(p, translate(CARDS[id][:name]))
@@ -366,6 +375,18 @@ module Main
     target_name = "nest_card_#{render_index.nil? ? @card_index : render_index}".to_sym
     @card_index += 1 if render_index.nil?
     p = card_target_primitives(target_name)
+    # The frame's margins are transparent, so a lifted card would let the
+    # outline behind it through at its top edge. While the card is lifted
+    # (or just lifting - the tilt eases a frame behind the cursor) an opaque
+    # black backing inside the texture keeps the lift clean; the border the
+    # frame draws there is black too, so the backing only shows where the
+    # margins were see-through.
+    peek_key = card_slot_key(x, y)
+    peek_tilt = @card_tilts && @card_tilts[peek_key]
+    peek_mouse = @args.inputs.mouse
+    lifting = (peek_tilt && peek_tilt[2] > 0.001) ||
+      (hoverable && peek_mouse.x >= x && peek_mouse.x < x + w && peek_mouse.y >= y && peek_mouse.y < y + h)
+    p << { x: 0, y: 0, w: CARD_TARGET_W, h: CARD_TARGET_H, path: :solid, r: 0, g: 0, b: 0, a: 255 } if lifting
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/card_frame.png', scale_quality_enum: 0 }
     resource_card_art(p, id)
     # The wounds the card has taken are part of its own face: under the name and
@@ -459,9 +480,15 @@ module Main
           if @render_enemy_card
             sa, sb, sc = [1.0-sa[0], 1.0-sa[1]], [1.0-sb[0], 1.0-sb[1]], [1.0-sc[0], 1.0-sc[1]]
           end
+          # The source rect stops one texel short of the texture's far edge:
+          # sampling exactly at 43 or 67 steps outside the texture, and the
+          # wrap brings the opposite edge in - the bright bottom border of
+          # the dice result bled onto the top of every lifted card.
           scene_primitives << { x: a[0], y: a[1], x2: b[0], y2: b[1], x3: c[0], y3: c[1],
-            source_x: sa[0] * 43, source_y: sa[1] * 67, source_x2: sb[0] * 43, source_y2: sb[1] * 67,
-            source_x3: sc[0] * 43, source_y3: sc[1] * 67, path: path, r: tint[0], g: tint[1], b: tint[2] }
+            source_x: sa[0] * (CARD_TARGET_W - 1), source_y: sa[1] * (CARD_TARGET_H - 1),
+            source_x2: sb[0] * (CARD_TARGET_W - 1), source_y2: sb[1] * (CARD_TARGET_H - 1),
+            source_x3: sc[0] * (CARD_TARGET_W - 1), source_y3: sc[1] * (CARD_TARGET_H - 1),
+            path: path, r: tint[0], g: tint[1], b: tint[2] }
         end
       end
     end
@@ -824,7 +851,18 @@ module Main
     # battle lane - the one place the card can go - in its unavailable frame
     # while the fire is still burning the last card.
     if @drag && (@drag[:kind] == :bonus_pool || @drag[:kind] == :bonus_slot)
-      dashed_drop_box(REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H, campfire_burn_active? ? :busy : nil)
+      burning = campfire_burn_active?
+      dashed_drop_box(REMOVE_SLOT_X, REMOVE_SLOT_Y, CARD_W, CARD_H, burning ? :busy : nil)
+      # Inside its frame the slot says what a drop here does, like a lane of
+      # the table says 'Play the card' - unless the fire is still burning
+      # the last card, when the box itself refuses the drop.
+      unless burning
+        lines = wrap_text(translate('Burn the card'), Main::GLYPH_CELL_H, CARD_W)
+        height = lines.length * 20 + 4
+        lines.each_with_index do |line, i|
+          glyph_cell_text(REMOVE_SLOT_X + CARD_W / 2, REMOVE_SLOT_Y + (CARD_H + height) / 2 - 2 - i * 20, line, [0, 220, 220])
+        end
+      end
     end
     entry = slot && @run_deck[slot]
     # The card that was just dropped on the fire stands in the slot while the
