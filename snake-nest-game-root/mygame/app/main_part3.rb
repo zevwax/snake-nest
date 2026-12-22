@@ -421,8 +421,14 @@ module Main
     # Vouchers generate ordinary cards; the legacy foil flag is retained only for save compatibility.
     p.each { |primitive| hue_shift_sprite!(primitive) }
     tint = [255, 255, 255]
+    prims_before = scene_primitives.length
     card_draw(target_name, x + (@render_enemy_card ? 2 : 0),
               y + (@render_enemy_card ? 6 : 0) + 6 * tilt[2], w, h, tilt, tint, flip)
+    # The card under the cursor stands over the line that joins it to the
+    # battle tooltip: the prims its draw just appended are remembered with
+    # the tooltip, so the tooltip render can draw the card again above the
+    # line before the plate closes over both.
+    @tooltip[:prims] = scene_primitives[prims_before..-1] if @tooltip && @tooltip[:key] == key
 
   end
 

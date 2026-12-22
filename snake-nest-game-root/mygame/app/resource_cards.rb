@@ -386,6 +386,42 @@ module SnakeNestResourceCards
     tooltip_plate(x, y + h, w, h)
   end
 
+  # The line of a battle tooltip: the animated route line of the map joins the
+  # middle of the hovered card to the middle of the plate, by the map's own
+  # rules. The black conduit of the map runs under it from centre to centre;
+  # the bright tiles repeat - never stretched - between the edge of the card
+  # and the edge of the plate, folded upright like a route tile and turned
+  # the twenty-four frames of the drop at a hundred milliseconds each. The
+  # caller redraws the hovered card over the line and the plate closes over
+  # it, so the card and its plate are the only things above the line.
+  def battle_tooltip_link(tip, plate_x, plate_y, plate_w, plate_h)
+    return unless tip[:rect]
+    from = [tip[:rect][0] + tip[:rect][2] / 2.0, tip[:rect][1] + tip[:rect][3] / 2.0]
+    to = [plate_x + plate_w / 2.0, plate_y + plate_h / 2.0]
+    dx = to[0] - from[0]
+    dy = to[1] - from[1]
+    length = Math.sqrt((dx * dx) + (dy * dy))
+    return if length <= 0
+    ux = dx / length
+    uy = dy / length
+    map_conduit({ x: from[0], y: from[1] }, { x: to[0], y: to[1] })
+    start = [battle_link_reach(tip[:rect][2], tip[:rect][3], ux, uy), length / 2.0].min
+    finish = [battle_link_reach(plate_w, plate_h, ux, uy), length / 2.0].min
+    span = length - start - finish
+    return if span < SnakeNestMapScreen::TILE_DRAW_W
+    path = "#{SnakeNestMapScreen::MAP_ART}other/line/active/#{map_route_frame}.png"
+    (span / SnakeNestMapScreen::TILE_DRAW_W).floor.times do |index|
+      distance = start + ((index + 0.5) * SnakeNestMapScreen::TILE_DRAW_W)
+      map_line_tile(from[0] + (ux * distance), from[1] + (uy * distance), ux, uy, path)
+    end
+  end
+
+  # How far a rectangle reaches from its centre towards a direction: the
+  # rectangle of the card, or of the plate, as the map measures a symbol.
+  def battle_link_reach(w, h, ux, uy)
+    [(w / 2.0) / ux.abs, (h / 2.0) / uy.abs].min
+  end
+
   def resource_render_tooltip(tip)
     # Remember the plate so the pointer can travel into it without dropping the
     # tooltip (and the opposing card flip) on the way.
@@ -410,6 +446,13 @@ module SnakeNestResourceCards
       y = [[tip[:y] + height, height + 10].max, 710].min
     end
     @tip_rect = [x, y - height, width, height]
+    if battle
+      # The hovered card is joined to the middle of the plate by the map
+      # line; the card is drawn again over the line, and the plate below
+      # closes over both, so they alone stand above it.
+      battle_tooltip_link(tip, x, y - height, width, height)
+      (tip[:prims] || []).each { |prim| scene_primitives << prim }
+    end
     tooltip_plate(x, y, width, height)
     tooltip_title(x, y, title, width)
     # The card description is a list of sigils with their rules, so it keeps its

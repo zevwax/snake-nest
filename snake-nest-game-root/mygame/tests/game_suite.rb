@@ -9992,6 +9992,75 @@ def test_a_battle_keeps_one_plate_for_every_tooltip args, assert
   assert.equal! 0, args.outputs[:nest_scene].primitives.length
 end
 
+def test_a_hovered_card_is_joined_to_the_battle_plate_by_the_map_line args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@screen, :battle)
+  game.start_run
+  game.start_battle
+  game.instance_variable_get(:@player)[0] = game.make_unit('snake', false, 3, { id: 'snake' })
+  lane_x = game.board_lane_x(0)
+  args.inputs.mouse.x = lane_x + 20
+  args.inputs.mouse.y = Main::PLAYER_ROW_Y + 20
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_screen
+  tip = game.instance_variable_get(:@tooltip)
+  assert.true! !!tip, 'the card under the cursor holds the tooltip'
+  assert.equal! [lane_x, Main::PLAYER_ROW_Y, Main::CARD_W, Main::CARD_H], tip[:rect]
+  assert.true! !!tip[:prims] && !tip[:prims].empty?, 'its own draw is remembered with the tooltip'
+  game.render_card_tooltip
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+  plate = SnakeNestResourceCards::BATTLE_TOOLTIP
+  from = [lane_x + Main::CARD_W / 2.0, Main::PLAYER_ROW_Y + Main::CARD_H / 2.0]
+  to = [plate[0] + plate[2] / 2.0, plate[1] + plate[3] / 2.0]
+  dx = to[0] - from[0]
+  dy = to[1] - from[1]
+  length = Math.sqrt(dx * dx + dy * dy)
+  ux = dx / length
+  uy = dy / length
+  # The black conduit of the map, centre to centre, under the animated line.
+  black = prims.find { |p| p[:path] == :solid && p[:h] == SnakeNestMapScreen::CONNECTOR_WIDTH && (p[:w] - length).abs < 0.01 }
+  assert.true! !!black, 'the black line of the map joins the two centres'
+  assert.equal! [0, 0, 0], [black[:r], black[:g], black[:b]]
+  # The bright tiles repeat between the edges, never stretched, at the size
+  # and in the frame of the map.
+  reach = lambda { |w, h| [(w / 2.0) / ux.abs, (h / 2.0) / uy.abs].min }
+  start = [reach.call(Main::CARD_W, Main::CARD_H), length / 2.0].min
+  finish = [reach.call(plate[2], plate[3]), length / 2.0].min
+  span = length - start - finish
+  tiles = prims.select { |p| p[:path].to_s.include?('other/line/active/') }
+  assert.equal! (span / SnakeNestMapScreen::TILE_DRAW_W).floor, tiles.length, 'the tiles repeat along the span'
+  assert.true! tiles.all? { |p| p[:w] == SnakeNestMapScreen::TILE_DRAW_W && p[:h] == SnakeNestMapScreen::TILE_DRAW_H }, 'every tile keeps the size of the map'
+  assert.equal! "#{SnakeNestMapScreen::MAP_ART}other/line/active/#{game.map_route_frame}.png", tiles.first[:path]
+  assert.equal! game.map_route_angle(ux, uy), tiles.first[:angle], 'the tile is folded upright like a route tile'
+  first_centre = start + SnakeNestMapScreen::TILE_DRAW_W / 2.0
+  assert.true! (tiles.first[:x] - (from[0] + ux * first_centre - SnakeNestMapScreen::TILE_DRAW_W / 2.0)).abs < 0.01, 'the first tile stands at the edge of the card'
+  # Over everything but the pair: black under the tiles, the hovered card
+  # redrawn over the tiles, the plate of the tooltip over the card.
+  black_i = prims.index(black)
+  tile_i = prims.index(tiles.first)
+  card_i = prims.rindex { |p| p[:path] == :nest_card_player_lane_0 }
+  plate_i = prims.rindex { |p| p[:path] == SnakeNestResourceCards::TOOLTIP_SHEET }
+  assert.true! black_i < tile_i, 'the black line is under the animated one'
+  assert.true! tile_i < card_i, 'the hovered card stands over the line'
+  assert.true! card_i < plate_i, 'and the plate closes over both'
+  # The line animates with the map: one frame of the drop later, another tile.
+  before = $shim_tick_count
+  $shim_tick_count = before + SnakeNestMapScreen::LINE_FRAME_TICKS
+  args.outputs[:nest_scene].primitives.clear
+  game.resource_render_tooltip(tip)
+  later = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('other/line/active/') }
+  assert.true! !later.empty? && later.first[:path] != tiles.first[:path], 'the line turns to its next frame'
+  $shim_tick_count = before
+  # Without a hovered card there is no line at all.
+  args.inputs.mouse.x = 5
+  args.inputs.mouse.y = 5
+  args.outputs[:nest_scene].primitives.clear
+  game.battle_screen
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+  assert.true! !prims.any? { |p| p[:path].to_s.include?('other/line/') }, 'no line without a hovered card'
+end
+
 def test_a_deck_card_let_go_over_the_hand_lands_before_the_turn_starts args, assert
   game = new_game
   game.tick args
