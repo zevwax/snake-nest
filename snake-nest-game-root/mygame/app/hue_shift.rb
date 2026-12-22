@@ -16,9 +16,9 @@ module SnakeNestHue
   # of palette #1, so the snow stays part of the winter night instead of turning
   # into a separate white layer.
   SNOW_SPRITES = ['snowflake1.png', 'snowflake2.png', 'snowflake3.png']
-  # The map route tiles are already the exact shade of the drop's palette and
-  # the drop animates them on their own, so the hue pass leaves them alone.
-  HUE_LOCKED = ['screens/map/other/line/']
+  # No sprite family is exempt from the palette: the route tiles take the
+  # tint like every other cyan art, map routes and tooltip lines alike.
+  HUE_LOCKED = []
   SNOW_SPRITE_ROOT = 'sprites/nest/resources_e3d2ddf/background/'
   # The drop ships each flake as a 3x3 sprite, so it is drawn 6x6: one art pixel
   # is two screen pixels here exactly as everywhere else.
@@ -59,7 +59,7 @@ module SnakeNestHue
   def location_hue_shift
     return nil unless @map
     run_hue_shifts if @run_hue_shifts.nil? || @run_hue_shifts.empty?
-    return nil unless [:map, :battle, :shop, :bonus, :encounter_result, :result, :run_victory].include?(@screen)
+    return nil unless [:map, :battle, :shop, :bonus, :run_deck_view, :encounter_result, :result, :run_victory].include?(@screen)
     @run_hue_shifts[((@location_number || 1) - 1) % @run_hue_shifts.length]
   end
 

@@ -91,10 +91,21 @@ module Main
   # their shop badge.
   MAP_ART_SIZE = { 'Cardbattle' => [146, 98], 'Bossbattle' => [166, 98] }
   MAP_ART_SIZE_DEFAULT = [98, 98]
-  MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :river, :duplicate, :treasure]
+  MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :duplicate, :treasure]
   # The drop removed the Removecard symbol: the node that takes a card out of
   # the hunt is the Campfire, the fire the card is burned on.
-  BONUS_ART = { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Campfire', sacrifice: 'Cardmerge', river: 'Egress', duplicate: 'Duplicatecard', treasure: 'Backpack' }
+  BONUS_ART = { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Campfire', sacrifice: 'Cardmerge', duplicate: 'Duplicatecard', treasure: 'Backpack' }
+  # The backpacks of the road: one may wait in each of the three places the
+  # blueprint circles - on the road from the first skull to the first bonus,
+  # from the second skull to the second bonus, and above the boss. Each waits
+  # with its own chance of a quarter when the location is built, and each
+  # opens only from a node the blueprint joins to it with a red line: the
+  # pawn stands on such a node and presses the backpack where it waits.
+  MAP_BACKPACK_SPOTS = {
+    backpack_first: { x: 416, y: 360, ends: [:skull1, :bonus1] },
+    backpack_second: { x: 688, y: 360, ends: [:skull2, :bonus2] },
+    backpack_boss: { x: 864, y: 500, ends: [:boss] }
+  }
   MAP_MOVE_TICKS = 42
   MAP_HOLD_TICKS = 18
 
@@ -221,6 +232,7 @@ module Main
       when :map then map_screen
       when :shop then shop_screen
       when :bonus then bonus_screen
+      when :run_deck_view then run_deck_view_screen
       when :encounter_result then encounter_result_screen
       when :result then result_screen
       when :online then online_screen
@@ -305,7 +317,7 @@ module Main
     when :accounts, :account_loading then root + [['ACCOUNTS', :accounts]]
     when :account_devices then root + [['MENU', :menu], ['ACCOUNT', :account_settings], ['TRUSTED DEVICES', :account_devices]]
     # The whole hunt reads SN > PAUSE MENU > HUNT, its result screens included.
-    when :map, :battle, :shop, :bonus, :encounter_result, :run_victory, :result
+    when :map, :battle, :shop, :bonus, :run_deck_view, :encounter_result, :run_victory, :result
       root + [[PAUSE_CRUMB, :menu], ['HUNT', @screen]]
     else
       root += [menu_crumb]

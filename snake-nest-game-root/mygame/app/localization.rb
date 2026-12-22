@@ -175,8 +175,7 @@ module SnakeNestLocalization
     'DUPLICATE CARD' => 'КОПИЯ КАРТЫ', 'Pick a card and take a copy of it.' => 'Выбери карту и получи её копию.',
     'Two slots: drag a card of the hunt into either one. Sacrifice merges the left card into the right one, which keeps its sigils and gains those of the left.' => 'Две ячейки: перетащи карту охоты в любую. Жертва вливает левую карту в правую: правая сохраняет свои сигилы и получает сигилы левой.',
     'SEW CARDS' => 'СШИТЬ КАРТЫ', 'Two slots: sew two cards of the same name into one, with the sigils of both and their damage and health added up.' => 'Две ячейки: сшей две карты с одинаковым именем в одну — с сигилами обеих, суммарным уроном и здоровьем.',
-    'EGRESS' => 'ВЫХОД', 'The exit: taking this node ends the hunt and keeps every voucher found.' => 'Выход: выбрав этот нод, ты завершишь охоту и сохранишь все найденные ваучеры.',
-    'BACKPACK' => 'ВАУЧЕРЫ', 'Take one of two vouchers for free. It is never on the map: after a location boss the shop offers it with a 50 percent chance, and the chance halves each time.' => 'Возьми один из двух ваучеров бесплатно. На карте его не бывает: после босса локации магазин предлагает его с шансом 50 процентов, и каждый раз шанс уменьшается вдвое.',
+    'BACKPACK' => 'РЮКЗАК', 'Take one of two vouchers for studied cards, for free. It waits on the road: press it while standing on a node the red road joins to it. A voucher must be taken; then the hunt can be finished with every voucher kept.' => 'Возьми один из двух ваучеров за изученные карты бесплатно. Он ждёт на дороге: нажми на него, стоя на ноде, которую красная дорога с ним соединяет. Ваучер брать обязательно; потом охоту можно закончить, сохранив все ваучеры.',
     'Choose a card with at least one sigil.' => 'Выбери карту хотя бы с одним сигилом.',
     'Choose another copy of the same card.' => 'Выбери вторую такую же карту.', 'Choose the card to receive its sigils.' => 'Выбери карту, которая получит сигилы.',
     'Those cards cannot be combined.' => 'Эти карты нельзя объединить.',
@@ -212,7 +211,7 @@ module SnakeNestLocalization
     replacements = [
       ['ENEMY SCALES', 'ПЛАСТИНЫ ВРАГА'], ['ENEMY HP', 'ЗДОРОВЬЕ ВРАГА'], ['YOUR HP', 'ТВОЁ ЗДОРОВЬЕ'],
       ['HUNT DECK', 'КОЛОДА ОХОТЫ'], ['RESERVE PAGE', 'СТРАНИЦА ЗАПАСА'], ['RESERVE', 'ЗАПАС'],
-      ['Found vouchers to save:', 'Найдено ваучеров для сохранения:'], ['Reached the river.', 'Река достигнута.'],
+      ['Found vouchers to save:', 'Найдено ваучеров для сохранения:'], ['Reached the river.', 'Река достигнута.'], ['Finished at the backpack.', 'Охота закончена у рюкзака.'],
       ['found voucher(s) saved.', 'найденных ваучеров сохранено.'], ['ENCOUNTER', 'ВСТРЕЧА'], ['BOSS', 'БОСС'],
       ['SCALES', 'ПЛАСТИНЫ'], ['RUBIES', 'РУБИНЫ'], ['TURN', 'ХОД'], ['PAGE', 'СТРАНИЦА'], [' OF ', ' ИЗ ']
     ]

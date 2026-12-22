@@ -54,6 +54,8 @@ def test_run_and_rewards args, assert
   126.times { game.update_battle_animation }
   assert.equal! 'alpha', game.instance_variable_get(:@player)[0][:id]
   game.instance_variable_set(:@enemy_hp, 1)
+  # The first turn of a battle has no attack phase; this test strikes on turn two.
+  game.instance_variable_set(:@battle_first_turn, false)
   game.end_turn(:side)
   30.times { game.update_battle_animation }
   assert.equal! :battle, game.instance_variable_get(:@screen)
@@ -217,6 +219,8 @@ def test_offline_animations_resolve_each_strike_in_order args, assert
   348.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [game.make_unit('snake'), game.make_unit('double'), nil, nil])
   game.instance_variable_set(:@enemy_hp, 20)
+  # The first turn of a battle has no attack phase; this test strikes on turn two.
+  game.instance_variable_set(:@battle_first_turn, false)
   game.end_turn(:side)
   30.times { game.update_battle_animation }
   16.times { game.update_battle_animation }
@@ -386,6 +390,8 @@ def test_death_reaches_discard_after_animation args, assert
   348.times { game.update_battle_animation }
   game.instance_variable_set(:@player, [game.make_unit('poison'), nil, nil, nil])
   game.instance_variable_set(:@enemy, [game.make_unit('alpha'), nil, nil, nil])
+  # The first turn of a battle has no attack phase; this test strikes on turn two.
+  game.instance_variable_set(:@battle_first_turn, false)
   game.end_turn(:side)
   30.times { game.update_battle_animation }
   16.times { game.update_battle_animation }
@@ -1031,6 +1037,8 @@ def test_offline_overkill_awards_one_fang_per_extra_direct_wound args, assert
   game.instance_variable_set(:@player, [game.make_unit('alpha'), game.make_unit('snake'), nil, nil])
   game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
   game.instance_variable_set(:@enemy_hp, 1)
+  # The first turn of a battle has no attack phase; this test strikes on turn two.
+  game.instance_variable_set(:@battle_first_turn, false)
   game.end_turn(:side)
   30.times { game.update_battle_animation }
   65.times { game.update_battle_animation }
@@ -1059,6 +1067,215 @@ def test_offline_overkill_awards_one_fang_per_extra_direct_wound args, assert
   game.start_run
   game.start_battle
   assert.equal! 0, game.instance_variable_get(:@fangs), 'a new run starts without fangs'
+end
+
+def test_the_first_turn_of_a_battle_has_no_attack_phase args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  assert.equal! true, game.instance_variable_get(:@battle_first_turn)
+  game.instance_variable_set(:@player, [game.make_unit('alpha'), nil, nil, nil])
+  game.end_turn_after_draw
+  queue = game.instance_variable_get(:@animation_queue)
+  assert.true! queue.none? { |step| step[:type] == :attack }, 'the first turn of the first player strikes no blows'
+  assert.true! queue.none? { |step| step[:type] == :collect_wounds && step[:side] == :player }
+  assert.equal! false, game.instance_variable_get(:@battle_first_turn)
+  game.instance_variable_set(:@animation_queue, [])
+  game.end_turn_after_draw
+  queue = game.instance_variable_get(:@animation_queue)
+  assert.true! queue.any? { |step| step[:type] == :attack && step[:side] == :player }, 'from the second turn the attacks resolve as usual'
+  # The enemy opening is skipped the same way when the enemy moves first.
+  game.instance_variable_set(:@battle_first_turn, true)
+  game.instance_variable_set(:@enemy, [game.make_unit('alpha'), nil, nil, nil])
+  game.instance_variable_set(:@animation, { type: :enemy_phase, elapsed: 0, duration: 1 })
+  game.instance_variable_set(:@animation_queue, [])
+  game.update_battle_animation
+  queue = game.instance_variable_get(:@animation_queue)
+  assert.true! queue.none? { |step| step[:type] == :attack }, 'the first enemy turn strikes no blows either'
+  assert.equal! false, game.instance_variable_get(:@battle_first_turn)
+  game.instance_variable_set(:@animation, { type: :enemy_phase, elapsed: 0, duration: 1 })
+  game.instance_variable_set(:@animation_queue, [])
+  game.update_battle_animation
+  queue = game.instance_variable_get(:@animation_queue)
+  assert.true! queue.any? { |step| step[:type] == :attack && step[:side] == :enemy }, 'from the second enemy turn the attacks resolve'
+end
+
+def test_the_choice_of_three_is_taken_by_dragging_into_the_main_deck args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@account_id, nil)
+  game.instance_variable_set(:@run_deck, [{ id: 'snake' }])
+  game.instance_variable_set(:@run_earned_foils, [])
+  game.begin_bonus(:cards, :map)
+  choices = game.instance_variable_get(:@bonus_choices)
+  assert.equal! 3, choices.length
+  # A drop over the room, outside the deck zone, takes nothing.
+  game.instance_variable_set(:@drag, { kind: :bonus_choice, index: 0, id: choices[0], start_x: 395, start_y: 330, dx: 0, dy: 0 })
+  args.inputs.mouse.buttons.left.up = TestClick.new(640, 640)
+  assert.equal! false, game.perform_card_drop
+  args.inputs.mouse.buttons.left.up = nil
+  assert.equal! 1, game.instance_variable_get(:@run_deck).length
+  assert.equal! :bonus, game.instance_variable_get(:@screen)
+  # A drop over the main deck at the foot of the screen takes the card.
+  game.instance_variable_set(:@drag, { kind: :bonus_choice, index: 1, id: choices[1], start_x: 565, start_y: 330, dx: 0, dy: 0 })
+  args.inputs.mouse.buttons.left.up = TestClick.new(640, Main::PLAYER_HAND_Y + 40)
+  assert.equal! true, game.perform_card_drop
+  args.inputs.mouse.buttons.left.up = nil
+  assert.equal! 2, game.instance_variable_get(:@run_deck).length
+  assert.equal! choices[1], game.card_id(game.instance_variable_get(:@run_deck)[1])
+  assert.equal! :map, game.instance_variable_get(:@screen)
+end
+
+def test_the_choice_hint_waits_nine_seconds_blinks_four_times_and_is_red args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@bonus_entered_at, Kernel.tick_count)
+  assert.equal! false, game.bonus_cards_hint_visible?
+  game.instance_variable_set(:@bonus_entered_at, Kernel.tick_count - 539)
+  assert.equal! false, game.bonus_cards_hint_visible?
+  # Four blinks of nine ticks on and nine off after the nine seconds.
+  flashes = (0...72).count do |step|
+    game.instance_variable_set(:@bonus_entered_at, Kernel.tick_count - 540 - step)
+    game.bonus_cards_hint_visible?
+  end
+  assert.equal! 36, flashes
+  game.instance_variable_set(:@bonus_entered_at, Kernel.tick_count - 540 - 72)
+  assert.equal! true, game.bonus_cards_hint_visible?
+  game.instance_variable_set(:@bonus_entered_at, Kernel.tick_count - 5000)
+  assert.equal! true, game.bonus_cards_hint_visible?
+  # While it shows, the words are red.
+  game.instance_variable_set(:@in_tick, false)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@account_id, nil)
+  game.instance_variable_set(:@run_deck, [])
+  game.begin_bonus(:cards, :map)
+  game.instance_variable_set(:@bonus_entered_at, Kernel.tick_count - 5000)
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_screen
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] == 'Choose one of three cards.' }
+  assert.true! prims.any? { |p| [p[:r], p[:g], p[:b]] == [255, 0, 0] }, 'the hint is red'
+end
+
+def test_the_box_disappears_when_no_stranger_is_left args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  # Every regular card researched: the box holds nothing and shows nothing,
+  # never the empty plate.
+  game.instance_variable_set(:@glossary_seen, Main::CARDS.keys.dup)
+  game.instance_variable_set(:@next_card, game.next_box_pick)
+  assert.equal! nil, game.instance_variable_get(:@next_card)
+  game.instance_variable_set(:@screen, :map)
+  assert.true! !game.next_box_visible?
+  args.outputs[:nest_scene].primitives.clear
+  game.render_next_box
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) }
+  assert.true! prims.none? { |p| p[:path] == SnakeNestNextBox::NEXT_BOX_PLATE_PATH || p[:path] == SnakeNestNextBox::NEXT_BOX_PLATE_EMPTY_PATH }
+end
+
+def test_the_main_deck_comes_back_from_every_battle args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  before = game.instance_variable_get(:@run_deck).map { |entry| game.card_id(entry) }.sort
+  game.start_battle
+  # The battle may empty its piles freely; the deck itself never leaves.
+  game.instance_variable_set(:@hand, game.instance_variable_get(:@draw).dup)
+  game.instance_variable_set(:@draw, [])
+  game.instance_variable_set(:@discard, game.instance_variable_get(:@hand).dup)
+  game.instance_variable_set(:@hand, [])
+  game.won_battle
+  after = game.instance_variable_get(:@run_deck).map { |entry| game.card_id(entry) }.sort
+  assert.equal! before, after, 'every card is back in the main deck before the map'
+end
+
+def test_a_backpack_on_the_road_keeps_its_vouchers_in_the_stock args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@account_id, nil)
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  # A backpack waits on the first road, but it opens only from a joined node.
+  game.instance_variable_get(:@map)[:backpacks][:backpack_first] = true
+  game.instance_variable_get(:@map)[:node] = :door_in
+  assert.equal! false, game.map_backpack_pressable?(:backpack_first)
+  assert.equal! false, game.map_choose_backpack(:backpack_first)
+  game.instance_variable_get(:@map)[:node] = :skull1
+  assert.equal! true, game.map_backpack_pressable?(:backpack_first)
+  assert.equal! true, game.map_choose_backpack(:backpack_first)
+  assert.equal! :skull1, game.instance_variable_get(:@map)[:node], 'the pawn does not move for a backpack'
+  assert.equal! :bonus, game.instance_variable_get(:@screen)
+  assert.equal! true, game.instance_variable_get(:@bonus_backpack)
+  choices = game.instance_variable_get(:@bonus_choices)
+  assert.equal! 2, choices.length
+  assert.equal! 2, choices.uniq.length
+  assert.true! choices.all? { |id| game.glossary_seen.include?(id) }, 'a backpack voucher is for a studied card'
+  deck_before = game.instance_variable_get(:@run_deck).length
+  assert.equal! true, game.choose_bonus_card(0)
+  assert.equal! deck_before, game.instance_variable_get(:@run_deck).length, 'the voucher brings no card into this hunt'
+  assert.equal! [choices[0]], game.instance_variable_get(:@run_earned_foils)
+  assert.equal! true, game.instance_variable_get(:@bonus_treasure_done)
+  assert.equal! :bonus, game.instance_variable_get(:@screen), 'the encounter stays for the finish'
+  # Back on the map the backpack is gone.
+  game.complete_bonus
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  assert.equal! false, game.instance_variable_get(:@map)[:backpacks][:backpack_first]
+  assert.equal! false, game.map_backpack_pressable?(:backpack_first)
+  # Finishing the hunt at a backpack keeps every voucher found.
+  game.instance_variable_get(:@map)[:backpacks][:backpack_second] = true
+  game.instance_variable_get(:@map)[:node] = :skull2
+  assert.equal! true, game.map_choose_backpack(:backpack_second)
+  taken = game.instance_variable_get(:@bonus_choices)[1]
+  assert.equal! true, game.choose_bonus_card(1)
+  game.finish_run_at_river
+  assert.equal! :result, game.instance_variable_get(:@screen)
+  assert.true! game.instance_variable_get(:@foils).include?(taken)
+  assert.true! game.instance_variable_get(:@result_text).include?('backpack')
+end
+
+def test_pressing_the_main_deck_opens_it_full_screen args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  game.instance_variable_set(:@phase_draw_choice, false)
+  # A plain press on the pile opens the whole deck...
+  game.instance_variable_set(:@drag, { kind: :offline_main_deck, index: 0, id: 'snake', start_x: Main::LEFT_PILE_X + 10, start_y: Main::PLAYER_HAND_Y + 10, dx: 10, dy: 10 })
+  args.inputs.mouse.buttons.left.up = TestClick.new(Main::LEFT_PILE_X + 10, Main::PLAYER_HAND_Y + 10)
+  assert.equal! true, game.perform_card_drop
+  args.inputs.mouse.buttons.left.up = nil
+  assert.equal! :run_deck_view, game.instance_variable_get(:@screen)
+  # ...full-screen, with the standard back button leading back to the table.
+  args.outputs[:nest_scene].primitives.clear
+  game.run_deck_view_screen
+  texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.true! texts.include?('MAIN DECK')
+  assert.true! game.screen_back_available?
+  game.screen_back
+  assert.equal! :battle, game.instance_variable_get(:@screen)
+  # But in the draw of the turn the press belongs to the draw, not the deck.
+  game.instance_variable_set(:@phase_draw_choice, true)
+  game.instance_variable_set(:@drag, { kind: :offline_main_deck, index: 0, id: 'snake', start_x: Main::LEFT_PILE_X + 10, start_y: Main::PLAYER_HAND_Y + 10, dx: 10, dy: 10 })
+  args.inputs.mouse.buttons.left.up = TestClick.new(Main::LEFT_PILE_X + 10, Main::PLAYER_HAND_Y + 10)
+  assert.equal! nil, game.perform_card_drop
+  args.inputs.mouse.buttons.left.up = nil
+  assert.equal! :battle, game.instance_variable_get(:@screen)
 end
 
 def test_run_card_merge_and_sacrifice_preserve_modifiers args, assert
@@ -1400,63 +1617,54 @@ def test_map_tooltip_stays_inside_its_plate_and_over_the_breadcrumbs args, asser
   assert.true! tip > strip
 end
 
-def test_egress_needs_a_lossable_voucher_and_a_later_location args, assert
+def test_run_lossable_vouchers_and_no_egress_anywhere args, assert
   game = new_game
   game.tick args
   # Four IMMORTAL starters and one ordinary voucher of the collection.
   game.instance_variable_set(:@foils, ['snake', 'snake', 'double', 'alpha', 'cobra'])
-  # Four IMMORTAL starters staked, nothing found yet: an exit would save nothing.
+  # Four IMMORTAL starters staked, nothing found yet: nothing to lose.
   game.instance_variable_set(:@immortal_voucher_indices, [0, 1, 2, 3])
   game.instance_variable_set(:@run_staked_indices, [0, 1, 2, 3])
   game.instance_variable_set(:@run_earned_foils, [])
   game.instance_variable_set(:@location_number, 1)
   assert.equal! 0, game.run_lossable_vouchers
-  assert.equal! false, game.egress_allowed?
-  assert.equal! false, game.bonus_pool.include?(:river)
-  # A voucher found in the run can be lost, but the first location still has
-  # no exit.
+  # A voucher found in the run can be lost.
   game.instance_variable_set(:@run_earned_foils, ['snake'])
   assert.equal! 1, game.run_lossable_vouchers
-  assert.equal! false, game.egress_allowed?
-  # Second location, one found voucher: the exit may appear.
-  game.instance_variable_set(:@location_number, 2)
-  assert.equal! true, game.egress_allowed?
-  assert.equal! true, game.bonus_pool.include?(:river)
   # A staked voucher without the mark counts on its own.
   game.instance_variable_set(:@run_earned_foils, [])
   game.instance_variable_set(:@run_staked_indices, [0, 4])
   assert.equal! 1, game.run_lossable_vouchers
-  assert.equal! true, game.egress_allowed?
-  # Whole locations: never the exit on the first one, never without something
-  # to lose, and it does come up once both conditions hold.
-  60.times do
-    game.instance_variable_set(:@location_number, 1)
-    game.instance_variable_set(:@run_staked_indices, [0, 4])
+  # The egress is gone from the game: no pool and no location offers it.
+  assert.equal! false, game.bonus_pool.include?(:river)
+  assert.equal! false, Main::MAP_BONUSES.include?(:river)
+  assert.equal! false, Main::BONUS_ART.key?(:river)
+  40.times do
     game.new_location
-    assert.equal! false, game.instance_variable_get(:@map)[:bonuses].include?(:river)
-  end
-  60.times do
-    game.instance_variable_set(:@location_number, 2)
-    game.instance_variable_set(:@run_staked_indices, [0, 1, 2, 3])
-    game.instance_variable_set(:@run_earned_foils, [])
-    game.new_location
-    assert.equal! false, game.instance_variable_get(:@map)[:bonuses].include?(:river)
-  end
-  seen = 0
-  60.times do
-    game.instance_variable_set(:@location_number, 2)
-    game.instance_variable_set(:@run_staked_indices, [0, 1, 2, 3])
-    game.instance_variable_set(:@run_earned_foils, ['snake'])
-    game.new_location
-    seen += 1 if game.instance_variable_get(:@map)[:bonuses].include?(:river)
-  end
-  assert.true! seen > 0
-  # The pair never repeats the kinds of the previous location.
-  game.instance_variable_set(:@run_earned_foils, ['snake'])
-  20.times do
-    game.new_location([:river, :cards])
     pair = game.instance_variable_get(:@map)[:bonuses]
-    assert.equal! false, pair.include?(:river) || pair.include?(:cards)
+    assert.equal! false, pair.include?(:river)
+    assert.equal! 2, pair.length
+  end
+  # Each backpack place is rolled on its own quarter: over many locations
+  # every place waits sometimes and stays empty sometimes.
+  seen = Hash.new(0)
+  empty = Hash.new(0)
+  200.times do
+    game.new_location
+    packs = game.instance_variable_get(:@map)[:backpacks]
+    Main::MAP_BACKPACK_SPOTS.each_key do |spot|
+      assert.true! [true, false].include?(packs[spot])
+      packs[spot] ? seen[spot] += 1 : empty[spot] += 1
+    end
+  end
+  Main::MAP_BACKPACK_SPOTS.each_key do |spot|
+    assert.true! seen[spot] > 20 && empty[spot] > 20, "the backpack chance of #{spot} is a quarter"
+  end
+  # The pair never repeats the kinds of the previous location.
+  20.times do
+    game.new_location([:cards, :merge])
+    pair = game.instance_variable_get(:@map)[:bonuses]
+    assert.equal! false, pair.include?(:cards) || pair.include?(:merge)
   end
 end
 
@@ -1566,7 +1774,9 @@ def test_bonus_card_operations_and_screens args, assert
   assert.equal! true, game.bonus_select_run_card(0)
   assert.equal! true, game.bonus_confirm_remove
   assert.equal! 0, game.instance_variable_get(:@run_deck).length
-  game.begin_bonus(:river, :map)
+  game.begin_bonus(:treasure, :map)
+  game.instance_variable_set(:@bonus_backpack, true)
+  game.instance_variable_set(:@bonus_treasure_done, true)
   game.tick args
   game.open_shop
   game.tick args
@@ -3677,7 +3887,10 @@ def test_vertical_button_groups_match_on_all_standard_screens args, assert
     assert.equal! 2, a.length
     assert.equal! a[0][1], a[1][1]
     game.instance_variable_set(:@button_audit, [])
-    game.instance_variable_set(:@bonus_type, :river)
+    game.instance_variable_set(:@bonus_type, :treasure)
+    game.instance_variable_set(:@bonus_backpack, true)
+    game.instance_variable_set(:@bonus_treasure_done, true)
+    game.instance_variable_set(:@bonus_choices, nil)
     game.instance_variable_set(:@run_earned_foils, [])
     game.bonus_screen
     a = game.recorded_widths.select { |v| ['END HUNT AND SAVE VOUCHERS', 'CONTINUE HUNT'].include?(v[0]) }
@@ -3823,7 +4036,9 @@ def test_card_choice_can_be_skipped_but_treasure_cannot args, assert
       args.outputs[:nest_scene].primitives.clear
       game.bonus_screen
       texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
-      assert.equal! 3, texts.count { |text| text == game.translate('CHOOSE') }
+      # No CHOOSE buttons any more: a card is taken by dragging it into the
+      # main deck at the foot of the screen.
+      assert.equal! 0, texts.count { |text| text == game.translate('CHOOSE') }
       assert.true! texts.include?(game.translate('SKIP'))
       game.instance_variable_set(:@click, TestClick.new(1090, 95))
       game.bonus_screen
@@ -6693,29 +6908,27 @@ def test_glossary_unknown_card_is_black_only_and_known_card_has_tooltip args, as
   assert.equal! 'hacker', game.instance_variable_get(:@tooltip)[:id]
 end
 
-def test_glossary_card_choices_have_exactly_one_unknown_and_only_reveal_when_visible args, assert
+def test_glossary_card_choices_never_mix_in_an_unknown_card args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@in_tick, false)
+  # A choice outside the next box holds only researched cards: the stranger
+  # of the player arrives through the box alone, never mixed in here.
   100.times do
     options = game.glossary_choice_cards
     assert.equal! 3, options.length
     assert.equal! 3, options.uniq.length
-    assert.equal! 1, options.count { |id| !game.glossary_seen.include?(id) }
+    assert.equal! 0, options.count { |id| !game.glossary_seen.include?(id) }
     assert.true! (options & SnakeNestGlossary::GLOSSARY_SPECIAL).empty?
   end
   game.begin_bonus(:cards, :map)
   options = game.instance_variable_get(:@bonus_choices)
-  unknown = options.find { |id| !game.glossary_seen.include?(id) }
+  assert.true! options.all? { |id| game.glossary_seen.include?(id) }
   game.instance_variable_set(:@transition, { to: :bonus, elapsed: 15 })
   game.glossary_reveal_choices
-  assert.true! !game.glossary_seen.include?(unknown)
   game.instance_variable_set(:@transition, nil)
   game.glossary_reveal_choices
-  assert.true! game.glossary_seen.include?(unknown)
-  assert.equal! [unknown], game.instance_variable_get(:@bonus_new_ids)
-  game.glossary_reveal_choices
-  assert.equal! [unknown], game.instance_variable_get(:@bonus_new_ids)
+  assert.true! (game.instance_variable_get(:@bonus_new_ids) || []).empty?
   game.instance_variable_set(:@glossary_seen, Main::CARDS.keys.dup)
   assert.equal! 3, game.glossary_choice_cards.length
   assert.equal! 0, game.glossary_choice_cards.count { |id| !game.glossary_seen.include?(id) }
@@ -7386,10 +7599,10 @@ def test_the_removal_node_is_the_campfire_of_the_drop args, assert
   assert.true! tables.any? { |table| table.key?('map/nodes/Campfire.png') }, 'the fire is a symbol of the drop'
   assert.true! tables.none? { |table| table.key?('map/nodes/Removecard.png') }, 'the deleted symbol left with its art'
   # Every symbol of the map still has its art, and the set is the drop's set:
-  # three battle symbols and the seven encounters, no orphan.
+  # three battle symbols and the six encounters, no orphan, and no egress.
   symbols = (Main::MAP_NODES.values.map { |node| node[:art] }.compact + Main::BONUS_ART.values).uniq.sort
   assert.equal! %w[Backpack Bossbattle Campfire Cardbattle Cardchoice Cardmerge Door
-                   Duplicatecard Egress Mushrooms].sort, symbols
+                   Duplicatecard Mushrooms].sort, symbols
 end
 
 def test_01ed866_card_and_voucher_use_exact_new_layers_and_palette_text args, assert
@@ -8536,7 +8749,7 @@ def test_walking_to_a_node_keeps_the_map_colours args, assert
     routes = prims.select { |p| p.is_a?(Hash) && p[:path].to_s.include?('other/line/') }
                   .map { |p| p[:path].to_s.include?('/active/') }
     nodes = prims.select do |p|
-      p.is_a?(Hash) && p[:path].to_s.include?('/node/fg/nodes/') && p[:path].to_s.end_with?('mask.png')
+      p.is_a?(Hash) && p[:path].to_s.include?('/node/fg/nodes/') && p[:path].to_s.end_with?('mask.png') && !p[:path].to_s.include?('Backpack')
     end.map { |p| [p[:r], p[:g], p[:b]] }
     [routes, nodes]
   end
@@ -9712,7 +9925,7 @@ def test_the_lifted_card_texture_never_samples_outside_itself args, assert
   backing = args.outputs[:nest_card_player_lane_0].primitives.select do |p|
     p.is_a?(Hash) && p[:path] == :solid && p[:w] == Main::CARD_TARGET_W && p[:h] == Main::CARD_TARGET_H && p[:a] == 255
   end
-  assert.true! backing.any?, 'a lifted card carries an opaque backing inside its texture'
+  assert.true! backing.empty?, 'a lifted card fills no black rectangle behind its face'
   # At rest, with the cursor away, the margins stay transparent and no
   # backing is drawn.
   mouse.x = 0
@@ -9729,7 +9942,7 @@ def test_the_lifted_card_texture_never_samples_outside_itself args, assert
   voucher_backing = args.outputs[:nest_voucher_7].primitives.select do |p|
     p.is_a?(Hash) && p[:path] == :solid && p[:w] == Main::CARD_TARGET_W && p[:h] == Main::CARD_TARGET_H && p[:a] == 255
   end
-  assert.true! voucher_backing.any?, 'a lifted voucher carries the same backing'
+  assert.true! voucher_backing.empty?, 'a lifted voucher fills no black rectangle either'
 end
 
 # A lane that would take the dragged card says so inside its frame, in the
@@ -10340,14 +10553,15 @@ def test_the_next_box_holds_a_stranger_and_shows_him_as_a_silhouette args, asser
   # The shadow version of the card from the drop, at the size of a card.
   face = prims.find { |p| p[:path] == SnakeNestNextBox::NEXT_BOX_SHADOW_PATH && [p[:x], p[:y], p[:w], p[:h]] == [SnakeNestNextBox::NEXT_BOX_CARD_X, SnakeNestNextBox::NEXT_BOX_CARD_Y, Main::CARD_W, Main::CARD_H] }
   assert.true! !!face, 'the shadow of the stranger stands in the box'
-  assert.equal! [255, 255, 255], [face[:r], face[:g], face[:b]]
+  assert.equal! [nil, nil, nil], [face[:r], face[:g], face[:b]]
   art = prims.find { |p| p[:path].to_s.include?('cards/') }
   assert.true! !!art, 'the art of the card is on the shadow'
   assert.equal! [0, 0, 0], [art[:r], art[:g], art[:b]]
-  # Neither the plate nor the shadow may turn with the palette of the location.
-  assert.equal! true, face[:hue_locked]
+  # The plate and the shadow take the palette like everything else; only the
+  # black art stays locked, black being the colour no shift moves.
+  assert.true! !face[:hue_locked]
   assert.equal! true, art[:hue_locked]
-  assert.equal! true, plate[:hue_locked]
+  assert.true! !plate[:hue_locked]
 end
 
 def test_the_opponent_brings_the_card_of_the_box_and_the_box_owes_it args, assert
@@ -10482,7 +10696,7 @@ def test_the_box_stranger_flies_as_a_silhouette_and_the_box_refills_at_once args
   silhouette_index = prims.index { |p| p[:path] == SnakeNestNextBox::NEXT_BOX_SHADOW_PATH && p[:w] == Main::CARD_W && p[:h] == Main::CARD_H }
   assert.true! !!silhouette_index, 'the travelling card is the shadow'
   silhouette = prims[silhouette_index]
-  assert.equal! true, silhouette[:hue_locked]
+  assert.true! !silhouette[:hue_locked], 'the shadow takes the palette like everything else'
   face_index = prims.index { |p| p[:path] == :"nest_card_enemy_lane_#{play[:lane]}" }
   assert.true! !!face_index && face_index < silhouette_index, 'the hidden face write stays under the silhouette'
   # Halfway across it is still the silhouette, between the box and its lane.

@@ -122,7 +122,7 @@ module Main
   # button, because there is nothing above them to walk back to.
   BACK_SCREENS = [:play, :difficulty, :settings, :sound_settings, :video_settings,
                   :account_settings, :account_devices, :accounts, :deck, :glossary,
-                  :voucher_top].freeze
+                  :voucher_top, :run_deck_view].freeze
 
   def screen_back_available?
     BACK_SCREENS.include?(@screen) && @screen_history.is_a?(Array) && !@screen_history.empty?
@@ -343,7 +343,7 @@ module Main
   # SN > MENU > HUNT, and SN or MENU opens the pause of the hunt itself instead
   # of leaving it. The result screens belong to the hunt as well, so they keep
   # the same path, but there is nothing left to pause on them.
-  HUNT_SCREENS = [:map, :battle, :shop, :bonus, :encounter_result].freeze
+  HUNT_SCREENS = [:map, :battle, :shop, :bonus, :run_deck_view, :encounter_result].freeze
 
   def hunt_screen?
     HUNT_SCREENS.include?(@screen)
@@ -1140,7 +1140,15 @@ module Main
     up = @args.inputs.mouse.up
     moved = (up.x - d[:start_x]).abs > 5 || (up.y - d[:start_y]).abs > 5
     @drag = nil
-    return unless moved
+    unless moved
+      # A plain press on the deck pile opens the whole main deck - except in
+      # the draw of the turn, where the press belongs to taking the card.
+      if d[:kind] == :offline_main_deck && @screen == :battle && !phase_draw_choice? && @run_deck && !@run_deck.empty?
+        switch_screen(:run_deck_view)
+        return true
+      end
+      return
+    end
     case d[:kind]
     when :offline_main_deck, :offline_side_deck, :online_main_deck, :online_side_deck
       return false unless point_in?(up, HAND_LEFT, PLAYER_HAND_Y, HAND_RIGHT - HAND_LEFT, CARD_H)
@@ -1161,6 +1169,11 @@ module Main
       return false
     when :bonus_pool, :bonus_slot
       return !!bonus_drop_card(d, up)
+    when :bonus_choice
+      # A card of the choice is taken by letting go over the main deck at
+      # the foot of the screen - the deck zone the choice stands over.
+      return false unless point_in?(up, HAND_LEFT, PLAYER_HAND_Y, HAND_RIGHT - HAND_LEFT, CARD_H)
+      return !!choose_bonus_card(d[:index])
     when :reserve
       if up.y >= 115 && up.y < 295 && up.x >= 185 && up.x < 1090 && @equipped.length < 8
         @equipped << d[:index]
@@ -1810,9 +1823,30 @@ module Main
     label(640, 95, 'Select at least one voucher for the hunt deck.', 14, [0, 150, 150], 1) if @equipped.empty?
   end
 
-  # Egress ends the run and keeps every voucher found, so it is only worth a
-  # node while the player carries something that could be lost: the vouchers
-  # taken into this run or found in it that have no IMMORTAL mark.
+  # The main deck laid out full-screen: every card of the hunt deck, page by
+  # page. Pressing the deck pile on the table - at any moment but the draw of
+  # the turn, when the press belongs to the draw - opens it, and so does the
+  # deck at the foot of the choice of three. The standard back button above
+  # returns to the screen it was opened from.
+  def run_deck_view_screen
+    label(640, 690, 'MAIN DECK', 20, [0, 220, 220], 1)
+    entries = @run_deck || []
+    per_page = 24
+    pages = [((entries.length - 1) / per_page).to_i, 0].max
+    @run_deck_page ||= 0
+    @run_deck_page = [[@run_deck_page, 0].max, pages].min
+    entries[@run_deck_page * per_page, per_page].to_a.each_with_index do |entry, n|
+      x = 55 + (n % 8) * 152
+      y = 400 - (n / 8) * 165
+      card(x, y, card_id(entry), card_foil?(entry), false, CARD_W, CARD_H, nil, false, entry)
+    end
+    label(640, 600, "#{@run_deck_page + 1} / #{pages + 1}", 14, [0, 150, 150], 1)
+    @run_deck_page -= 1 if button(215, 585, 150, 45, 'PREV', @run_deck_page > 0)
+    @run_deck_page += 1 if button(915, 585, 150, 45, 'NEXT', @run_deck_page < pages)
+  end
+
+  # The vouchers of the hunt that a defeat would take: the ones staked from
+  # the collection and the ones found since, IMMORTAL marks excluded.
   def run_lossable_vouchers
     staked = (@run_staked_indices || []).count do |index|
       index.is_a?(Integer) && index >= 0 && index < @foils.length && !immortal_voucher?(index)
@@ -1820,17 +1854,11 @@ module Main
     staked + (@run_earned_foils || []).length
   end
 
-  # The check is made when a location is entered, not while it is played: the
-  # first location never holds an exit, and neither does any location entered
-  # with nothing but IMMORTAL vouchers to lose.
-  def egress_allowed?
-    (@location_number || 1) > 1 && run_lossable_vouchers > 0
-  end
-
+  # The bonuses a location may hold. The exit is gone from the game: a hunt
+  # is finished only at a backpack on the road, and no node or shop shelf
+  # offers the egress any more.
   def bonus_pool
-    pool = MAP_BONUSES.dup
-    pool -= [:river] unless egress_allowed?
-    pool
+    MAP_BONUSES.dup
   end
 
   # A location is a small directed graph. Both first choices converge on the
@@ -1853,8 +1881,12 @@ module Main
     # Every location starts on its left door. `visited` only closes the routes
     # the pawn has used; the blood trail of a plate is the mark of a node whose
     # encounter is over, so it is collected in `blood` once the map is back.
+    # Each backpack place of the blueprint is rolled on its own: a quarter
+    # chance apiece, so a location may hold none, one, or all three.
+    backpacks = {}
+    MAP_BACKPACK_SPOTS.each_key { |spot| backpacks[spot] = rand(100) < 25 }
     @map = { node: :door_in, bonuses: pair, motion: nil, arrived: nil,
-             visited: [:door_in], blood: [], blood_pending: nil }
+             visited: [:door_in], blood: [], blood_pending: nil, backpacks: backpacks }
     @map_blink_at = nil
   end
 
@@ -1912,6 +1944,12 @@ module Main
   def map_resolve_blood
     return unless @map
     @map[:shown] = nil
+    # The backpack that was pressed is gone once the player is back on the
+    # map: its encounter is over and the road keeps no second voucher.
+    if @map[:backpack_open]
+      @map[:backpacks][@map[:backpack_open]] = false if @map[:backpacks]
+      @map[:backpack_open] = nil
+    end
     return unless @map[:blood_pending]
     blood = (@map[:blood] ||= [])
     blood << @map[:blood_pending] unless blood.include?(@map[:blood_pending])
@@ -2007,6 +2045,9 @@ module Main
     @enemy_draw = glossary_offline_enemy_deck(@run_difficulty)
     @enemy_hand = []
     @turn = 1
+    # The very first move of the battle has no attack phase: the board is
+    # still being built, and the blow comes only from the second turn on.
+    @battle_first_turn = true
     @hacker_autoplay_done = false
     @energy = 0
     @selected = nil
@@ -2187,8 +2228,11 @@ module Main
     @selected = nil
     @message = 'Resolving attacks...'
     @battle_message_error = false
-    queue_attacks(:player)
-    @animation_queue << { type: :collect_wounds, side: :player, duration: 1 }
+    unless @battle_first_turn
+      queue_attacks(:player)
+      @animation_queue << { type: :collect_wounds, side: :player, duration: 1 }
+    end
+    @battle_first_turn = false
     @animation_queue << { type: :phase_burn, owner: :player, duration: SnakeNestBattlePhases::BURN_PHASE_TICKS }
     @animation_queue << { type: :enemy_begin, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
     @animation_queue << { type: :enemy_plan, duration: 1 }
@@ -2243,8 +2287,11 @@ module Main
     @selected = nil
     @message = 'Resolving attacks...'
     @battle_message_error = false
-    queue_attacks(:player)
-    @animation_queue << { type: :collect_wounds, side: :player, duration: 1 }
+    unless @battle_first_turn
+      queue_attacks(:player)
+      @animation_queue << { type: :collect_wounds, side: :player, duration: 1 }
+    end
+    @battle_first_turn = false
     @animation_queue << { type: :phase_burn, owner: :player, duration: SnakeNestBattlePhases::BURN_PHASE_TICKS }
     @animation_queue << { type: :enemy_begin, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
     @animation_queue << { type: :enemy_plan, duration: 1 }
@@ -2437,8 +2484,11 @@ module Main
       @energy += 1
     when :enemy_phase
       @animation_queue << { type: :enemy_draw, fallback_side: true, duration: 30 }
-      queue_attacks(:enemy)
-      @animation_queue << { type: :collect_wounds, side: :enemy, duration: 1 }
+      unless @battle_first_turn
+        queue_attacks(:enemy)
+        @animation_queue << { type: :collect_wounds, side: :enemy, duration: 1 }
+      end
+      @battle_first_turn = false
       @animation_queue << { type: :phase_burn, owner: :enemy, duration: SnakeNestBattlePhases::BURN_PHASE_TICKS }
       @animation_queue << { type: :new_turn, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
     when :collect_wounds

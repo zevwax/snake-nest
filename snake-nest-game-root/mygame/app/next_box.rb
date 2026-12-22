@@ -44,9 +44,15 @@ module SnakeNestNextBox
     !@next_reward_card.nil?
   end
 
+  # The box stands only while it holds a stranger, or while that stranger is
+  # still crossing to the choice a won battle opened. Once every card is
+  # researched there is no next stranger to refill it with, and an empty box
+  # standing in the corner would only promise a card that cannot come: it
+  # disappears instead.
   def next_box_visible?
-    return false unless next_box_active? || next_box_reward?
-    NEXT_BOX_SCREENS.include?(@screen)
+    return false unless NEXT_BOX_SCREENS.include?(@screen)
+    return true if @next_card
+    @bonus_forced && !!@bonus_fly_start && @bonus_fly_landed.nil?
   end
 
   # The strangers of an account: the cards of the drop its glossary still holds
@@ -118,14 +124,14 @@ module SnakeNestNextBox
     x, y, w, h = NEXT_BOX_RECT
     if @next_card && !@bonus_forced
       scene_primitives << { x: x, y: y, w: w, h: h, path: NEXT_BOX_PLATE_PATH,
-        r: 255, g: 255, b: 255, hue_locked: true, scale_quality_enum: 0 }
+        scale_quality_enum: 0 }
       next_box_silhouette(NEXT_BOX_CARD_X, NEXT_BOX_CARD_Y, @next_card)
     else
       # No stranger in the box: every card is researched already, or the
       # stranger is out of it — crossing to the middle of the choice a won
       # battle opened, where it lands as its face.
       scene_primitives << { x: x, y: y, w: w, h: h, path: NEXT_BOX_PLATE_EMPTY_PATH,
-        r: 255, g: 255, b: 255, hue_locked: true, scale_quality_enum: 0 }
+        scale_quality_enum: 0 }
     end
     next_box_caption_lines.each_with_index do |line, index|
       label(NEXT_BOX_CAPTION_X, NEXT_BOX_CAPTION_Y - (index * NEXT_BOX_CAPTION_LINE), line, 12, [0, 200, 200], 1, ink_centered: true)
@@ -133,8 +139,9 @@ module SnakeNestNextBox
   end
 
   # The face of a stranger: the plate of its shadow version from the drop and
-  # the art of the card cut out of it in black, both locked so the palette of
-  # the location leaves them be. With a target, the same two prims are written
+  # the art of the card cut out of it in black. The art prim keeps its lock:
+  # black is the one colour every hue shift leaves be, and a variant swap
+  # would delete the tint and show the face in full colour. With a target, the same two prims are written
   # into that card target at its own 43x67 size, for a card that crosses the
   # room as a shadow and opens only when it lands.
   def next_box_silhouette(x, y, id, target = nil)
@@ -143,11 +150,11 @@ module SnakeNestNextBox
     resource = SnakeNestResourceCards::RESOURCE_ART.include?(id)
     if target
       prims << { x: 0, y: 0, w: 43, h: 67, path: NEXT_BOX_SHADOW_PATH,
-        r: 255, g: 255, b: 255, hue_locked: true, scale_quality_enum: 0 }
+        scale_quality_enum: 0 }
       art_x, art_y, art_w, art_h = resource ? [9, 14, 26, 42] : [9, 17, 26, 36]
     else
       prims << { x: x, y: y, w: Main::CARD_W, h: Main::CARD_H, path: NEXT_BOX_SHADOW_PATH,
-        r: 255, g: 255, b: 255, hue_locked: true, scale_quality_enum: 0 }
+        scale_quality_enum: 0 }
       art_x, art_y, art_w, art_h = resource ? [x + 18, y + 28, 52, 84] : [x + 18, y + 34, 52, 72]
     end
     art = if resource
@@ -190,7 +197,11 @@ module SnakeNestNextBox
     begin_bonus(:cards, :encounter_result)
     @bonus_choices = choices
     @bonus_forced = true
-    @bonus_fly_start = Kernel.tick_count
+    # The flight belongs to the stranger: when the box held none (the played
+    # card was the last unresearched one), the middle card of the choice is
+    # an ordinary known card and simply stands there - and with the flight
+    # gone, the empty box goes with it.
+    @bonus_fly_start = @next_card ? Kernel.tick_count : nil
     @bonus_fly_landed = nil
     true
   end

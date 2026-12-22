@@ -322,15 +322,6 @@ module Main
     target_name = "nest_voucher_#{render_index.nil? ? @card_index : render_index}".to_sym
     @card_index += 1 if render_index.nil?
     p = card_target_primitives(target_name)
-    # Same opaque backing as a lifted card: the voucher frame's margins are
-    # transparent, and a lifted voucher must not let the panel behind it
-    # through at its top edge.
-    peek_key = card_slot_key(x, y)
-    peek_tilt = @card_tilts && @card_tilts[peek_key]
-    peek_mouse = @args.inputs.mouse
-    lifting = (peek_tilt && peek_tilt[2] > 0.001) ||
-      (hoverable && peek_mouse.x >= x && peek_mouse.x < x + w && peek_mouse.y >= y && peek_mouse.y < y + h)
-    p << { x: 0, y: 0, w: CARD_TARGET_W, h: CARD_TARGET_H, path: :solid, r: 0, g: 0, b: 0, a: 255 } if lifting
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/voucher_frame.png', scale_quality_enum: 0 }
     resource_card_art(p, id)
     card_vertical_name(p, translate(CARDS[id][:name]))
@@ -375,18 +366,6 @@ module Main
     target_name = "nest_card_#{render_index.nil? ? @card_index : render_index}".to_sym
     @card_index += 1 if render_index.nil?
     p = card_target_primitives(target_name)
-    # The frame's margins are transparent, so a lifted card would let the
-    # outline behind it through at its top edge. While the card is lifted
-    # (or just lifting - the tilt eases a frame behind the cursor) an opaque
-    # black backing inside the texture keeps the lift clean; the border the
-    # frame draws there is black too, so the backing only shows where the
-    # margins were see-through.
-    peek_key = card_slot_key(x, y)
-    peek_tilt = @card_tilts && @card_tilts[peek_key]
-    peek_mouse = @args.inputs.mouse
-    lifting = (peek_tilt && peek_tilt[2] > 0.001) ||
-      (hoverable && peek_mouse.x >= x && peek_mouse.x < x + w && peek_mouse.y >= y && peek_mouse.y < y + h)
-    p << { x: 0, y: 0, w: CARD_TARGET_W, h: CARD_TARGET_H, path: :solid, r: 0, g: 0, b: 0, a: 255 } if lifting
     p << { x: 0, y: 0, w: 43, h: 67, path: 'sprites/nest/resources_01ed866/card/card_frame.png', scale_quality_enum: 0 }
     resource_card_art(p, id)
     # The wounds the card has taken are part of its own face: under the name and
@@ -554,9 +533,9 @@ module Main
     warm_main_deck_card(@draw[0])
   end
 
-  BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', river: 'RIVER', duplicate: 'DUPLICATE', treasure: 'TREASURE' }
-  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this hunt.', sacrifice: "Transfer one card's sigils to another.", river: 'End the hunt and save found vouchers.', duplicate: 'Choose a card to duplicate.', treasure: 'Choose one of two vouchers.' }
-  SHOP_PRICES = { cards: 2, merge: 4, remove: 2, sacrifice: 4, river: 3, duplicate: 3, treasure: 8 }
+  BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', duplicate: 'DUPLICATE', treasure: 'TREASURE' }
+  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this hunt.', sacrifice: "Transfer one card's sigils to another.", duplicate: 'Choose a card to duplicate.', treasure: 'Choose one of two vouchers.' }
+  SHOP_PRICES = { cards: 2, merge: 4, remove: 2, sacrifice: 4, duplicate: 3, treasure: 8 }
 
   # The drop has four node kinds on the map: the door the location starts on,
   # the two battle skulls, the boss and the two changing bonus encounters. The
@@ -572,15 +551,30 @@ module Main
       start_battle
     when :bonus1, :bonus2
       begin_bonus(@map[:bonuses][node == :bonus1 ? 0 : 1], :map)
+    when :backpack
+      # The backpack on the road: pressed where it waits, the pawn never
+      # leaves the node it stands on. Its vouchers are for studied cards.
+      begin_bonus(:treasure, :map)
+      @bonus_backpack = true
+      @bonus_choices = backpack_voucher_choices
     when :door_out
       leave_location
     end
   end
 
+  # The two vouchers of a backpack: different vouchers, each for a random
+  # studied card - a card not yet researched never hides in a backpack.
+  def backpack_voucher_choices
+    pool = glossary_regular_cards.select { |id| glossary_seen.include?(id) }
+    pool = glossary_regular_cards.dup if pool.empty?
+    picks = pool.shuffle.first(2)
+    picks << pool.sample while picks.length < 2 && !pool.empty?
+    picks
+  end
+
   def open_shop
     pool = MAP_BONUSES - [:treasure]
     @shop_offers = pool.shuffle.first(3)
-    @shop_offers[rand(3)] = :treasure if rand(20) == 0
     @shop_after_boss = !!@boss_battle
     switch_screen(:shop)
   end
@@ -656,6 +650,9 @@ module Main
   def begin_bonus(type, return_to)
     @bonus_type = type
     @bonus_return = return_to
+    @bonus_entered_at = Kernel.tick_count
+    @bonus_backpack = false
+    @bonus_treasure_done = false
     @bonus_selected = nil
     @bonus_slots = type == :remove ? [nil] : [nil, nil]
     @bonus_page = 0
@@ -692,6 +689,15 @@ module Main
       @bonus_message_error = true
       error_notify(@bonus_message)
       return false
+    end
+    # A backpack voucher goes into the stock of the hunt and brings no card
+    # into the deck: it is kept only by finishing the hunt at the backpack,
+    # which the encounter offers as soon as the voucher is taken.
+    if foil && @bonus_backpack
+      @run_earned_foils << id
+      @bonus_treasure_done = true
+      @bonus_choices = nil
+      return true
     end
     # The stranger of the middle of the choice was taken: it leaves the box
     # for good, and another closed card — never the one just taken — sits
@@ -946,7 +952,11 @@ module Main
     @run_staked_indices = nil
     save_collection
     @result_title = 'HUNT ENDED'
-    @result_text = "Reached the river. #{saved} found voucher(s) saved."
+    @result_text = if @bonus_backpack
+                     "Finished at the backpack. #{saved} found voucher(s) saved."
+                   else
+                     "Reached the river. #{saved} found voucher(s) saved."
+                   end
     switch_screen(:result)
   end
 
@@ -967,6 +977,40 @@ module Main
     leave_shop if button(445, 130, 390, 50, 'LEAVE SHOP')
   end
 
+  # The hint of the choice of three cards keeps quiet for the first nine
+  # seconds (540 ticks), then blinks four times - nine ticks on, nine off,
+  # the deck slot's own refusal rhythm - and stays lit after that.
+  BONUS_CARDS_HINT_DELAY = 540
+  BONUS_CARDS_HINT_BLINK_HALF = 9
+  BONUS_CARDS_HINT_BLINKS = 4
+
+  def bonus_cards_hint_visible?
+    return false unless @bonus_entered_at
+    elapsed = Kernel.tick_count - @bonus_entered_at
+    return false if elapsed < BONUS_CARDS_HINT_DELAY
+    blink_end = BONUS_CARDS_HINT_DELAY + BONUS_CARDS_HINT_BLINKS * BONUS_CARDS_HINT_BLINK_HALF * 2
+    return true if elapsed >= blink_end
+    ((elapsed - BONUS_CARDS_HINT_DELAY) / BONUS_CARDS_HINT_BLINK_HALF) % 2 < 1
+  end
+
+  # The main deck at the foot of the choice: the same rectangle the hand
+  # occupies on the table, with the deck's own caption where the table
+  # writes HAND, and every card of the hunt deck laid out inside it like a
+  # hand. A card of the choice is taken by dragging it in here.
+  def bonus_main_deck_zone
+    battle_vertical_label(458, 72, 'MAIN DECK')
+    border(HAND_LEFT - 6, PLAYER_HAND_Y - 6, HAND_RIGHT - HAND_LEFT + 12, CARD_H + 12, [0, 120, 120])
+    @run_deck.each_with_index do |entry, index|
+      x = hand_card_x(index, @run_deck.length)
+      card(x, PLAYER_HAND_Y, card_id(entry), card_foil?(entry), false, CARD_W, CARD_H, nil, false, entry)
+    end
+    # A plain press on the deck opens it full-screen, like the pile on the
+    # table; a drag of the choice is still in hand here and keeps its drop.
+    if @click && !@drag && !@return_drag && point_in?(@click, HAND_LEFT, PLAYER_HAND_Y, HAND_RIGHT - HAND_LEFT, CARD_H)
+      switch_screen(:run_deck_view)
+    end
+  end
+
   def bonus_screen
     glossary_reveal_choices
     frame(BONUS_NAMES[@bonus_type], 'HUNT ENCOUNTER')
@@ -976,24 +1020,30 @@ module Main
     unless @bonus_type == :remove
       rect(1100, 535, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
       scene_primitives << { x: 1102, y: 537, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
-      label(640, 620, @bonus_message, 18, [0, 220, 220], 1) unless @bonus_message_error
+      if @bonus_type == :cards
+        # The choice explains itself only to a player who lingers: the words
+        # appear after nine seconds, blink four times and then stay.
+        label(640, 620, BONUS_DESCRIPTIONS[:cards], 18, [255, 0, 0], 1) if bonus_cards_hint_visible?
+      else
+        label(640, 620, @bonus_message, 18, [0, 220, 220], 1) unless @bonus_message_error
+      end
     end
-    if @bonus_type == :cards || @bonus_type == :treasure
+    if @bonus_type == :cards
       flying = nil
       @bonus_choices.each_with_index do |id, index|
         x = 395 + index * 170
         # The stranger of the box is still crossing the room: its slot waits
-        # empty and cannot be chosen until the card has landed in it.
+        # empty and cannot be taken until the card has landed in it.
         if (position = bonus_choice_flight_position(index))
           flying = [id, position]
           next
         end
-        if @bonus_type == :treasure
-          voucher(x, 330, id, 120, 190)
-        else
+        # The card is taken by dragging it into the main deck below, the
+        # same way a card of the hand is dragged onto the table.
+        begin_card_drag(:bonus_choice, index, id, x, 330, CARD_W, CARD_H, false)
+        unless reserve_drag_render_slot?(:bonus_choice, index)
           card(x, 330, id, false, false, 120, 190, nil, true, nil, nil, nil, nil, (@bonus_new_ids || []).include?(id))
         end
-        choose_bonus_card(index) if button(x, 265, 120, 40, 'CHOOSE')
       end if @bonus_choices
       if flying
         # The stranger crosses the room as the shadow it was in the box: its
@@ -1003,18 +1053,31 @@ module Main
         next_box_silhouette(flying[1][0], flying[1][1], flying[0], target)
         card_draw(target, flying[1][0], flying[1][1], CARD_W, CARD_H, [0.0, 0.0, 0.0], [255, 255, 255], 0.0)
       end
-      # A choice owed by a won battle has no way past it.
-      complete_bonus if @bonus_type == :cards && !@bonus_forced && button(1010, 75, 175, 45, 'SKIP')
+      bonus_main_deck_zone
+      finish_card_drag
+      # The choice can always be passed over - after a won battle exactly as
+      # on the map: the reward of the battle is spent either way.
+      complete_bonus if button(1010, 75, 175, 45, 'SKIP')
+    elsif @bonus_type == :treasure
+      @bonus_choices.each_with_index do |id, index|
+        x = 395 + index * 170
+        voucher(x, 330, id, 120, 190)
+        choose_bonus_card(index) if button(x, 265, 120, 40, 'CHOOSE')
+      end if @bonus_choices
+      # A backpack voucher cannot be refused: until one is taken the
+      # encounter offers nothing else, and after the taking it offers the
+      # finish of the hunt with every voucher kept.
+      if @bonus_backpack && @bonus_treasure_done
+        label(640, 470, "Found vouchers to save: #{@run_earned_foils.length}", 20, [0, 220, 220], 1)
+        with_button_group(['END HUNT AND SAVE VOUCHERS', 'CONTINUE HUNT'], [], 380) do
+          finish_run_at_river if button(450, 320, 380, 50, 'END HUNT AND SAVE VOUCHERS')
+          complete_bonus if button(520, 240, 240, 45, 'CONTINUE HUNT')
+        end
+      end
     elsif @bonus_type == :merge || @bonus_type == :sacrifice
       bonus_two_slots_screen
     elsif @bonus_type == :remove
       bonus_remove_screen
-    elsif @bonus_type == :river
-      label(640, 470, "Found vouchers to save: #{@run_earned_foils.length}", 20, [0, 220, 220], 1)
-      with_button_group(['END HUNT AND SAVE VOUCHERS', 'CONTINUE HUNT'], [], 380) do
-        finish_run_at_river if button(450, 320, 380, 50, 'END HUNT AND SAVE VOUCHERS')
-        complete_bonus if button(520, 240, 240, 45, 'CONTINUE HUNT')
-      end
     else
       pages = [((@run_deck.length - 1) / 8).to_i, 0].max
       @bonus_page = [[@bonus_page, 0].max, pages].min

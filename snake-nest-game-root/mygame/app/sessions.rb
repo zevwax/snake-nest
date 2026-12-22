@@ -132,7 +132,7 @@ module SnakeNestSessions
     colour = profile_badge_hovered?(badge) ? PROFILE_HOVER_COLOR : PROFILE_COLOR
     scene_primitives << { x: icon[0], y: icon[1], w: PROFILE_ICON, h: PROFILE_ICON,
                           path: PROFILE_MASK, r: colour[0], g: colour[1], b: colour[2],
-                          hue_locked: true, scale_quality_enum: 0 }
+                          scale_quality_enum: 0 }
     unless shown_username.empty?
       # The label hangs on the right margin under the icon, so a long name grows
       # to the left instead of running off the screen. It wears the colour of the

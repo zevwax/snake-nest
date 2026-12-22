@@ -46,7 +46,7 @@ module SnakeNestMapScreen
     'Door' => 'DOOR', 'Campfire' => 'CAMPFIRE', 'Cardbattle' => 'CARD BATTLE',
     'Bossbattle' => 'BOSS BATTLE', 'Cardchoice' => 'CHOOSE CARDS',
     'Duplicatecard' => 'DUPLICATE CARD', 'Cardmerge' => 'SACRIFICE', 'Mushrooms' => 'SEW CARDS',
-    'Egress' => 'EGRESS', 'Backpack' => 'BACKPACK'
+    'Backpack' => 'BACKPACK'
   }
 
   NODE_TEXTS = {
@@ -58,8 +58,7 @@ module SnakeNestMapScreen
     'Duplicatecard' => 'Pick a card and take a copy of it.',
     'Cardmerge' => 'Two slots: drag a card of the hunt into either one. Sacrifice merges the left card into the right one, which keeps its sigils and gains those of the left.',
     'Mushrooms' => 'Two slots: sew two cards of the same name into one, with the sigils of both and their damage and health added up.',
-    'Egress' => 'The exit: taking this node ends the hunt and keeps every voucher found.',
-    'Backpack' => 'Take one of two vouchers for free. It is never on the map: after a location boss the shop offers it with a 50 percent chance, and the chance halves each time.'
+    'Backpack' => 'Take one of two vouchers for studied cards, for free. It waits on the road: press it while standing on a node the red road joins to it. A voucher must be taken; then the hunt can be finished with every voucher kept.'
   }
 
   def map_node_art(key)
@@ -108,6 +107,20 @@ module SnakeNestMapScreen
       colour = flashing && choosable.include?(key) ? MAP_BLINK_COLOR : map_node_colour(open, hover)
       map_node_symbol(node, key, colour)
       map_choose(key) if hover && @click && choosable.include?(key)
+    end
+    # The backpacks waiting on the road, in the places the blueprint circles:
+    # over the routes, under the pawn. A backpack opens only from a node the
+    # red road joins to it, and the pawn does not move for it.
+    if @map[:backpacks]
+      Main::MAP_BACKPACK_SPOTS.each do |spot_key, spot|
+        next unless @map[:backpacks][spot_key]
+        hover = map_backpack_hovered?(spot)
+        hovered = spot_key if hover
+        pressable = map_backpack_pressable?(spot_key)
+        colour = flashing && pressable ? MAP_BLINK_COLOR : map_node_colour(pressable, hover)
+        map_backpack_symbol(spot, colour)
+        map_choose_backpack(spot_key) if hover && @click && pressable
+      end
     end
     render_map_pawn(map_position, @map[:motion])
     # Drawn later, above the breadcrumb strip: see map_tooltip_overlay.
@@ -204,6 +217,43 @@ module SnakeNestMapScreen
                           r: colour[0], g: colour[1], b: colour[2], scale_quality_enum: 0 }
   end
 
+  # The symbol of a backpack on the road is painted like a node's, through its
+  # white mask in the colour of its state: dim while it cannot be pressed,
+  # open from a joined node, bright under the cursor.
+  def map_backpack_symbol(spot, colour)
+    width, height = Main::MAP_ART_SIZE_DEFAULT
+    scene_primitives << { x: spot[:x] - width / 2, y: spot[:y] - height / 2, w: width, h: height,
+                          path: "#{MAP_ART}node/fg/nodes/Backpack/mask.png",
+                          r: colour[0], g: colour[1], b: colour[2], scale_quality_enum: 0 }
+  end
+
+  def map_backpack_hovered?(spot)
+    width, height = Main::MAP_ART_SIZE_DEFAULT
+    @args.inputs.mouse.x.between?(spot[:x] - width / 2, spot[:x] + width / 2) &&
+      @args.inputs.mouse.y.between?(spot[:y] - height / 2, spot[:y] + height / 2)
+  end
+
+  # A backpack may be pressed only while the pawn stands on a node the red
+  # road joins to the place it waits in, with the map at rest: no walk, no
+  # arrival still to enter, and no backpack encounter already open.
+  def map_backpack_pressable?(spot_key)
+    return false unless @map && @map[:backpacks] && @map[:backpacks][spot_key]
+    return false if @map[:motion] || @map[:arrived] || @map[:backpack_open]
+    spot = Main::MAP_BACKPACK_SPOTS[spot_key]
+    # The node the screen paints the pawn on: while a walk is frozen on
+    # screen, the backpack keeps the colour of the click as well.
+    spot && spot[:ends].include?(map_shown_node)
+  end
+
+  # Pressing the backpack opens its encounter where it waits: the pawn does
+  # not move, and returning to the map takes the backpack away.
+  def map_choose_backpack(spot_key)
+    return false unless map_backpack_pressable?(spot_key)
+    @map[:backpack_open] = spot_key
+    enter_map_node(:backpack)
+    true
+  end
+
   # The route lines are the drop's animated tile repeated, never stretched. They
   # start at the edge of a symbol and end at the edge of the next one, and each
   # tile is one rotated sprite of the drop's own frame.
@@ -295,14 +345,15 @@ module SnakeNestMapScreen
   # The tooltip of the map: the plate, the title and the description of the drop
   # of the node under the cursor, laid out like the tooltip of the cards.
   def map_node_tooltip(key)
-    title = map_node_title(key)
-    text = map_node_text(key)
+    spot = Main::MAP_BACKPACK_SPOTS[key]
+    title = spot ? NODE_TITLES['Backpack'] : map_node_title(key)
+    text = spot ? NODE_TEXTS['Backpack'] : map_node_text(key)
     return if title.empty? || text.empty?
     # A node tooltip is the card tooltip: same plate, same title, same body that
     # hangs off the divider and ends above the foot. The plate takes the size of
     # the content it carries in the container of the blueprint.
     blocks = [tooltip_wrap_block({ text: text }, TOOLTIP_W)]
-    node = Main::MAP_NODES[key]
+    node = spot || Main::MAP_NODES[key]
     width = tooltip_width(title, blocks, TOOLTIP_W)
     height = tooltip_content_height(blocks)
     x, top = tooltip_position([node[:x] - (BOX_W / 2), node[:y] - (BOX_H / 2), BOX_W, BOX_H], width, height)

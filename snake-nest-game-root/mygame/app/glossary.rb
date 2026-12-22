@@ -25,12 +25,13 @@ module SnakeNestGlossary
     SnakeNestResourceCards::ACTIVE_CARDS.reject { |id| GLOSSARY_SPECIAL.include?(id) }
   end
 
+  # A choice outside the next box never holds a stranger: unresearched cards
+  # enter the hunt only through the box, as the opponent's next card. What is
+  # offered here is only what the player has already opened.
   def glossary_choice_cards
-    pool = glossary_regular_cards
-    known = pool.select { |id| glossary_seen.include?(id) }
-    unseen = pool - known
-    return pool.shuffle.first(3) if unseen.empty?
-    (known.shuffle.first(2) + [unseen.sample]).shuffle
+    known = glossary_regular_cards.select { |id| glossary_seen.include?(id) }
+    return known.shuffle.first(3) if known.length >= 3
+    (known + known).shuffle.first(3)
   end
 
   def glossary_offline_enemy_deck(difficulty = nil)
@@ -130,15 +131,19 @@ module SnakeNestGlossary
     chars = editor_chars(translate('NEW'))
     return if chars.empty?
     tick = Kernel.tick_count
+    # The badge is baked into the card texture, so the scene hue pass never
+    # sees it: its colours take the shift here, like every other drawn colour.
+    plate = hue_shift_color([0, 10, 10])
+    ink = hue_shift_color([0, 255, 255])
     primitives << { x: 9, y: 14, w: 10, h: chars.length * 6 + 2, path: :solid,
-      r: 0, g: 10, b: 10, a: 200 }
+      r: plate[0], g: plate[1], b: plate[2], a: 200 }
     chars.each_with_index do |char, index|
       glyph = vertical_glyph_source(char) || vertical_glyph_source('?')
       hop = Math.sin((tick / 14.0) - index * 0.85)
       lift = hop > 0.3 ? ((hop - 0.3) / 0.7 * 1.6).round : 0
       primitives << { x: 10, y: 15 + index * 6 + lift, w: 8, h: 6,
         path: SnakeNestResourceCards::VERTICAL_FONT, source_x: glyph[0], source_y: glyph[1],
-        source_w: 8, source_h: 6, r: 0, g: 255, b: 255, scale_quality_enum: 0 }
+        source_w: 8, source_h: 6, r: ink[0], g: ink[1], b: ink[2], scale_quality_enum: 0 }
     end
   end
 
