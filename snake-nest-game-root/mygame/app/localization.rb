@@ -148,7 +148,7 @@ module SnakeNestLocalization
     'CAMP' => 'КОСТЁР', 'SKULL' => 'ЧЕРЕП', 'BOSS' => 'БОСС', 'CARDS' => 'КАРТЫ',
     'STITCH' => 'СШИТЬ',
     'DUPLICATE' => 'КОПИРОВАНИЕ', 'Choose a card to duplicate.' => 'Выбери карту, чтобы получить её копию.',
-    'Mors in tabula' => 'Смерть на столе', 'Humiliation' => 'Унижение',
+    'Mors in tabula' => 'Смерть на столе', 'Humiliation' => 'Унижение', 'ONE HEART LEFT' => 'ОСТАЛОСЬ ОДНО СЕРДЦЕ',
     'MERGE' => 'ОБЪЕДИНИТЬ', 'REMOVE' => 'УДАЛИТЬ', 'SACRIFICE' => 'ЖЕРТВА', 'RIVER' => 'РЕКА', 'TREASURE' => 'СОКРОВИЩЕ', 'HUMILIATION' => 'УНИЖЕНИЕ',
     'Drag a card onto an empty lane.' => 'Перетащи карту в пустую ячейку.', 'Dealing cards...' => 'Раздача карт...',
     'FIRST PLAYER' => 'ПЕРВЫЙ ИГРОК', 'The opponent goes first.' => 'Первым ходит противник.',

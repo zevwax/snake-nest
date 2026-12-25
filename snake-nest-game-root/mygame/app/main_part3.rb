@@ -1191,8 +1191,11 @@ module Main
   end
 
   def render_humiliation_label
-    return unless @humiliation_winner
-    label(640, 360, 'Humiliation', 54, [255, 30, 30], 1)
+    if @animation && @animation[:type] == :one_heart_left
+      label(640, 360, 'ONE HEART LEFT', 54, [255, 30, 30], 1)
+    elsif @humiliation_winner
+      label(640, 360, 'Humiliation', 54, [255, 30, 30], 1)
+    end
   end
 
   def bonus_two_slots_screen

@@ -6762,6 +6762,22 @@ def test_humiliation_winner_and_offline_reward_choice args, assert
   assert.equal! 'poison', game.card_id(game.instance_variable_get(:@run_deck)[-1]), 'the box card was in the pool'
 end
 
+
+def test_humiliation_announces_one_heart_left_first args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@enemy_hp, 1)
+  game.instance_variable_set(:@player_hp, 5)
+  game.instance_variable_set(:@animation_queue, [])
+  assert.true! game.humiliation_begin(:player)
+  assert.equal! [:one_heart_left, :humiliation], game.instance_variable_get(:@animation_queue).map { |e| e[:type] }
+  assert.equal! :player, game.instance_variable_get(:@humiliation_winner)
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@humiliation_winner, nil)
+  assert.false! game.humiliation_begin(:enemy), 'no humiliation without the heart to spare'
+  assert.equal! 0, game.instance_variable_get(:@animation_queue).length
+end
+
 def test_health_over_nine_hearts_draws_the_count_indicator args, assert
   game = new_game
   game.tick args

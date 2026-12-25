@@ -256,6 +256,7 @@ module SnakeNestBattleUI
     return false unless winner
     @animation_queue.clear
     @humiliation_winner = winner
+    @animation_queue << { type: :one_heart_left, duration: 90 }
     @animation_queue << { type: :humiliation, duration: 120 }
     true
   end
