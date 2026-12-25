@@ -18,7 +18,7 @@
 # gameid=your_itchio_game_id
 gametitle=Snake Nest
 # version=0.1
-# icon=metadata/icon.png
+icon=metadata/icon.png
 
 # ==============================================
 # === Flags available at all licensing tiers ===
