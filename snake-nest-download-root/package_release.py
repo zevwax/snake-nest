@@ -104,9 +104,14 @@ def prune(keep: str) -> list[str]:
     return removed
 
 
-def relink(name: str) -> None:
+def relink(version: str) -> None:
+    # The button downloads Snake_Nest.exe, placed in download/ by hand (a
+    # renamed dragonruby-publish Windows build); the version in its label
+    # always matches CLIENT_VERSION.
     page = open(INDEX, encoding="utf-8").read()
-    page = re.sub(r'href="/download/[^"]+\.zip"', f'href="/download/{name}"', page)
+    page = re.sub(r'href="/download/[^"]+"', 'href="/download/Snake_Nest.exe"', page)
+    page = re.sub(r'(<a class="landing-button" href="/download/Snake_Nest\.exe">)[^<]*(</a>)',
+                  rf'\g<1>Download V{version} for Windows\g<2>', page)
     open(INDEX, "w", encoding="utf-8").write(page)
 
 
@@ -114,7 +119,7 @@ def main() -> None:
     version = client_version()
     name, written = build(version)
     removed = prune(name)
-    relink(name)
+    relink(version)
     size = os.path.getsize(os.path.join(DOWNLOAD, name))
     print(f"{name}: {written} files, {size // (1024 * 1024)} MB")
     for item in removed:

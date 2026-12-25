@@ -20,9 +20,10 @@ test('the deploy folder holds exactly one archive, named after the client versio
   assert.deepEqual(archives, [expected]);
 });
 
-test('the download button points at that archive', () => {
+test('the download button points at the manually placed exe and names the client version', () => {
   const links = [...index.matchAll(/href="(\/download\/[^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(links, [`/download/${expected}`]);
+  assert.deepEqual(links, ['/download/Snake_Nest.exe']);
+  assert.ok(index.includes(`Download V${version} for Windows`), 'button text names the client version');
 });
 
 test('the archive is a complete playable build', () => {
