@@ -148,7 +148,8 @@ module SnakeNestLocalization
     'CAMP' => 'КОСТЁР', 'SKULL' => 'ЧЕРЕП', 'BOSS' => 'БОСС', 'CARDS' => 'КАРТЫ',
     'STITCH' => 'СШИТЬ',
     'DUPLICATE' => 'КОПИРОВАНИЕ', 'Choose a card to duplicate.' => 'Выбери карту, чтобы получить её копию.',
-    'MERGE' => 'ОБЪЕДИНИТЬ', 'REMOVE' => 'УДАЛИТЬ', 'SACRIFICE' => 'ЖЕРТВА', 'RIVER' => 'РЕКА', 'TREASURE' => 'СОКРОВИЩЕ',
+    'Mors in tabula' => 'Смерть на столе', 'Humiliation' => 'Унижение',
+    'MERGE' => 'ОБЪЕДИНИТЬ', 'REMOVE' => 'УДАЛИТЬ', 'SACRIFICE' => 'ЖЕРТВА', 'RIVER' => 'РЕКА', 'TREASURE' => 'СОКРОВИЩЕ', 'HUMILIATION' => 'УНИЖЕНИЕ',
     'Drag a card onto an empty lane.' => 'Перетащи карту в пустую ячейку.', 'Dealing cards...' => 'Раздача карт...',
     'FIRST PLAYER' => 'ПЕРВЫЙ ИГРОК', 'The opponent goes first.' => 'Первым ходит противник.',
     'Lane blocked. An opposing SIREN can force a lane.' => 'Ячейка недоступна: сирена может ограничивать розыгрыш.',
@@ -214,6 +215,7 @@ module SnakeNestLocalization
       ['HUNT DECK', 'КОЛОДА ОХОТЫ'], ['RESERVE PAGE', 'СТРАНИЦА ЗАПАСА'], ['RESERVE', 'ЗАПАС'],
       ['Found vouchers to save:', 'Найдено ваучеров для сохранения:'], ['Reached the river.', 'Река достигнута.'], ['Finished at the backpack.', 'Охота закончена у рюкзака.'],
       ['Tutorial complete.', 'Обучение пройдено.'], ['The tutorial battle is lost.', 'Учебный бой проигран.'], ['The hunt is finished.', 'Охота завершена.'], ['The hunt is over.', 'Охота окончена.'],
+      ['Surgical mortality risk:', 'Риск смертности при операции:'], ['Take one card from the enemy deck.', 'Возьми одну карту из колоды противника.'],
       ['found voucher(s) saved.', 'найденных ваучеров сохранено.'], ['ENCOUNTER', 'ВСТРЕЧА'], ['BOSS', 'БОСС'],
       ['SCALES', 'ПЛАСТИНЫ'], ['RUBIES', 'РУБИНЫ'], ['TURN', 'ХОД'], ['PAGE', 'СТРАНИЦА'], [' OF ', ' ИЗ ']
     ]

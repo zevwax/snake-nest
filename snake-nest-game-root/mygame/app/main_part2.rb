@@ -1510,6 +1510,7 @@ module Main
       result[:attack_multiplier] = entry[:attack_multiplier] if entry[:attack_multiplier]
       result[:sigils] = entry[:sigils].dup if entry[:sigils]
       result[:wounds] = entry[:wounds].map { |mark| mark.dup } if entry[:wounds].is_a?(Array)
+      result[:scars] = entry[:scars].map { |mark| mark.dup } if entry[:scars].is_a?(Array)
     end
     result
   end
@@ -1520,6 +1521,8 @@ module Main
     return false unless card_id(a) == card_id(b)
     a, b = copy_run_card(a), copy_run_card(b)
     merged = { id: a[:id], foil: false, dice: (a[:dice] || 1) + (b[:dice] || 1), attack_multiplier: (a[:attack_multiplier] || 1) + (b[:attack_multiplier] || 1), sigils: card_sigils(a) + card_sigils(b) }
+    merged[:scars] = card_scars(a) + card_scars(b)
+    card_add_scar(merged)
     @run_deck[first] = merged
     @run_deck.delete_at(second)
     true
@@ -1530,6 +1533,7 @@ module Main
     source = @run_deck[donor]
     target = copy_run_card(@run_deck[recipient])
     target[:sigils] = card_sigils(target) + card_sigils(source)
+    card_add_scar(target)
     @run_deck[recipient] = target
     @run_deck.delete_at(donor)
     true
@@ -2002,6 +2006,9 @@ module Main
     @boss_battle = false
     @fangs = 0
     @run_earned_foils = []
+    # Hearts the campfires of this hunt have permanently added on top of the
+    # deck count: burning a card shrinks the deck but never below its fires.
+    @run_permanent_hearts = 0
     next_box_start_run
     new_location
     switch_screen(:map)
@@ -2024,6 +2031,7 @@ module Main
     @boss_battle = false
     @fangs = 0
     @run_earned_foils = []
+    @run_permanent_hearts = 0
     start_battle
   end
 
@@ -2070,13 +2078,15 @@ module Main
     @draw = @run_deck.shuffle
     @discard = []
     rules = difficulty_rules(@run_difficulty)
-    @player_hp = rules[:player_hp]
+    battle_player_health_open
     @battle_health_version = 20
     @enemy_hp = rules[:enemy_hp]
     @enemy_energy = 0
     @enemy_fangs = 0
     @enemy_discard = []
     @enemy_draw = glossary_offline_enemy_deck(@run_difficulty)
+    @enemy_hunt_deck = @enemy_draw.dup
+    @humiliation_winner = nil
     @enemy_hand = []
     @turn = 1
     # The very first move of the battle has no attack phase: the board is
@@ -2529,7 +2539,7 @@ module Main
       @animation_queue << { type: :phase_burn, owner: :enemy, duration: SnakeNestBattlePhases::BURN_PHASE_TICKS }
       @animation_queue << { type: :new_turn, duration: SnakeNestBattlePhases::PLATE_PHASE_TICKS }
     when :collect_wounds
-      @animation_queue.unshift({ type: :resolve_wounds, duration: 1 })
+      @animation_queue.unshift({ type: :resolve_wounds, side: event[:side], duration: 1 })
       @wounds.reverse.each { |w| @animation_queue.unshift({ type: :wound, wound: w, duration: 18 }) }
     when :wound
       wound = event[:wound]
@@ -2555,7 +2565,11 @@ module Main
       elsif @player_hp <= 0
         @animation_queue.clear
         lost_battle
+      else
+        humiliation_begin(event[:side])
       end
+    when :humiliation
+      humiliation_finish
     when :phase_burn
       event[:owner] == :enemy ? @enemy_energy = 0 : @energy = 0
     when :new_turn

@@ -320,7 +320,8 @@ def test_resource_battle_rules args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  assert.equal! 9, game.instance_variable_get(:@player_hp)
+  # Hearts are the hunt deck: four vouched cards stand on four hearts.
+  assert.equal! 4, game.instance_variable_get(:@player_hp)
   assert.equal! 9, game.instance_variable_get(:@enemy_hp)
   assert.equal! 0, game.instance_variable_get(:@enemy_hand).length
   348.times { game.update_battle_animation }
@@ -2307,7 +2308,10 @@ def test_difficulty_keeps_nine_hearts_and_expert_stays_locked args, assert
   Main::DIFFICULTY_ORDER.each do |difficulty|
     game.instance_variable_set(:@run_difficulty, difficulty)
     game.start_battle
-    assert.equal! 9, game.instance_variable_get(:@player_hp)
+    # The lesson keeps its scripted nine hearts; every other duel stands on
+    # the hunt deck as it opened, plus its permanent campfire hearts.
+    expected_hearts = difficulty == :tutorial ? 9 : game.instance_variable_get(:@run_deck).length + (game.instance_variable_get(:@run_permanent_hearts) || 0).to_i
+    assert.equal! expected_hearts, game.instance_variable_get(:@player_hp), difficulty.to_s
     # The lesson's opponent stands on three hearts; every duel on nine.
     assert.equal!(difficulty == :tutorial ? 3 : 9, game.instance_variable_get(:@enemy_hp), difficulty.to_s)
   end
@@ -5042,7 +5046,9 @@ def test_ninth_direct_wound_defeats_player_on_every_difficulty args, assert
     game.instance_variable_set(:@run_difficulty, difficulty)
     game.start_battle
     348.times { game.update_battle_animation }
-    8.times do
+    # Every wound but the last heart: the deck of this run opens the battle,
+    # and only the final heart ends it.
+    (game.instance_variable_get(:@player_hp).to_i - 1).times do
       wound = { target: :player, lane: 0 }
       game.instance_variable_set(:@wounds, [wound])
       game.instance_variable_set(:@animation_queue, [{ type: :wound, wound: wound, duration: 1 }, { type: :resolve_wounds, duration: 1 }])
@@ -6653,6 +6659,118 @@ def test_tutorial_winning_ends_the_hunt args, assert
   assert.equal! :result, game.instance_variable_get(:@screen)
   assert.equal! before + 1, game.instance_variable_get(:@completed_runs).to_i
   assert.equal! 0, game.instance_variable_get(:@battle_rubies).to_i, 'the lesson pays no rubies'
+end
+
+
+def test_hunt_deck_size_and_campfire_hearts_are_player_health args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  assert.equal! 4, game.instance_variable_get(:@player_hp), 'four hunt cards are four hearts'
+  assert.equal! 4, game.instance_variable_get(:@battle_player_base_hp)
+  assert.equal! 0, game.instance_variable_get(:@battle_player_perm_hp)
+  # The campfire: burning one card shrinks the deck to three hearts but
+  # grants one permanent heart on top of whatever the deck holds.
+  game.instance_variable_set(:@bonus_type, :remove)
+  game.instance_variable_set(:@bonus_slots, [0])
+  game.instance_variable_set(:@bonus_return, :map)
+  game.instance_variable_set(:@screen, :bonus)
+  assert.true! game.bonus_confirm_remove
+  assert.equal! 3, game.instance_variable_get(:@run_deck).length
+  assert.equal! 1, game.instance_variable_get(:@run_permanent_hearts)
+  game.start_battle
+  assert.equal! 4, game.instance_variable_get(:@player_hp), 'three deck hearts plus the permanent one'
+  assert.equal! 3, game.instance_variable_get(:@battle_player_base_hp)
+  assert.equal! 1, game.instance_variable_get(:@battle_player_perm_hp)
+end
+
+def test_surgery_scars_chance_table_and_growth args, assert
+  game = new_game
+  game.tick args
+  assert.equal! [0, 40, 55, 65, 70, 70], (0..5).map { |n| game.surgery_failure_chance(n) }
+  game.instance_variable_set(:@run_deck, [{ id: 'snake', foil: false }, { id: 'snake', foil: false }, { id: 'alpha', foil: false }])
+  assert.true! game.surgery_succeeds?(0, 1, 0), 'clean cards never fail, even on a zero roll'
+  assert.true! game.merge_run_cards(0, 1)
+  merged = game.instance_variable_get(:@run_deck)[0]
+  assert.equal! 1, game.scar_count(merged), 'the result of a stitching is sewn once'
+  assert.equal! 40, game.surgery_chance_for(0, 1), 'one scar between the members risks forty'
+  prims = []
+  game.card_scar_blots(prims, merged)
+  assert.equal! 1, prims.length, 'the scar is drawn into the card texture'
+  assert.true! prims[0][:path].to_s.include?('scar.png')
+  assert.true! prims[0][:angle] >= 0 && prims[0][:angle] < 360
+  # A scarred card stitched again carries its scars over and gains one more.
+  game.instance_variable_set(:@run_deck, [merged, merged])
+  assert.true! game.merge_run_cards(0, 1)
+  regrown = game.instance_variable_get(:@run_deck)[0]
+  assert.equal! 3, game.scar_count(regrown), 'two single scars carried over, plus the new one'
+  # Sacrifice also sews its recipient.
+  game.instance_variable_set(:@run_deck, [{ id: 'alpha', foil: false }, { id: 'snake', foil: false }])
+  assert.true! game.sacrifice_run_card(0, 1)
+  assert.equal! 1, game.scar_count(game.instance_variable_get(:@run_deck)[0])
+end
+
+def test_surgery_failure_mors_removes_both_members args, assert
+  game = new_game
+  game.tick args
+  deck = [{ id: 'snake', foil: false }, { id: 'alpha', foil: false }, { id: 'double', foil: false }]
+  game.card_add_scar(deck[0])
+  game.instance_variable_set(:@run_deck, deck)
+  game.instance_variable_set(:@bonus_type, :sacrifice)
+  game.instance_variable_set(:@bonus_slots, [0, 1])
+  game.instance_variable_set(:@bonus_return, :map)
+  game.instance_variable_set(:@screen, :bonus)
+  assert.false! game.bonus_confirm_slots(0), 'a zero roll against a forty risk fails'
+  assert.false! game.instance_variable_get(:@bonus_mors).nil?, 'the mors begins'
+  assert.equal! 3, game.instance_variable_get(:@run_deck).length, 'nobody leaves while the blood is flying'
+  mors = game.instance_variable_get(:@bonus_mors)
+  mors[:at] = mors[:at] - 500
+  game.update_bonus_mors
+  assert.equal! 1, game.instance_variable_get(:@run_deck).length, 'both members leave the deck'
+  assert.equal! 'double', game.card_id(game.instance_variable_get(:@run_deck)[0])
+  assert.equal! :map, game.instance_variable_get(:@screen), 'the encounter ends with the mors'
+  assert.true! game.instance_variable_get(:@bonus_mors).nil?
+end
+
+def test_humiliation_winner_and_offline_reward_choice args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@enemy_hp, 1)
+  game.instance_variable_set(:@player_hp, 5)
+  assert.equal! :player, game.humiliation_winner(:player)
+  assert.equal! nil, game.humiliation_winner(:enemy)
+  game.instance_variable_set(:@enemy_hp, 5)
+  game.instance_variable_set(:@player_hp, 1)
+  assert.equal! :enemy, game.humiliation_winner(:enemy)
+  assert.equal! nil, game.humiliation_winner(:player)
+  # The humiliated enemy pays one card of its opening deck - the next-box
+  # card among the choices when the box held one - and no choice of three
+  # follows behind it.
+  game.instance_variable_set(:@tutorial, false)
+  game.instance_variable_set(:@battle_rubies_paid, true)
+  game.instance_variable_set(:@run_deck, [{ id: 'snake', foil: false }])
+  game.instance_variable_set(:@enemy_hunt_deck, ['snake', 'alpha'])
+  game.instance_variable_set(:@next_card, 'poison')
+  assert.true! game.won_battle(true)
+  assert.equal! :humiliation, game.instance_variable_get(:@bonus_type)
+  assert.equal! ['snake', 'alpha', 'poison'], game.instance_variable_get(:@bonus_choices)
+  assert.true! game.choose_bonus_card(2)
+  assert.equal! 2, game.instance_variable_get(:@run_deck).length
+  assert.equal! 'poison', game.card_id(game.instance_variable_get(:@run_deck)[-1]), 'the box card was in the pool'
+end
+
+def test_health_over_nine_hearts_draws_the_count_indicator args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@battle_player_base_hp, 11)
+  game.instance_variable_set(:@battle_player_perm_hp, 2)
+  prims = args.outputs[:nest_scene].primitives
+  before = prims.length
+  game.battle_blueprint_tokens(9, 13, 0, 0, 9, 13)
+  assert.true! prims.length > before, 'the count indicator replaces the heart frames'
 end
 
 def test_alpha_effect_tracks_source_target_and_delays_attack_increase args, assert

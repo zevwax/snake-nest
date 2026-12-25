@@ -151,7 +151,7 @@ module Main
 
   # Every win pays one ruby, a location boss pays two, and the extra wounds
   # already credited past the enemy's last heart stay additional rubies.
-  def won_battle
+  def won_battle(humiliation = false)
     # The one battle of the tutorial is the whole hunt: winning it ends the
     # run at once, with no shop and no next box behind it.
     return finish_tutorial if @tutorial
@@ -160,6 +160,10 @@ module Main
       @fangs = (@fangs || 0) + (@boss_battle ? 2 : 1)
     end
     play_sound('found_cards')
+    # A humiliation replaces the choice of the next box: one card of the
+    # enemy deck as it opened the battle - the box card among them, when
+    # there was one - or none at all.
+    return humiliation_open_choice if humiliation
     # A won battle owes the card the opponent brought: the choice stands between
     # the table and the shop of the node, and its own screen closes into the
     # encounter the way a bought encounter does.
@@ -375,6 +379,7 @@ module Main
     # The wounds the card has taken are part of its own face: under the name and
     # the stats, cut off by the card's texture, and carried by every copy of it.
     card_wound_blots(p, entry, board_unit || die_unit)
+    card_scar_blots(p, entry, board_unit || die_unit)
 
     card_vertical_name(p, translate(data[:name]))
 
@@ -535,6 +540,7 @@ module Main
     render_board_exits
     render_wounds
     render_battle_phases
+    render_humiliation_label
     warm_main_deck_card(@draw[0])
   end
 
@@ -573,6 +579,9 @@ module Main
     @discard = []
     rules = difficulty_rules(:tutorial)
     @player_hp = rules[:player_hp]
+    @battle_player_base_hp = nil
+    @battle_player_perm_hp = 0
+    @humiliation_winner = nil
     @battle_health_version = 20
     @enemy_hp = rules[:enemy_hp]
     @enemy_energy = 0
@@ -852,10 +861,11 @@ module Main
       label(640, 430, TUTORIAL_DECK_MESSAGE, 18, [0, 220, 220], 1)
     end
     tutorial_pin_tooltip
+    render_humiliation_label
   end
 
-  BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', duplicate: 'DUPLICATE', treasure: 'TREASURE' }
-  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this hunt.', sacrifice: "Transfer one card's sigils to another.", duplicate: 'Choose a card to duplicate.', treasure: 'Choose one of two vouchers.' }
+  BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', duplicate: 'DUPLICATE', treasure: 'TREASURE', humiliation: 'HUMILIATION' }
+  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this hunt.', sacrifice: "Transfer one card's sigils to another.", duplicate: 'Choose a card to duplicate.', treasure: 'Choose one of two vouchers.', humiliation: 'Take one card from the enemy deck.' }
   SHOP_PRICES = { cards: 2, merge: 4, remove: 2, sacrifice: 4, duplicate: 3, treasure: 8 }
 
   # The drop has four node kinds on the map: the door the location starts on,
@@ -981,6 +991,7 @@ module Main
     @bonus_message_error = false
     @bonus_new_ids = nil
     campfire_burn_cancel
+    @bonus_mors = nil
     if type == :cards
       @bonus_choices = glossary_choice_cards
     elsif type == :treasure
@@ -1003,7 +1014,7 @@ module Main
 
   def choose_bonus_card(index)
     id = @bonus_choices && @bonus_choices[index]
-    return false unless id && (@bonus_type == :cards || @bonus_type == :treasure)
+    return false unless id && (@bonus_type == :cards || @bonus_type == :treasure || @bonus_type == :humiliation)
     foil = @bonus_type == :treasure
     if foil && @account_id && !voucher_record(id)
       @bonus_message = 'Voucher report could not be saved.'
@@ -1090,12 +1101,98 @@ module Main
     @bonus_type != :merge || card_id(@run_deck[left]) == card_id(@run_deck[right])
   end
 
-  def bonus_confirm_slots
+  def bonus_confirm_slots(roll = nil)
     return false unless bonus_slots_ready?
     left, right = @bonus_slots
+    unless surgery_succeeds?(left, right, roll)
+      start_bonus_mors(left, right)
+      return false
+    end
     success = @bonus_type == :merge ? merge_run_cards(left, right) : sacrifice_run_card(left, right)
     complete_bonus if success
     success
+  end
+
+  BONUS_MORS_ACTIVE_TICKS = 60
+  BONUS_MORS_TOTAL_TICKS = 100
+
+  # A failed surgery: both members are sprayed with blood for a second, the
+  # spray then slows and stops, and the two cards leave the deck for good.
+  def start_bonus_mors(first, second)
+    @bonus_mors = { at: Kernel.tick_count, members: first < second ? [first, second] : [second, first],
+                    drops: [], last_spawn: -100, last_mark: -100 }
+    @bonus_message = ''
+    @bonus_message_error = false
+  end
+
+  def update_bonus_mors
+    mors = @bonus_mors
+    return unless mors
+    elapsed = Kernel.tick_count - mors[:at]
+    active = elapsed < BONUS_MORS_ACTIVE_TICKS
+    if elapsed - mors[:last_spawn] >= (active ? 3 : 10)
+      mors[:last_spawn] = elapsed
+      mors[:members].each_with_index do |index, slot|
+        next unless @run_deck[index]
+        cx = BONUS_SLOT_X[slot] + CARD_W / 2
+        cy = BONUS_SLOT_Y + CARD_H / 2
+        (active ? 3 : 1).times do
+          mors[:drops] << { x: cx + rand(160) - 80, y: cy + rand(220) - 110, s: 2 + rand(4), h: 3 + rand(6) }
+        end
+      end
+    end
+    if elapsed - mors[:last_mark] >= (active ? 6 : 15)
+      mors[:last_mark] = elapsed
+      mors[:members].each { |index| card_add_wounds(@run_deck[index], 1) if @run_deck[index] }
+    end
+    return if elapsed < BONUS_MORS_TOTAL_TICKS
+    members = mors[:members]
+    @bonus_mors = nil
+    members.reverse.each { |index| @run_deck.delete_at(index) }
+    complete_bonus
+  end
+
+  def render_bonus_mors
+    mors = @bonus_mors
+    return unless mors
+    mors[:drops].each { |drop| rect(drop[:x], drop[:y], drop[:s], drop[:h], [85, 0, 0]) }
+    elapsed = Kernel.tick_count - mors[:at]
+    label(640, 360, 'Mors in tabula', 36, [255, 30, 30], 1) if ((elapsed / 60) % 2) == 0
+  end
+
+  # The humiliation choice: one card of the deck the enemy opened the battle
+  # with, the next-box card among them when the box held one, or none. It
+  # stands in place of the choice of three a won battle would have opened.
+  def humiliation_open_choice
+    return false if @tutorial || !@enemy_hunt_deck
+    begin_bonus(:humiliation, :encounter_result)
+    pool = @enemy_hunt_deck.dup
+    pool << @next_card if @next_card
+    @bonus_choices = pool
+    @bonus_forced = true
+    true
+  end
+
+  def humiliation_screen
+    pages = [((@bonus_choices.length - 1) / 8).to_i, 0].max
+    @bonus_page = [[@bonus_page || 0, 0].max, pages].min
+    @bonus_choices[@bonus_page * 8, 8].each_with_index do |id, n|
+      index = @bonus_page * 8 + n
+      x = 190 + n * 110
+      begin_card_drag(:bonus_choice, index, id, x, 180, 100, 155, false)
+      card(x, 180, id, false, false, 100, 155, nil, true, nil) unless reserve_drag_render_slot?(:bonus_choice, index)
+    end
+    @bonus_page -= 1 if button(310, 125, 120, 40, 'PREV', @bonus_page > 0)
+    @bonus_page += 1 if button(850, 125, 120, 40, 'NEXT', @bonus_page < pages)
+    label(640, 153, "PAGE #{@bonus_page + 1} / #{pages + 1}", 11, [0, 180, 180], 1)
+    bonus_main_deck_zone
+    finish_card_drag
+    complete_bonus if button(1010, 75, 175, 45, 'SKIP')
+  end
+
+  def render_humiliation_label
+    return unless @humiliation_winner
+    label(640, 360, 'Humiliation', 54, [255, 30, 30], 1)
   end
 
   def bonus_two_slots_screen
@@ -1105,7 +1202,7 @@ module Main
       index = @bonus_slots[i]
       entry = index && @run_deck[index]
       next unless entry
-      begin_card_drag(:bonus_slot, i, card_id(entry), x, BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H, false)
+      begin_card_drag(:bonus_slot, i, card_id(entry), x, BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H, false) unless @bonus_mors
       card(x, BONUS_SLOT_Y, card_id(entry), false, false, BONUS_SLOT_W, BONUS_SLOT_H, nil, true, entry) unless reserve_drag_render_slot?(:bonus_slot, i)
     end
     pages = [((@run_deck.length - 1) / 8).to_i, 0].max
@@ -1115,18 +1212,25 @@ module Main
       next if @bonus_slots.include?(index)
       next if card_in_flight?(:bonus_pool, index)
       x = 190 + n * 110
-      begin_card_drag(:bonus_pool, index, card_id(entry), x, 180, 100, 155, false)
+      begin_card_drag(:bonus_pool, index, card_id(entry), x, 180, 100, 155, false) unless @bonus_mors
       card(x, 180, card_id(entry), false, false, 100, 155, nil, true, entry) unless reserve_drag_render_slot?(:bonus_pool, index)
     end
     finish_card_drag
     @bonus_page -= 1 if button(310, 125, 120, 40, 'PREV', @bonus_page > 0)
     @bonus_page += 1 if button(850, 125, 120, 40, 'NEXT', @bonus_page < pages)
     label(640, 153, "PAGE #{@bonus_page + 1} / #{pages + 1}", 11, [0, 180, 180], 1)
-    action = @bonus_type == :merge ? 'STITCH' : 'SACRIFICE'
-    bonus_confirm_slots if button(480, 75, 320, 45, action, bonus_slots_ready?)
-    complete_bonus if button(1010, 75, 175, 45, 'SKIP')
+    unless @bonus_mors
+      action = @bonus_type == :merge ? 'STITCH' : 'SACRIFICE'
+      bonus_confirm_slots if button(480, 75, 320, 45, action, bonus_slots_ready?)
+      complete_bonus if button(1010, 75, 175, 45, 'SKIP')
+      if bonus_slots_ready?
+        chance = surgery_chance_for(@bonus_slots[0], @bonus_slots[1])
+        label(640, 368, "Surgical mortality risk: #{chance}%", 18, [255, 40, 40], 1) if chance > 0
+      end
+    end
     # Over the slots: a card that was just dropped flies into its slot.
     render_card_flights
+    render_bonus_mors
   end
 
   # REMOVE CARD: the card is burned, so the fire stands in the middle of the
@@ -1151,6 +1255,10 @@ module Main
     @bonus_message = ''
     @bonus_message_error = false
     @run_deck.delete_at(index)
+    # The fire takes the card but leaves a heart behind: this hunt fights
+    # on with one permanent heart over the deck count, however the deck
+    # shrinks from here.
+    @run_permanent_hearts = (@run_permanent_hearts || 0).to_i + 1
     complete_bonus
     true
   end
@@ -1248,6 +1356,10 @@ module Main
       @bonus_message_error = false
       return true
     end
+    if [:merge, :sacrifice].include?(@bonus_type) && !surgery_succeeds?(@bonus_selected, index)
+      start_bonus_mors(@bonus_selected, index)
+      return false
+    end
     success = if @bonus_type == :merge
       merge_run_cards(@bonus_selected, index)
     elsif @bonus_type == :sacrifice
@@ -1338,7 +1450,7 @@ module Main
     # The fire speaks for itself: the encounter of the campfire carries no
     # description, no wrote-of hint and no picture of itself in the corner, only
     # the fire with the slot on it and the deck around them.
-    unless @bonus_type == :remove
+    unless @bonus_type == :remove || @bonus_type == :humiliation
       rect(1100, 535, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
       scene_primitives << { x: 1102, y: 537, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
       if @bonus_type == :cards
@@ -1395,6 +1507,8 @@ module Main
           complete_bonus if button(520, 240, 240, 45, 'CONTINUE HUNT')
         end
       end
+    elsif @bonus_type == :humiliation
+      humiliation_screen
     elsif @bonus_type == :merge || @bonus_type == :sacrifice
       bonus_two_slots_screen
     elsif @bonus_type == :remove

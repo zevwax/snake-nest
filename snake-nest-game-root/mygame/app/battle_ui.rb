@@ -117,6 +117,12 @@ module SnakeNestBattleUI
   CARD_WOUND_H = 16
   CARD_WOUND_LIMIT = 8
 
+  # A scar is sewn into the same texture as the wound blots, so it turns and
+  # travels with the card under every 3D tilt of a hover.
+  SCAR_PATH = 'sprites/nest/resources_c1f3ec3/scar.png'
+  SCAR_W = 22
+  SCAR_H = 22
+
   # One blot per wound token, at a random spot of the card and a random angle.
   def card_new_wounds(count)
     marks = []
@@ -161,6 +167,109 @@ module SnakeNestBattleUI
     end
   end
 
+  def card_scar_blots(primitives, *sources)
+    sources.each do |source|
+      next unless source.is_a?(Hash)
+      marks = source[:scars] || source['scars']
+      if (marks.nil? || (marks.respond_to?(:empty?) && marks.empty?)) && source[:entry].is_a?(Hash)
+        marks = source[:entry][:scars] || source[:entry]['scars']
+      end
+      next unless marks.is_a?(Array) && !marks.empty?
+      marks.each do |mark|
+        primitives << { x: (mark[:x] || mark['x']).to_i, y: (mark[:y] || mark['y']).to_i,
+                        w: SCAR_W, h: SCAR_H, angle: (mark[:angle] || mark['angle']).to_i,
+                        path: SCAR_PATH, scale_quality_enum: 0 }
+      end
+      break
+    end
+  end
+
+  # The scars a card carries, wherever it is held: the run card itself, or
+  # the entry of a unit dealt from it. Marks are in card texture coordinates,
+  # each a small hash of x, y and angle.
+  def card_scars(entry)
+    return [] unless entry.is_a?(Hash)
+    marks = entry[:scars] || entry['scars'] || entry[:entry] && (entry[:entry][:scars] || entry[:entry]['scars'])
+    marks.is_a?(Array) ? marks : []
+  end
+
+  def scar_count(entry)
+    card_scars(entry).length
+  end
+
+  # One more scar, sewn at a random spot of the card at a random angle. Every
+  # finished surgery leaves one on its result, on top of whatever scars the
+  # members already carried.
+  def card_add_scar(entry)
+    return unless entry.is_a?(Hash)
+    marks = entry[:scars] || (entry[:scars] = [])
+    marks << { x: rand(43) - 11, y: rand(67) - 11, angle: rand(360) }
+    marks
+  end
+
+  # How likely a stitching is to kill its members, by every scar the two of
+  # them carry between them: clean cards never fail, scarred ones ever likelier.
+  def surgery_failure_chance(total)
+    case total.to_i
+    when 0 then 0
+    when 1 then 40
+    when 2 then 55
+    when 3 then 65
+    else 70
+    end
+  end
+
+  def surgery_chance_for(first, second)
+    surgery_failure_chance(scar_count(@run_deck && @run_deck[first]) + scar_count(@run_deck && @run_deck[second]))
+  end
+
+  # The roll of the operation: true when it may proceed. The roll is a
+  # parameter so a test can name its outcome.
+  def surgery_succeeds?(first, second, roll = nil)
+    chance = surgery_chance_for(first, second)
+    return true if chance <= 0
+    (roll || rand(100)) >= chance
+  end
+
+  # At the end of an attack phase a defender left standing on exactly one
+  # heart loses on the spot: the attacker wins by humiliation.
+  def humiliation_winner(side)
+    return :player if side == :player && @enemy_hp == 1
+    return :enemy if side == :enemy && @player_hp == 1
+    nil
+  end
+
+  # The player's hearts are the hunt deck itself, in its full strength at the
+  # opening of the battle, plus the permanent hearts the campfires of this
+  # hunt have granted on top of it.
+  def battle_player_health_open
+    @battle_player_base_hp = @run_deck.length
+    @battle_player_perm_hp = (@run_permanent_hearts || 0).to_i
+    @player_hp = @battle_player_base_hp + @battle_player_perm_hp
+  end
+
+  # The attack phase is over and the defender still stands on exactly one
+  # heart: the blow that was not needed to kill is the humiliation, shown on
+  # the table before the battle ends.
+  def humiliation_begin(side)
+    winner = humiliation_winner(side)
+    return false unless winner
+    @animation_queue.clear
+    @humiliation_winner = winner
+    @animation_queue << { type: :humiliation, duration: 120 }
+    true
+  end
+
+  def humiliation_finish
+    winner = @humiliation_winner
+    @humiliation_winner = nil
+    if winner == :player
+      won_battle(true)
+    else
+      lost_battle
+    end
+  end
+
   def card_wound_tokens(primitives, unit)
     return unless unit
     hp = unit[:hp] || unit['hp']
@@ -201,6 +310,14 @@ module SnakeNestBattleUI
       end
     end
     [[true, enemy_hp, enemy_max_hp], [false, player_hp, player_max_hp]].each do |enemy, hp, maximum|
+      if !enemy && maximum.to_i > 9 && @battle_player_base_hp
+        # More hearts than the row of the table has frames for, so the count
+        # itself is the display: current health over the hunt deck of the
+        # opening, plus the permanent hearts the campfires granted.
+        battle_draw_token(500, 194, 'wound_token.png', false)
+        label(534, 214, "#{hp.to_i} / #{@battle_player_base_hp.to_i} + #{(@battle_player_perm_hp || 0).to_i}", 18, [255, 40, 40], 0)
+        next
+      end
       missing = [[maximum.to_i - hp.to_i, 0].max, 9].min
       missing.times do |i|
         position = enemy ? i : 8 - i

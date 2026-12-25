@@ -182,6 +182,7 @@ module Main
         if @screen == :bonus
           update_card_flights
           update_campfire_burn
+          update_bonus_mors
         end
       end
       render_scene(true) unless @transition
