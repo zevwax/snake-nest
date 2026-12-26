@@ -6923,6 +6923,8 @@ def test_tutorial_hint_lines_run_under_their_objects args, assert
   conduit = prims.index { |pp| pp.is_a?(Hash) && pp[:path] == :solid && pp[:h] == 50 }
   assert.true! dashes.any?, 'the discard hint line is drawn'
   assert.true! conduit && conduit < dashes.min, 'the black line runs directly under the dashes'
+  mouse_x = game.tutorial_hand_x(2)
+  assert.true! prims[conduit][:w] <= (Main::RIGHT_PILE_X - mouse_x) - Main::CARD_W + 1, 'the black line stops at the edges of its objects'
   card_prims = prims.each_with_index.select { |pp, _i| pp.is_a?(Hash) && pp[:path].to_s.start_with?('nest_card_') }.map { |_pp, idx| idx }
   assert.true! card_prims.any? { |idx| idx > dashes.max }, 'the joined cards close over the line'
   # The Creep hint: the second slot's frame closes over its line too.

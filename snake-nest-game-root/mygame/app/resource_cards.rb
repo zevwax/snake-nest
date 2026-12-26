@@ -416,11 +416,15 @@ module SnakeNestResourceCards
     return if length <= 0
     ux = dx / length
     uy = dy / length
-    map_conduit({ x: from[0], y: from[1] }, { x: to[0], y: to[1] })
     start = [battle_link_reach(tip[:rect][2], tip[:rect][3], ux, uy), length / 2.0].min
     finish = [battle_link_reach(plate_w, plate_h, ux, uy), length / 2.0].min
     span = length - start - finish
     return if span <= 0
+    # The black conduit runs directly under the dashes, from the edge of one
+    # object to the edge of the other: neither the band nor the tiles ever
+    # paint over the interiors of the two joined objects.
+    map_conduit({ x: from[0] + (ux * start), y: from[1] + (uy * start) },
+                { x: from[0] + (ux * (start + span)), y: from[1] + (uy * (start + span)) })
     path = "#{SnakeNestMapScreen::MAP_ART}other/line/active/#{map_route_frame}.png"
     tiles = (span / SnakeNestMapScreen::TILE_DRAW_W).floor
     if tiles < 1
