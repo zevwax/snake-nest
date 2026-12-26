@@ -6646,6 +6646,46 @@ def test_tutorial_reveals_zones_and_gates_the_hand args, assert
   game.tutorial_battle_screen
 end
 
+
+# The lesson's hand and discard zones are pieces cut from the battle table
+# sprite, drawn at the very places they hold on the full table - not frames
+# the lesson invents for itself.
+def test_tutorial_hand_and_discard_zones_are_cut_from_the_table_sprite args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@difficulty, :tutorial)
+  game.instance_variable_set(:@equipped, [])
+  game.start_run
+  prims = args.outputs[:nest_scene].primitives
+  zone = lambda do |name|
+    prims.find { |p| p.is_a?(Hash) && p[:path].to_s.end_with?(name) }
+  end
+  args.outputs[:nest_scene].primitives.clear
+  game.tutorial_battle_screen
+  hand = zone.call('/table_hand_zone.png')
+  assert.true! !hand.nil?, 'the hand zone is the cut from the table sprite'
+  assert.equal! [470, 68, 450, 120], [hand[:x], hand[:y], hand[:w], hand[:h]]
+  assert.equal! nil, zone.call('/table_discard_zone.png'), 'no discard slot before its step'
+  assert.true! prims.none? { |p| p.is_a?(Hash) && p[:primitive_marker] == :border && p[:x] == 462 },
+               'the hand is no hand-drawn frame any more'
+  game.instance_variable_set(:@tutorial_step, :discard)
+  args.outputs[:nest_scene].primitives.clear
+  game.tutorial_battle_screen
+  discard = zone.call('/table_discard_zone.png')
+  assert.true! !discard.nil?, 'the discard zone is the cut from the table sprite'
+  assert.equal! [944, 68, 86, 120], [discard[:x], discard[:y], discard[:w], discard[:h]]
+  assert.true! prims.none? { |p| p.is_a?(Hash) && p[:primitive_marker] == :border && p[:x] == 936 },
+               'the discard slot is no hand-drawn frame any more'
+  game.instance_variable_set(:@tutorial_step, :free)
+  args.outputs[:nest_scene].primitives.clear
+  game.tutorial_battle_screen
+  enemy_discard = zone.call('/table_enemy_discard_zone.png')
+  enemy_hand = zone.call('/table_enemy_hand_zone.png')
+  assert.true! !enemy_discard.nil? && !enemy_hand.nil?, 'the opponent zones are cuts too'
+  assert.equal! [252, 530, 86, 120], [enemy_discard[:x], enemy_discard[:y], enemy_discard[:w], enemy_discard[:h]]
+  assert.equal! [362, 530, 450, 120], [enemy_hand[:x], enemy_hand[:y], enemy_hand[:w], enemy_hand[:h]]
+end
+
 def test_tutorial_winning_ends_the_hunt args, assert
   game = new_game
   game.tick args

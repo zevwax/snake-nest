@@ -708,12 +708,18 @@ module Main
   end
 
   # The black field and its zones, in the order the lesson introduces them.
+  # The hand and the discard slot are not drawn frames: they are cut from the
+  # battle table sprite itself (resources_5299979/table_sprite.png, the very
+  # picture a battle opens on), so a zone of the lesson looks like the zone
+  # of the table. The crops are the hand rectangle with its palm and the
+  # discard slot, 225x60 and 43x60 blueprint pixels, drawn at the same 2x
+  # places they occupy on the full sprite.
   def tutorial_table
-    border(HAND_LEFT - 6, PLAYER_HAND_Y - 6, HAND_RIGHT - HAND_LEFT + 12, CARD_H + 12, [0, 120, 120])
+    scene_primitives << { x: 470, y: 68, w: 450, h: 120, path: 'sprites/nest/resources_5299979/table_hand_zone.png', scale_quality_enum: 0 }
     battle_vertical_label(458, 72, 'HAND')
     if tutorial_step_at_least?(:discard)
+      scene_primitives << { x: 944, y: 68, w: 86, h: 120, path: 'sprites/nest/resources_5299979/table_discard_zone.png', scale_quality_enum: 0 }
       battle_vertical_label(930, 72, 'DISCARD')
-      border(RIGHT_PILE_X - 6, PLAYER_HAND_Y - 6, CARD_W + 12, CARD_H + 12, [0, 120, 120])
       pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', @discard.length, card_id(@discard[-1]), card_foil?(@discard[-1]), false, @discard[-1])
     end
     if tutorial_step_at_least?(:table)
@@ -732,6 +738,8 @@ module Main
   end
 
   def tutorial_enemy_table
+    scene_primitives << { x: 252, y: 530, w: 86, h: 120, path: 'sprites/nest/resources_5299979/table_enemy_discard_zone.png', scale_quality_enum: 0 }
+    scene_primitives << { x: 362, y: 530, w: 450, h: 120, path: 'sprites/nest/resources_5299979/table_enemy_hand_zone.png', scale_quality_enum: 0 }
     battle_vertical_label(338, 634, 'DISCARD', true)
     battle_vertical_label(810, 634, 'HAND', true)
     battle_vertical_label(812, 468, 'TABLE', true)
