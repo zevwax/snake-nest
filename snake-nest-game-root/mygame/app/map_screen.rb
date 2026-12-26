@@ -93,16 +93,17 @@ module SnakeNestMapScreen
     @map_tooltip_key = nil
     return unless @map
     map_warm_sprites
-    # Bottom to top: the conduit, the plates of the nodes, the animated lines,
-    # the symbols, the pawn and, over everything, the tooltip of the node under
-    # the cursor.
-    map_connectors
+    # Bottom to top: the routes - the black conduit of the one line
+    # template directly under its animated tiles, joining centre to
+    # centre - then the plates of the nodes and their symbols closing
+    # over the lines, the pawn and, over everything, the tooltip of the
+    # node under the cursor.
+    Main::MAP_EDGES.each do |from, destinations|
+      destinations.each { |to| map_route(from, to) if map_journey_before?(from, to) }
+    end
     blood = @map[:blood] || []
     Main::MAP_NODES.each do |key, node|
       map_node_box(node, key, blood.include?(key))
-    end
-    Main::MAP_EDGES.each do |from, destinations|
-      destinations.each { |to| map_route(from, to) if from.to_s < to.to_s }
     end
     available = map_open_nodes
     choosable = map_available
@@ -287,31 +288,23 @@ module SnakeNestMapScreen
     true
   end
 
-  # The route lines are the drop's animated tile repeated, never stretched. They
-  # start at the edge of a symbol and end at the edge of the next one, and each
-  # tile is one rotated sprite of the drop's own frame.
+  # The route lines are the drop's animated tile repeated, never stretched,
+  # one rotated sprite of the drop's own frame per tile, drawn by the one
+  # line template of the game between the centres of the two nodes, from
+  # the node the road leaves to the node it enters.
+  # The road is drawn once, from the node earlier in the journey to the
+  # node later - the nodes are listed door to door along the player's way -
+  # so the tiles stream in the direction of travel.
+  def map_journey_before?(one, two)
+    Main::MAP_NODES.keys.index(one) < Main::MAP_NODES.keys.index(two)
+  end
+
   def map_route(from, to)
     a = Main::MAP_NODES[from]
     b = Main::MAP_NODES[to]
-    dx = b[:x] - a[:x]
-    dy = b[:y] - a[:y]
-    length = Math.sqrt((dx * dx) + (dy * dy))
-    return if length <= 0
-    ux = dx / length
-    uy = dy / length
-    # The line starts at the edge of the symbol itself, not at the edge of the
-    # plate it stands on, and ends at the edge of the next symbol.
-    start = [map_symbol_reach(from, ux, uy), length / 2.0].min
-    finish = [map_symbol_reach(to, ux, uy), length / 2.0].min
-    span = length - start - finish
-    return if span < TILE_DRAW_W
     state = map_route_active?(from, to) ? 'active' : 'inactive'
-    frame = map_route_frame
-    path = "#{MAP_ART}other/line/#{state}/#{frame}.png"
-    (span / TILE_DRAW_W).floor.times do |index|
-      distance = start + ((index + 0.5) * TILE_DRAW_W)
-      map_line_tile(a[:x] + (ux * distance), a[:y] + (uy * distance), ux, uy, path)
-    end
+    path = "#{MAP_ART}other/line/#{state}/#{map_route_frame}.png"
+    line_link(a[:x], a[:y], b[:x], b[:y], path)
   end
 
   # tick_count is a Float in the player build, so the frame index is cut to a
@@ -321,22 +314,43 @@ module SnakeNestMapScreen
     ((tick / LINE_FRAME_TICKS).to_i % LINE_FRAMES).to_s.rjust(2, '0')
   end
 
-  # The dash is drawn horizontally in the drop and only ever turned within a
-  # quarter turn: a tile past 90 degrees comes out upside down, which reads as a
-  # mirrored and flipped dash. Folding the angle keeps the tile itself upright.
+  # The one line template of the game turns its tile exactly along the
+  # direction of travel: the sprite's own right side points from the first
+  # object to the second, whatever the compass says. There is no folding
+  # back to a quarter turn - a line running left carries its tiles turned
+  # through 180 degrees, and the dash of the drop still streams along the
+  # way from the first object to the second.
   def map_route_angle(ux, uy)
-    angle = Math.atan2(uy, ux) * 180.0 / Math::PI
-    angle -= 180 if angle > 90
-    angle += 180 if angle <= -90
-    angle
+    Math.atan2(uy, ux) * 180.0 / Math::PI
   end
 
-  # How far the symbol of a node reaches from its centre towards a direction:
-  # the rectangle of its own art, not the plate of the box.
-  def map_symbol_reach(key, ux, uy)
-    art = map_node_art(key)
-    width, height = Main::MAP_ART_SIZE[art] || Main::MAP_ART_SIZE_DEFAULT
-    [(width / 2.0) / ux.abs, (height / 2.0) / uy.abs].min
+  # The one line template of the whole game, on the map and in a battle
+  # alike: a black conduit drawn directly under the animated tiles, both
+  # running from the centre of the first object to the centre of the
+  # second, the tiles repeating - never stretched - and turned along the
+  # direction of travel from the first object to the second. The caller
+  # draws the line over everything but the two joined objects and closes
+  # it by drawing those two over the line again, so they alone stand
+  # above it.
+  def line_link(from_x, from_y, to_x, to_y, path)
+    dx = to_x - from_x
+    dy = to_y - from_y
+    length = Math.sqrt((dx * dx) + (dy * dy))
+    return if length <= 0
+    ux = dx / length
+    uy = dy / length
+    map_conduit({ x: from_x, y: from_y }, { x: to_x, y: to_y })
+    tiles = (length / TILE_DRAW_W).floor
+    if tiles < 1
+      # Two neighbours closer than one whole tile still earn their single
+      # dash, in the middle of the way, over the black conduit.
+      map_line_tile(from_x + (ux * length / 2.0), from_y + (uy * length / 2.0), ux, uy, path)
+    else
+      tiles.times do |index|
+        distance = (index + 0.5) * TILE_DRAW_W
+        map_line_tile(from_x + (ux * distance), from_y + (uy * distance), ux, uy, path)
+      end
+    end
   end
 
   def map_line_tile(cx, cy, ux, uy, path)
@@ -345,17 +359,6 @@ module SnakeNestMapScreen
                           w: TILE_DRAW_W, h: TILE_DRAW_H, angle: angle,
                           angle_anchor_x: 0.5, angle_anchor_y: 0.5,
                           path: path, scale_quality_enum: 0 }
-  end
-
-  # The conduit of the drop: one black band of 25 pixels between every pair of
-  # boxes, under all of them, so the plates read as one hive.
-  def map_connectors
-    Main::MAP_EDGES.each do |from, destinations|
-      destinations.each do |to|
-        next unless from.to_s < to.to_s
-        map_conduit(Main::MAP_NODES[from], Main::MAP_NODES[to])
-      end
-    end
   end
 
   # A :line primitive is one pixel wide whatever w says (the Line class has no

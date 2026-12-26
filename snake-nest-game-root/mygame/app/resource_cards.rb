@@ -398,51 +398,22 @@ module SnakeNestResourceCards
     tooltip_plate(x, y + h, w, h)
   end
 
-  # The line of a battle tooltip: the animated route line of the map joins the
-  # middle of the hovered card to the middle of the plate, by the map's own
-  # rules. The black conduit of the map runs under it from centre to centre;
-  # the bright tiles repeat - never stretched - between the edge of the card
-  # and the edge of the plate, folded upright like a route tile and turned
-  # the twenty-four frames of the drop at a hundred milliseconds each. The
-  # caller redraws the hovered card over the line and the plate closes over
-  # it, so the card and its plate are the only things above the line.
+  # The line of a battle tooltip: the one line template of the game joins
+  # the middle of the hovered card to the middle of the plate - the black
+  # conduit directly under the animated tiles, both centre to centre, the
+  # tiles turned along the way from the card to the plate and turned
+  # through the twenty-four frames of the drop at a hundred milliseconds
+  # each. The caller redraws the hovered card over the line and the plate
+  # closes over it, so the card and its plate are the only things above
+  # the line.
   def battle_tooltip_link(tip, plate_x, plate_y, plate_w, plate_h)
     return unless tip[:rect]
-    from = [tip[:rect][0] + tip[:rect][2] / 2.0, tip[:rect][1] + tip[:rect][3] / 2.0]
-    to = [plate_x + plate_w / 2.0, plate_y + plate_h / 2.0]
-    dx = to[0] - from[0]
-    dy = to[1] - from[1]
-    length = Math.sqrt((dx * dx) + (dy * dy))
-    return if length <= 0
-    ux = dx / length
-    uy = dy / length
-    start = [battle_link_reach(tip[:rect][2], tip[:rect][3], ux, uy), length / 2.0].min
-    finish = [battle_link_reach(plate_w, plate_h, ux, uy), length / 2.0].min
-    span = length - start - finish
-    return if span <= 0
-    # The black conduit runs directly under the dashes, from the edge of one
-    # object to the edge of the other: neither the band nor the tiles ever
-    # paint over the interiors of the two joined objects.
-    map_conduit({ x: from[0] + (ux * start), y: from[1] + (uy * start) },
-                { x: from[0] + (ux * (start + span)), y: from[1] + (uy * (start + span)) })
+    from_x = tip[:rect][0] + tip[:rect][2] / 2.0
+    from_y = tip[:rect][1] + tip[:rect][3] / 2.0
+    to_x = plate_x + plate_w / 2.0
+    to_y = plate_y + plate_h / 2.0
     path = "#{SnakeNestMapScreen::MAP_ART}other/line/active/#{map_route_frame}.png"
-    tiles = (span / SnakeNestMapScreen::TILE_DRAW_W).floor
-    if tiles < 1
-      # Two neighbours close enough for less than one whole tile still earn
-      # their single dash in the middle of the span, over the black conduit.
-      map_line_tile(from[0] + (ux * (start + span / 2.0)), from[1] + (uy * (start + span / 2.0)), ux, uy, path)
-    else
-      tiles.times do |index|
-        distance = start + ((index + 0.5) * SnakeNestMapScreen::TILE_DRAW_W)
-        map_line_tile(from[0] + (ux * distance), from[1] + (uy * distance), ux, uy, path)
-      end
-    end
-  end
-
-  # How far a rectangle reaches from its centre towards a direction: the
-  # rectangle of the card, or of the plate, as the map measures a symbol.
-  def battle_link_reach(w, h, ux, uy)
-    [(w / 2.0) / ux.abs, (h / 2.0) / uy.abs].min
+    line_link(from_x, from_y, to_x, to_y, path)
   end
 
   def resource_render_tooltip(tip)

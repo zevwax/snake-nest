@@ -1627,11 +1627,11 @@ def test_draw_deny_flash_never_needs_even args, assert
   assert.equal! true, game.draw_deny_flash?
 end
 
-def test_map_route_tiles_never_turn_past_a_quarter args, assert
+def test_map_route_tiles_follow_the_direction_of_travel args, assert
   game = new_game
   game.tick args
-  # The dash tile is drawn horizontally in the drop: a tile past 90 degrees is
-  # its own upside-down mirror. Every edge, in both directions, stays upright.
+  # The tile is turned exactly along the way from the first node to the
+  # second: no folding back to a quarter turn, in either direction.
   checked = 0
   Main::MAP_EDGES.each do |from, destinations|
     destinations.each do |to|
@@ -1642,20 +1642,21 @@ def test_map_route_tiles_never_turn_past_a_quarter args, assert
         dy = two[:y] - one[:y]
         length = Math.sqrt((dx * dx) + (dy * dy))
         angle = game.map_route_angle(dx / length, dy / length)
-        assert.true! angle <= 90.0001
-        assert.true! angle > -90.0001
+        expected = Math.atan2(dy, dx) * 180.0 / Math::PI
+        assert.true! (angle - expected).abs < 0.001
         checked += 1
       end
     end
   end
   assert.true! checked >= 14
-  # Straight right is level, straight left is folded back to level as well.
+  # Straight right is level; straight left is turned all the way round, so
+  # the dash still streams in the direction of travel.
   assert.equal! 0.0, game.map_route_angle(1.0, 0.0)
-  assert.equal! 0.0, game.map_route_angle(-1.0, 0.0)
-  # A line going left and up is the same tile as one going right and down, and
-  # both keep the dash of the drop pointing the same way.
-  assert.true! (game.map_route_angle(-0.8, 0.6) + 36.87).abs < 0.1
-  assert.true! (game.map_route_angle(0.8, -0.6) - game.map_route_angle(-0.8, 0.6)).abs < 0.001
+  assert.equal! 180.0, game.map_route_angle(-1.0, 0.0)
+  # Opposite ways of travel are half a turn apart, never folded together.
+  assert.true! (game.map_route_angle(-0.8, 0.6) - 143.13).abs < 0.1
+  assert.true! (game.map_route_angle(0.8, -0.6) + 36.87).abs < 0.1
+  assert.true! ((game.map_route_angle(0.8, -0.6) - game.map_route_angle(-0.8, 0.6)).abs - 180.0).abs < 0.001
   # Every tile of the drawn map obeys the same rule.
   game.new_location
   game.instance_variable_set(:@screen, :map)
@@ -1667,8 +1668,7 @@ def test_map_route_tiles_never_turn_past_a_quarter args, assert
   end
   assert.true! tiles.length > 5
   tiles.each do |tile|
-    assert.true! tile[:angle] <= 90.0001
-    assert.true! tile[:angle] > -90.0001
+    assert.true! tile[:angle].abs <= 180.0001
   end
 end
 
@@ -6924,7 +6924,7 @@ def test_tutorial_hint_lines_run_under_their_objects args, assert
   assert.true! dashes.any?, 'the discard hint line is drawn'
   assert.true! conduit && conduit < dashes.min, 'the black line runs directly under the dashes'
   mouse_x = game.tutorial_hand_x(2)
-  assert.true! prims[conduit][:w] <= (Main::RIGHT_PILE_X - mouse_x) - Main::CARD_W + 1, 'the black line stops at the edges of its objects'
+  assert.true! (prims[conduit][:w] - (Main::RIGHT_PILE_X - mouse_x)).abs < 0.01, 'the black line joins the centres of its objects'
   card_prims = prims.each_with_index.select { |pp, _i| pp.is_a?(Hash) && pp[:path].to_s.start_with?('nest_card_') }.map { |_pp, idx| idx }
   assert.true! card_prims.any? { |idx| idx > dashes.max }, 'the joined cards close over the line'
   # The Creep hint: the second slot's frame closes over its line too.
@@ -6947,6 +6947,36 @@ def test_tutorial_hint_lines_run_under_their_objects args, assert
   dashes = dash_indexes.call
   finish = prims.index { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('finish_frame.png') }
   assert.true! dashes.any? && finish && finish > dashes.max, 'Finish stands over the line to the pointer'
+end
+
+def test_tutorial_hint_hides_while_the_mouse_flies_back args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@difficulty, :tutorial)
+  game.instance_variable_set(:@equipped, [])
+  game.start_run
+  game.instance_variable_set(:@tutorial_step, :discard)
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count - 1000)
+  game.instance_variable_set(:@discard, [{ id: 'mouse', foil: false }])
+  prims = args.outputs[:nest_scene].primitives
+  mouse = args.inputs.mouse
+  mx = game.tutorial_hand_x(2)
+  mouse.buttons.left.down = TestClick.new(mx + 10, Main::PLAYER_HAND_Y + 10)
+  prims.clear
+  game.tutorial_battle_screen
+  assert.true! !!game.instance_variable_get(:@drag), 'the Mouse is picked up out of the tutorial hand'
+  mouse.buttons.left.down = nil
+  mouse.buttons.left.up = TestClick.new(200, 200)
+  prims.clear
+  game.tutorial_battle_screen
+  assert.true! !!game.instance_variable_get(:@return_drag), 'let go away from the discard, the Mouse flies back'
+  prims.clear
+  game.tutorial_battle_screen
+  phantom = prims.any? { |pp| pp.is_a?(Hash) && pp[:path].to_s.start_with?('nest_card_') && pp[:x] == mx && pp[:y] == Main::PLAYER_HAND_Y }
+  dashes = prims.any? { |pp| pp.is_a?(Hash) && pp[:path].to_s.include?('/line/active/') }
+  assert.equal! false, phantom, 'no phantom Mouse waits in the hand while the real one flies back'
+  assert.equal! false, dashes, 'the hint line rests while the card flies back'
+  mouse.buttons.left.up = nil
 end
 
 def test_tutorial_winning_ends_the_hunt args, assert
@@ -10999,19 +11029,16 @@ def test_a_hovered_card_is_joined_to_the_battle_plate_by_the_map_line args, asse
   black = prims.find { |p| p[:path] == :solid && p[:h] == SnakeNestMapScreen::CONNECTOR_WIDTH && (p[:w] - length).abs < 0.01 }
   assert.true! !!black, 'the black line of the map joins the two centres'
   assert.equal! [0, 0, 0], [black[:r], black[:g], black[:b]]
-  # The bright tiles repeat between the edges, never stretched, at the size
-  # and in the frame of the map.
-  reach = lambda { |w, h| [(w / 2.0) / ux.abs, (h / 2.0) / uy.abs].min }
-  start = [reach.call(Main::CARD_W, Main::CARD_H), length / 2.0].min
-  finish = [reach.call(plate[2], plate[3]), length / 2.0].min
-  span = length - start - finish
+  # The bright tiles repeat between the centres, never stretched, at the
+  # size and in the frame of the map, turned along the way from the card
+  # to the plate.
   tiles = prims.select { |p| p[:path].to_s.include?('other/line/active/') }
-  assert.equal! (span / SnakeNestMapScreen::TILE_DRAW_W).floor, tiles.length, 'the tiles repeat along the span'
+  assert.equal! (length / SnakeNestMapScreen::TILE_DRAW_W).floor, tiles.length, 'the tiles repeat along the whole way between the centres'
   assert.true! tiles.all? { |p| p[:w] == SnakeNestMapScreen::TILE_DRAW_W && p[:h] == SnakeNestMapScreen::TILE_DRAW_H }, 'every tile keeps the size of the map'
   assert.equal! "#{SnakeNestMapScreen::MAP_ART}other/line/active/#{game.map_route_frame}.png", tiles.first[:path]
-  assert.equal! game.map_route_angle(ux, uy), tiles.first[:angle], 'the tile is folded upright like a route tile'
-  first_centre = start + SnakeNestMapScreen::TILE_DRAW_W / 2.0
-  assert.true! (tiles.first[:x] - (from[0] + ux * first_centre - SnakeNestMapScreen::TILE_DRAW_W / 2.0)).abs < 0.01, 'the first tile stands at the edge of the card'
+  assert.equal! game.map_route_angle(ux, uy), tiles.first[:angle], 'the tile points along the way from the card to the plate'
+  first_centre = SnakeNestMapScreen::TILE_DRAW_W / 2.0
+  assert.true! (tiles.first[:x] - (from[0] + ux * first_centre - SnakeNestMapScreen::TILE_DRAW_W / 2.0)).abs < 0.01, 'the first tile stands half a tile from the centre of the card'
   # Over everything but the pair: black under the tiles, the hovered card
   # redrawn over the tiles, the plate of the tooltip over the card.
   black_i = prims.index(black)

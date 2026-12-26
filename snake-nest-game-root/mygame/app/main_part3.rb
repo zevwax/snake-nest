@@ -902,7 +902,8 @@ module Main
         battle_vertical_label(240, 72, 'SIDE DECK', false, true, alpha)
         battle_vertical_label(350, 72, 'MAIN DECK', false, true, alpha)
         pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', visible_main_deck_count(@draw.length, false), nil, false, false, nil, alpha)
-        card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_player)
+        # The side Mouse is gone from its pile while it is dragged or flying back.
+        card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_player) unless drag_origin?(:offline_side_deck, 0) || drag_origin?(:online_side_deck, 0)
       end
     end
     tutorial_enemy_table if tutorial_enemy_shown?
@@ -966,7 +967,10 @@ module Main
   # has been stuck for a second: the Mouse to the discard slot while it is
   # pitched, the Creep (or the ROCK) to the second slot of the table.
   def tutorial_links
-    return if @drag
+    # While a card is dragged or flying back to its slot the hint rests:
+    # redrawing the joined card over the line would leave a phantom copy
+    # in the hand for the returning card to land on.
+    return if @drag || @return_drag
     return unless @tutorial_at && Kernel.tick_count - @tutorial_at >= TUTORIAL_HINT_WAIT
     if @tutorial_step == :discard
       index = @hand.index { |entry| card_id(entry) == 'mouse' }
@@ -1079,7 +1083,7 @@ module Main
     # points at closes over the dashes, the way the plate closes over a
     # tooltip line in a battle. The hint lines follow the same rule at the
     # very end of the screen, redrawn over their two objects.
-    if @tutorial_step == :play && !phase_draw_choice? && !battle_busy? && !@drag
+    if @tutorial_step == :play && !phase_draw_choice? && !battle_busy? && !@drag && !@return_drag
       mouse = @args.inputs.mouse
       fx, fy, fw, fh = tutorial_finish_rect
       battle_tooltip_link({ rect: [mouse.x, mouse.y, 1, 1] }, fx, fy, fw, fh)
