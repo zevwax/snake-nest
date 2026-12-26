@@ -31,6 +31,7 @@ module SnakeNestLocalization
     'BALLAST - This card cannot be sacrificed.' => 'БАЛЛАСТ - Эту карту нельзя принести в жертву.',
     'HACKER - Link your email to kill this card and protect your Snake Nest account. BALLAST - This card cannot be sacrificed.' => 'ХАКЕР - Введите почту, чтобы убить карту. БАЛЛАСТ - Эту карту нельзя принести в жертву.',
     'We sent your password to: %{email}' => 'Мы отправили ваш пароль на эл. почту: %{email}',
+    'Players online: %{count}' => 'Игроков онлайн: %{count}',
     'Name:' => 'Имя:', 'CHECK' => 'ПРОВЕРИТЬ',
     'Email:' => 'Почта:', 'Username:' => 'Имя:', 'Password:' => 'Пароль:',
     'Have an account? Sign in' => 'Есть аккаунт? Войти', "Don't have an account? Sign up" => 'Нет аккаунта? Регистрация',

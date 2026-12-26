@@ -92,4 +92,47 @@ module SnakeNestRelease
     label(centre, BANNER_Y + 34, 'CLICK TO DOWNLOAD', 9, [0, 150, 150], 1)
     $gtk.openurl(@release_url) if @release_url && hit?(BANNER_X, BANNER_Y, BANNER_W, BANNER_H)
   end
+
+  # How many players hold a live account lease right now: the left end of the
+  # same row the profile badge hangs on the right end of. The menu polls it
+  # while it is up; a failed check keeps the last known number and stays
+  # silent, because the counter is decoration, not a gate.
+  PLAYERS_ONLINE_X = 24
+  PLAYERS_ONLINE_Y = 601
+
+  def players_online_refresh
+    return if @players_online_request
+    @players_online_request = DR.http_post_body("#{SnakeNestAccount::AUTH_ROOT}/rest/v1/rpc/snake_nest_players_online", '{}',
+      account_headers + ['Content-Length: 2'])
+    @players_online_started = Kernel.tick_count
+  end
+
+  def players_online_update
+    if @players_online_request
+      if @players_online_request[:complete]
+        request = @players_online_request
+        @players_online_request = nil
+        if request[:http_response_code] == 200
+          begin
+            data = DR.parse_json(request[:response_data].to_s)
+            @players_online = data['online'].to_i if data.is_a?(Hash) && data['online'].is_a?(Numeric)
+          rescue StandardError
+            # Keep the last known count on a malformed answer.
+          end
+        end
+        @players_online_next = Kernel.tick_count + 600
+      elsif Kernel.tick_count - @players_online_started.to_i > 1200
+        @players_online_request = nil
+        @players_online_next = Kernel.tick_count + 600
+      end
+    elsif [:menu, :sn_menu].include?(@screen) && Kernel.tick_count >= (@players_online_next || 0)
+      players_online_refresh
+    end
+  end
+
+  def players_online_label
+    return if @players_online.nil?
+    text = translate('Players online: %{count}').gsub('%{count}', @players_online.to_s)
+    label(PLAYERS_ONLINE_X, PLAYERS_ONLINE_Y, text, 12, [0, 170, 170], 0)
+  end
 end

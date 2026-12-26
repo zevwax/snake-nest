@@ -282,6 +282,7 @@ module Main
     profile_menu
     password_reminder
     release_banner
+    players_online_label
   end
 
   # A signed-in player who clicks the SN crumb lands here instead of the sign-in

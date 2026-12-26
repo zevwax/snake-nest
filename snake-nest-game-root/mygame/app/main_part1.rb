@@ -139,6 +139,7 @@ module Main
     progress_cloud_poll if @progress_request
     progress_apply_loaded if @progress_needs_apply
     release_update
+    players_online_update
     playtime_tick
     voucher_tick
     voucher_top_tick

@@ -11514,3 +11514,34 @@ def test_video_modes_reach_the_engine_even_when_dr_denies_the_window_calls args,
     end
   end
 end
+
+def test_players_online_is_polled_on_the_menu_and_drawn_there args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@players_online, nil)
+  game.instance_variable_set(:@screen, :menu)
+  args.outputs[:nest_scene].primitives.clear
+  game.menu
+  assert.equal! 0, args.outputs[:nest_scene].primitives.count { |p| p.is_a?(Hash) && p[:semantic_text].to_s.start_with?('Players online') },
+                'no counter is pretended before the first answer'
+  game.instance_variable_set(:@players_online_request, { complete: true, http_response_code: 200, response_data: '{"online":7}' })
+  game.instance_variable_set(:@players_online_started, Kernel.tick_count)
+  game.players_online_update
+  assert.equal! 7, game.instance_variable_get(:@players_online)
+  assert.equal! nil, game.instance_variable_get(:@players_online_request)
+  args.outputs[:nest_scene].primitives.clear
+  game.menu
+  assert.true! args.outputs[:nest_scene].primitives.any? { |p| p.is_a?(Hash) && p[:semantic_text] == 'Players online: 7' }
+  # A failed poll keeps the last known number instead of blanking the counter.
+  game.instance_variable_set(:@players_online_request, { complete: true, http_response_code: 500, response_data: '' })
+  game.players_online_update
+  assert.equal! 7, game.instance_variable_get(:@players_online)
+  # Away from the menu nothing is asked for.
+  game.instance_variable_set(:@screen, :battle)
+  game.instance_variable_set(:@players_online_next, 0)
+  game.instance_variable_set(:@players_online_started, nil)
+  game.players_online_update
+  assert.equal! nil, game.instance_variable_get(:@players_online_started), 'no poll away from the menu'
+  # The Russian menu reads the same counter in Russian.
+  assert.equal! 'Игроков онлайн: %{count}', SnakeNestLocalization::RU['Players online: %{count}']
+end
