@@ -1060,9 +1060,21 @@ module Main
   # Keep render-target identities stable while the origin is hidden. DragonRuby
   # may display a target from the previous frame before its new contents are
   # ready; shifting every subsequent index makes neighbours flash incorrectly.
-  def reserve_drag_render_slot?(kind, index)
+  def reserve_drag_render_slot?(kind, index, fixed_target = nil)
     return false unless drag_origin?(kind, index)
     d = @drag || @return_drag
+    # A board lane draws into its own named target (player_lane_N), never into
+    # the shared counter sequence the hand, decks and vouchers draw into.
+    # Reserving a counter slot for a dragged board card shifted every card
+    # after it by one target for the whole drag and return, so the hand
+    # flashed its neighbours' faces for a frame when the card landed back
+    # in its lane. A lane keeps its own name instead, and the counter never
+    # moves. Online passes the symbol itself: its index is the logical lane,
+    # the name is the visual one.
+    if fixed_target || kind == :offline_board || kind == :online_board
+      d[:render_index] = fixed_target || :"player_lane_#{index}"
+      return true
+    end
     @card_index ||= 0
     d[:render_index] = @card_index
     @card_index += 1
@@ -1729,7 +1741,7 @@ module Main
       u = me['board'][lane]
       if u
         begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving && !phase_draw_choice?
-        unless reserve_drag_render_slot?(:online_board, lane)
+        unless reserve_drag_render_slot?(:online_board, lane, :"player_lane_#{i}")
           offset = online_attack_offset(:me, lane)
           card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u, :"player_lane_#{i}", u)
         end
@@ -1746,7 +1758,7 @@ module Main
       u = me['board'][lane]
       if u
         begin_card_drag(:online_board, lane, u['id'], x, PLAYER_ROW_Y, CARD_W, CARD_H, true) if my_turn && !@net_request && !@net_leaving && !phase_draw_choice?
-        unless reserve_drag_render_slot?(:online_board, lane)
+        unless reserve_drag_render_slot?(:online_board, lane, :"player_lane_#{i}")
           offset = online_attack_offset(:me, lane)
           card(x, PLAYER_ROW_Y + offset, u['id'], true, false, CARD_W, CARD_H, u['hp'], offset == 0, nil, dice_pending?(:me, lane, true) ? nil : u, :"player_lane_#{i}", u)
         end

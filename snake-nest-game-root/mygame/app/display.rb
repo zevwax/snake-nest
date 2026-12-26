@@ -104,7 +104,9 @@ module SnakeNestDisplay
     sources.each do |source|
       next unless source
       [:render_scale, :applied_scale, :native_scale].each do |name|
-        next unless source.respond_to?(name)
+        # DR delegates to the runtime by method_missing, so respond_to? lies
+        # for its readers exactly as it did for the window setters: call and
+        # let the rescue absorb a source without the reader.
         value = begin
           source.public_send(name)
         rescue StandardError
@@ -162,9 +164,14 @@ module SnakeNestDisplay
     step ? (step * 100).round : 0
   end
 
+  # The engine entry points are reached through DR, which delegates to the
+  # runtime by method_missing: DR does not answer respond_to? for them until
+  # they have been called once, so a respond_to? guard here silently skips
+  # every call in a real build while the headless stand-in happened to answer.
+  # Call first and let the rescue absorb a platform without the function.
   def video_call(name, *params)
     dr = display_dr_module
-    return false unless dr && dr.respond_to?(name)
+    return false unless dr
     dr.public_send(name, *params)
     true
   rescue StandardError
@@ -205,10 +212,9 @@ module SnakeNestDisplay
   # actually renders at decides the step: if it is not on the grid, the ceiling
   # drops to the largest step that still fits.
   def display_apply_cap(desired)
-    return unless DR.respond_to?(:set_hd_max_scale)
     @pixel_perfect_cap = desired
-    DR.set_hd_max_scale desired
-    DR.set_hd_letterbox true if desired > 0 && DR.respond_to?(:set_hd_letterbox)
+    video_call(:set_hd_max_scale, desired)
+    video_call(:set_hd_letterbox, true) if desired > 0
     return if desired.zero?
     actual = display_render_scale
     return if actual.nil? || pixel_perfect_step_for(actual)
@@ -216,7 +222,7 @@ module SnakeNestDisplay
     capped = lower && pixel_perfect_step_for(lower)
     return if capped.nil? || capped >= desired
     @pixel_perfect_cap = capped
-    DR.set_hd_max_scale capped
+    video_call(:set_hd_max_scale, capped)
   end
 
   def toggle_pixel_perfect(args = nil)

@@ -499,7 +499,7 @@ module Main
       end
       if @player[i]
         begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) unless battle_busy? || phase_draw_choice?
-        unless reserve_drag_render_slot?(:offline_board, i)
+        unless reserve_drag_render_slot?(:offline_board, i, :"player_lane_#{i}")
           offset = attack_offset(:player, i)
           card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry], dice_pending?(:player, i) ? nil : @player[i], :"player_lane_#{i}", @player[i])
         end
@@ -510,7 +510,7 @@ module Main
       next unless u
       x = board_lane_x(i)
       begin_card_drag(:offline_board, i, u[:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, u[:foil]) unless battle_busy? || phase_draw_choice?
-      unless reserve_drag_render_slot?(:offline_board, i)
+      unless reserve_drag_render_slot?(:offline_board, i, :"player_lane_#{i}")
         offset = attack_offset(:player, i)
         card(x, PLAYER_ROW_Y + offset, u[:id], u[:foil], false, CARD_W, CARD_H, u[:hp], offset == 0, u[:entry], dice_pending?(:player, i) ? nil : u, :"player_lane_#{i}", u)
       end
@@ -528,7 +528,15 @@ module Main
     flying = hand_drop_flight_index
     @hand.each_with_index do |entry, i|
       # The card the turn draws is drawn by its own flight until it lands.
-      next if flying && i == flying
+      if flying && i == flying
+        # Its flight draws into a fixed target, but the slot still owns this
+        # counter slot: not counting it would hand the index to the next card
+        # drawn this frame, and the hand would shift back with a flash when
+        # the flight lands.
+        @card_index ||= 0
+        @card_index += 1
+        next
+      end
       x = hand_card_x(i, @hand.length)
       id = card_id(entry)
       foil = card_foil?(entry)
@@ -828,7 +836,7 @@ module Main
       end
       if @player[i]
         begin_card_drag(:offline_board, i, @player[i][:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, @player[i][:foil]) if @tutorial_step == :free && !battle_busy? && !phase_draw_choice?
-        unless reserve_drag_render_slot?(:offline_board, i)
+        unless reserve_drag_render_slot?(:offline_board, i, :"player_lane_#{i}")
           offset = attack_offset(:player, i)
           card(x, PLAYER_ROW_Y + offset, @player[i][:id], @player[i][:foil], false, CARD_W, CARD_H, @player[i][:hp], offset == 0, @player[i][:entry], dice_pending?(:player, i) ? nil : @player[i], :"player_lane_#{i}", @player[i])
         end
@@ -839,7 +847,7 @@ module Main
       next unless u
       x = board_lane_x(i)
       begin_card_drag(:offline_board, i, u[:id], x, PLAYER_ROW_Y, CARD_W, CARD_H, u[:foil]) if @tutorial_step == :free && !battle_busy? && !phase_draw_choice?
-      unless reserve_drag_render_slot?(:offline_board, i)
+      unless reserve_drag_render_slot?(:offline_board, i, :"player_lane_#{i}")
         offset = attack_offset(:player, i)
         card(x, PLAYER_ROW_Y + offset, u[:id], u[:foil], false, CARD_W, CARD_H, u[:hp], offset == 0, u[:entry], dice_pending?(:player, i) ? nil : u, :"player_lane_#{i}", u)
       end
@@ -858,7 +866,11 @@ module Main
     end
     flying = hand_drop_flight_index
     @hand.each_with_index do |entry, i|
-      next if flying && i == flying
+      if flying && i == flying
+        @card_index ||= 0
+        @card_index += 1
+        next
+      end
       card(tutorial_hand_x(i), PLAYER_HAND_Y, card_id(entry), card_foil?(entry), false, CARD_W, CARD_H, nil, true, entry) unless reserve_drag_render_slot?(:offline_hand, i)
     end
     render_hand_drop

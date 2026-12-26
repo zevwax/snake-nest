@@ -3867,7 +3867,7 @@ end
 def test_drag_render_slot_is_reserved_for_each_card_context args, assert
   game = new_game
   game.tick args
-  [:reserve, :equipped, :offline_hand, :offline_board, :online_hand, :online_board, :bonus_pool, :bonus_slot].each do |kind|
+  [:reserve, :equipped, :offline_hand, :online_hand, :bonus_pool, :bonus_slot].each do |kind|
     game.instance_variable_set(:@drag, { kind: kind, index: 1, id: 'alpha' })
     game.instance_variable_set(:@card_index, 5)
     assert.equal! false, game.reserve_drag_render_slot?(kind, 2)
@@ -3876,6 +3876,24 @@ def test_drag_render_slot_is_reserved_for_each_card_context args, assert
     assert.equal! 5, game.instance_variable_get(:@drag)[:render_index]
     assert.equal! 6, game.instance_variable_get(:@card_index)
   end
+  # A board lane draws into its own named target, so the drag reserves that
+  # name and leaves the shared counter alone: taking one would shift every
+  # card drawn after the lane (the whole hand) by one target for the drag.
+  [:offline_board, :online_board].each do |kind|
+    game.instance_variable_set(:@drag, { kind: kind, index: 1, id: 'alpha' })
+    game.instance_variable_set(:@card_index, 5)
+    assert.equal! false, game.reserve_drag_render_slot?(kind, 2)
+    assert.equal! true, game.reserve_drag_render_slot?(kind, 1)
+    assert.equal! :player_lane_1, game.instance_variable_get(:@drag)[:render_index]
+    assert.equal! 5, game.instance_variable_get(:@card_index), 'a lane drag must not move the hand targets'
+  end
+  # Online passes the visual lane name itself: the reserved index is the
+  # logical lane, the target is named for where the card stands.
+  game.instance_variable_set(:@drag, { kind: :online_board, index: 2, id: 'alpha' })
+  game.instance_variable_set(:@card_index, 5)
+  assert.equal! true, game.reserve_drag_render_slot?(:online_board, 2, :player_lane_5)
+  assert.equal! :player_lane_5, game.instance_variable_get(:@drag)[:render_index]
+  assert.equal! 5, game.instance_variable_get(:@card_index)
 end
 
 def test_click_without_moving_draws_one_last_frame args, assert
@@ -11358,4 +11376,141 @@ def test_the_snow_drifts_with_the_camera_and_never_stutters args, assert
   frozen = game.snow_flakes(240).map { |flake| flake[:x] }
   again = game.snow_flakes(240).map { |flake| flake[:x] }
   assert.equal! frozen, again
+end
+
+
+def test_board_card_drag_and_return_leave_every_hand_target_where_it_was args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.start_battle
+  400.times { game.update_battle_animation }
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@hand_drop_flight, nil)
+  game.instance_variable_set(:@phase_draw_choice, false)
+  game.instance_variable_set(:@tutorial, nil)
+  game.instance_variable_set(:@discard, [])
+  game.instance_variable_set(:@hand, [{ id: 'snake' }, { id: 'alpha' }, { id: 'poison' }, { id: 'siren' }])
+  game.instance_variable_set(:@player, [game.make_unit('snake'), nil, game.make_unit('alpha'), nil, nil, nil])
+  game.instance_variable_set(:@enemy, [game.make_unit('poison'), nil, nil, nil, nil, nil])
+  # The driven frames advance the shared tick clock; other tests read frames
+  # off its absolute value, so the clock goes back when the drag is done.
+  tick_backup = $shim_tick_count
+  begin
+  log = []
+  probe = Module.new do
+    define_method(:card) do |*a, &blk|
+      before = instance_variable_get(:@card_index)
+      r = super(*a, &blk)
+      log << [a[1], a[2], a[11], before]
+      r
+    end
+  end
+  game.singleton_class.prepend(probe)
+  mouse = args.inputs.mouse
+  hand_row = lambda do
+    args.outputs.clear
+    game.tick args
+    rows = log.select { |e| e[0] == Main::PLAYER_HAND_Y }.map { |e| [e[1], e[2].nil? ? e[3] : e[2]] }
+    log.clear
+    mouse.buttons.left.down = nil
+    mouse.buttons.left.up = nil
+    rows.sort_by { |(_id, target)| target.is_a?(Integer) ? target : 999 }
+  end
+  step_frame = lambda do |label, baseline|
+    $shim_tick_count = ($shim_tick_count || 0) + 1
+    snap = hand_row.call
+    assert.equal! baseline, snap, "hand targets moved on frame #{label}"
+  end
+  baseline = hand_row.call
+  assert.equal! [['snake', 0], ['alpha', 1], ['poison', 2], ['siren', 3], ['mouse', :side_player]], baseline
+  bx = game.board_lane_x(0) + 10
+  by = Main::PLAYER_ROW_Y + 10
+  mouse.x = bx; mouse.y = by
+  mouse.buttons.left.down = TestClick.new(bx, by)
+  step_frame.call('press', baseline)
+  mouse.x = 300; mouse.y = 620
+  step_frame.call('drag1', baseline)
+  step_frame.call('drag2', baseline)
+  mouse.buttons.left.up = TestClick.new(300, 620)
+  step_frame.call('release', baseline)
+  26.times { |i| step_frame.call("return#{i}", baseline) }
+  ensure
+    $shim_tick_count = tick_backup
+  end
+end
+
+def test_a_flying_drawn_card_keeps_its_hand_slot_counter args, assert
+  game = new_game
+  game.tick args
+  game.start_run
+  game.start_battle
+  400.times { game.update_battle_animation }
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@hand_drop_flight, nil)
+  game.instance_variable_set(:@phase_draw_choice, false)
+  game.instance_variable_set(:@tutorial, nil)
+  game.instance_variable_set(:@discard, [])
+  game.instance_variable_set(:@hand, [{ id: 'snake' }, { id: 'alpha' }, { id: 'poison' }, { id: 'siren' }])
+  game.instance_variable_set(:@player, [game.make_unit('snake'), nil, nil, nil, nil, nil])
+  game.instance_variable_set(:@enemy, [nil, nil, nil, nil, nil, nil])
+  game.instance_variable_set(:@card_index, 0)
+  game.battle_screen
+  landed = game.instance_variable_get(:@card_index)
+  assert.true! landed > 0, 'the hand drew its cards'
+  game.instance_variable_set(:@hand_drop_flight, { source: :main, entry: { id: 'alpha' }, x: 100, y: 120, elapsed: 0 })
+  game.instance_variable_set(:@card_index, 0)
+  game.battle_screen
+  assert.equal! landed, game.instance_variable_get(:@card_index),
+                'the flying card slot still owns its counter slot, or the cards after the hand shift at landing'
+end
+
+def test_video_modes_reach_the_engine_even_when_dr_denies_the_window_calls args, assert
+  game = new_game
+  game.tick args
+  dr = Object.const_get(:DR)
+  calls = []
+  window_methods = [:set_window_size, :set_window_fullscreen, :set_hd_max_scale, :set_hd_letterbox]
+  saved = {}
+  (window_methods + [:respond_to?]).each do |name|
+    begin
+      saved[name] = dr.method(name)
+    rescue NameError
+      saved[name] = nil
+    end
+  end
+  dr.define_singleton_method(:set_window_size) { |w, h| calls << [:size, w, h] }
+  dr.define_singleton_method(:set_window_fullscreen) { |on| calls << [:fullscreen, on] }
+  dr.define_singleton_method(:set_hd_max_scale) { |v| calls << [:hd_max, v] }
+  dr.define_singleton_method(:set_hd_letterbox) { |v| calls << [:letterbox, v] }
+  saved_respond = saved[:respond_to?]
+  dr.define_singleton_method(:respond_to?) do |name, include_private = false|
+    window_methods.include?(name.to_sym) ? false : saved_respond.call(name, include_private)
+  end
+  begin
+    game.instance_variable_set(:@args, args)
+    # In the shipped engine DR delegates by method_missing and answers false
+    # to respond_to? for these entry points until they were called once: a
+    # respond_to? guard skipped every call, and the settings changed nothing.
+    assert.equal! true, game.apply_video_mode(:window_3x, args)
+    assert.equal! [[:fullscreen, false], [:size, 1920, 1080], [:hd_max, 150], [:letterbox, true]], calls
+    calls.clear
+    assert.equal! true, game.apply_video_mode(:fullscreen, args)
+    assert.equal! [[:fullscreen, true], [:hd_max, 0]], calls
+  ensure
+    (window_methods + [:respond_to?]).each do |name|
+      if saved[name]
+        dr.define_singleton_method(name, &saved[name].to_proc)
+      else
+        begin
+          dr.singleton_class.send(:undef_method, name)
+        rescue NameError
+        end
+      end
+    end
+  end
 end
