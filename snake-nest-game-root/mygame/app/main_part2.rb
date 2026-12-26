@@ -1144,7 +1144,8 @@ module Main
     unless moved
       # A plain press on the deck pile opens the whole main deck - except in
       # the draw of the turn, where the press belongs to taking the card.
-      if d[:kind] == :offline_main_deck && @screen == :battle && !phase_draw_choice? && @run_deck && !@run_deck.empty?
+      if d[:kind] == :offline_main_deck && @screen == :battle && !phase_draw_choice? && @draw && !@draw.empty?
+        @deck_view_source = :main
         switch_screen(:run_deck_view)
         return true
       end
@@ -1832,26 +1833,23 @@ module Main
     label(640, 95, 'Select at least one voucher for the hunt deck.', 14, [0, 150, 150], 1) if @equipped.empty?
   end
 
-  # The main deck laid out full-screen: every card of the hunt deck, page by
-  # page. Pressing the deck pile on the table - at any moment but the draw of
-  # the turn, when the press belongs to the draw - opens it, and so does the
-  # deck at the foot of the choice of three. The standard back button above
-  # returns to the screen it was opened from.
+  # The deck laid out full-screen in one row: the cards that remain in the
+  # main deck when its pile is pressed on the table - at any moment but the
+  # draw of the turn, when the press belongs to the draw - or every card of
+  # the hunt deck when its pile is pressed on the map or at the foot of the
+  # choice. The row is centred on the screen, pressed together when the deck
+  # is long, and every card answers the pointer with its tooltip like a card
+  # anywhere else. The standard back button above returns to the screen it
+  # was opened from.
   def run_deck_view_screen
-    label(640, 690, 'MAIN DECK', 20, [0, 220, 220], 1)
-    entries = @run_deck || []
-    per_page = 24
-    pages = [((entries.length - 1) / per_page).to_i, 0].max
-    @run_deck_page ||= 0
-    @run_deck_page = [[@run_deck_page, 0].max, pages].min
-    entries[@run_deck_page * per_page, per_page].to_a.each_with_index do |entry, n|
-      x = 55 + (n % 8) * 152
-      y = 400 - (n / 8) * 165
-      card(x, y, card_id(entry), card_foil?(entry), false, CARD_W, CARD_H, nil, false, entry)
+    entries = @deck_view_source == :hunt ? (@run_deck || []) : (@draw || [])
+    label(640, 690, @deck_view_source == :hunt ? 'HUNT DECK' : 'MAIN DECK', 20, [0, 220, 220], 1)
+    count = entries.length
+    spacing = count > 1 ? [1140.0 / (count - 1), CARD_W + 40].min : 0
+    start_x = (640 - ((count - 1) * spacing + CARD_W) / 2.0).round
+    entries.each_with_index do |entry, index|
+      card(start_x + (index * spacing).round, 360 - CARD_H / 2, card_id(entry), card_foil?(entry), false, CARD_W, CARD_H, nil, true, entry)
     end
-    label(640, 600, "#{@run_deck_page + 1} / #{pages + 1}", 14, [0, 150, 150], 1)
-    @run_deck_page -= 1 if button(215, 585, 150, 45, 'PREV', @run_deck_page > 0)
-    @run_deck_page += 1 if button(915, 585, 150, 45, 'NEXT', @run_deck_page < pages)
   end
 
   # The vouchers of the hunt that a defeat would take: the ones staked from

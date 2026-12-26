@@ -93,8 +93,10 @@ module SnakeNestBattleFx
     y = art_grid(y)
     base = @render_enemy_card ? 180 : 0
     if flip.to_f > 0.001
-      scene_primitives << { x: x, y: y, w: w, h: h, path: name,
-        angle: base + 180 * flip.to_f, r: tint[0], g: tint[1], b: tint[2] }
+      # The flip is the same planar turn as before, but projected: the hover
+      # tilt of the player's cards applies here too, so an opposing card
+      # turns in three dimensions exactly like a card of one's own.
+      draw_card_perspective(name, x, y, w, h, tilt[0], tilt[1], tint, Math::PI * flip.to_f)
     elsif tilt[2] < 0.001
       scene_primitives << { x: x, y: y, w: w, h: h, path: name, angle: base,
         r: tint[0], g: tint[1], b: tint[2] }

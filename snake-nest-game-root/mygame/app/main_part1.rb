@@ -37,8 +37,9 @@ module Main
   PLAYER_HAND_Y = 58
   ENEMY_HAND_Y = 520
   SIDE_PILE_X = 252
-  # The offline duelist has no rank and no nickname: it is simply the nest.
-  ENEMY_NAME = 'snake_nest'
+  # The offline duelist has no rank and no nickname: it is Snake Nest, a
+  # match participant's name, never localized.
+  ENEMY_NAME = 'Snake Nest'
   LEFT_PILE_X = 360
   RIGHT_PILE_X = 942
   ENEMY_DISCARD_X = 252

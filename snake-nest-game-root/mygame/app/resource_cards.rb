@@ -7,11 +7,11 @@ module SnakeNestResourceCards
   CARD_ART_PACK = { 'mouse' => 'sprites/nest/resources_0085723/cards/mouse.png' }
   SIGIL_ICONS = { 'ALPHA' => '001', 'DIAGONAL' => '002', 'FLYING' => '003', 'GLITCH' => '004', 'SIREN' => '005', 'HACKER' => '006', 'NUTRITIOUS' => '007' }
   SIGIL_RULES = {
-    'ALPHA' => 'Adjacent allies gain +1 attack.',
-    'DIAGONAL' => 'Attacks adjacent opposing lanes.',
-    'FLYING' => 'Attacks the opponent directly.',
+    'ALPHA' => '+1 damage to neighbors.',
+    'DIAGONAL' => 'Attacks diagonally.',
+    'FLYING' => 'Attacks the opponent past the cards.',
     'GLITCH' => 'May be played left or right of the board.',
-    'SIREN' => 'Forces a play opposite this card.',
+    'SIREN' => 'Forces the opponent to play into the cell opposite.',
     'HACKER' => 'Enter your email to repel the cyberattack.',
     'NUTRITIOUS' => 'Discard for 2 scales instead of 1.'
   }
@@ -213,7 +213,8 @@ module SnakeNestResourceCards
   # under it, and never shorter than the box the artist drew: the content is what
   # the pink band holds, and the band is what grows.
   def tooltip_content_height(blocks)
-    [TOOLTIP_BODY_INK + tooltip_body_height(blocks) + TOOLTIP_TAIL, TOOLTIP_MIN_H].max
+    tail = blocks.last && blocks.last[:icon] ? TOOLTIP_PINK_BOTTOM : TOOLTIP_TAIL
+    [TOOLTIP_BODY_INK + tooltip_body_height(blocks) + tail, TOOLTIP_MIN_H].max
   end
 
   # The title is centred in its own cell of the plate, whose inside is exactly

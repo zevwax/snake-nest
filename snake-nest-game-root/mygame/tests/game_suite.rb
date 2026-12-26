@@ -160,14 +160,14 @@ def test_tooltip_shows_transferred_sigils_instead_of_old_effect args, assert
   args.outputs[:nest_scene].primitives.clear
   game.render_card_tooltip
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }.join(' ')
-  assert.true! labels.include?('Adjacent allies') && labels.split('Attacks the opponent').length == 3
+  assert.true! labels.include?('+1 damage to neighbors') && labels.split('Attacks the opponent').length == 3
   assert.true! !labels.include?('No sigil')
   game.instance_variable_set(:@tooltip, { id: 'alpha', x: 10, y: 400, entry: { sigils: [] } })
   args.outputs[:nest_scene].primitives.clear
   game.render_card_tooltip
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }.join(' ')
   assert.true! labels.include?('NO SIGILS')
-  assert.true! !labels.include?('Adjacent allies')
+  assert.true! !labels.include?('+1 damage to neighbors')
 end
 
 def test_menu_text_uses_background_pixel_grid args, assert
@@ -1277,6 +1277,103 @@ def test_pressing_the_main_deck_opens_it_full_screen args, assert
   assert.equal! nil, game.perform_card_drop
   args.inputs.mouse.buttons.left.up = nil
   assert.equal! :battle, game.instance_variable_get(:@screen)
+end
+
+
+def test_deck_view_shows_remaining_main_deck_in_one_centered_row args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  # One card has been taken: the main deck that remains is shorter than the hunt deck.
+  game.instance_variable_get(:@draw).pop
+  remaining = game.instance_variable_get(:@draw).length
+  assert.true! remaining < game.instance_variable_get(:@run_deck).length
+  game.instance_variable_set(:@deck_view_source, :main)
+  args.outputs[:nest_scene].primitives.clear
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
+  game.run_deck_view_screen
+  cards = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.start_with?('nest_card_') }
+  assert.equal! remaining, cards.length, 'only the cards left in the main deck are shown'
+  assert.equal! 1, cards.map { |p| p[:y] }.uniq.length, 'one horizontal line'
+  assert.true! (cards.first[:x] + cards.last[:x] + Main::CARD_W - 1280).abs <= 2, 'the line is centred on the screen'
+  # Tooltips answer the pointer here like anywhere else.
+  first = cards.first
+  args.inputs.mouse.x = first[:x] + 5
+  args.inputs.mouse.y = first[:y] + 5
+  game.instance_variable_set(:@tooltip, nil)
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.run_deck_view_screen
+  assert.equal! game.card_id(game.instance_variable_get(:@draw).first), game.instance_variable_get(:@tooltip)[:id]
+  # The hunt deck source shows every card of the hunt under its own name.
+  game.instance_variable_set(:@deck_view_source, :hunt)
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
+  args.outputs[:nest_scene].primitives.clear
+  game.run_deck_view_screen
+  hunt_cards = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.start_with?('nest_card_') }
+  assert.equal! game.instance_variable_get(:@run_deck).length, hunt_cards.length
+  texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.true! texts.include?('HUNT DECK')
+end
+
+def test_map_shows_the_hunt_deck_and_the_location_number args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  assert.equal! :map, game.instance_variable_get(:@screen)
+  args.outputs[:nest_scene].primitives.clear
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
+  game.instance_variable_set(:@click, nil)
+  game.map_screen
+  prims = args.outputs[:nest_scene].primitives
+  deck = prims.select { |p| p.is_a?(Hash) && p[:path] == Main::CARD_BACK_PATH }
+  assert.true! deck.any? { |p| p[:x] == SnakeNestMapScreen::HUNT_DECK_X }, 'the hunt deck stands on the map'
+  texts = prims.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.true! texts.include?('Location: 1/4'), 'the location number sits at the foot of the map'
+  game.instance_variable_set(:@location_number, 4)
+  game.instance_variable_set(:@run_endless, false)
+  args.outputs[:nest_scene].primitives.clear
+  game.map_screen
+  texts = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }
+  assert.true! texts.include?('Final Location'), 'the last location is named, not numbered'
+  # Pressing the pile opens the hunt deck full-screen.
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@click, TestClick.new(SnakeNestMapScreen::HUNT_DECK_X + 10, SnakeNestMapScreen::HUNT_DECK_Y + 10))
+  game.map_screen
+  game.instance_variable_set(:@click, nil)
+  assert.equal! :run_deck_view, game.instance_variable_get(:@screen)
+  assert.equal! :hunt, game.instance_variable_get(:@deck_view_source)
+end
+
+def test_enemy_card_flip_draws_the_perspective_tilt args, assert
+  game = new_game
+  game.tick args
+  args.outputs[:nest_scene].primitives.clear
+  game.instance_variable_set(:@render_enemy_card, true)
+  # Mid-hover the opposing card is turned towards the player and tilted in
+  # three dimensions like the player's own cards, not one flat sprite.
+  game.card_draw(:nest_card_0, 200, 200, Main::CARD_W, Main::CARD_H, [0.6, -0.4, 1.0], [255, 255, 255], 1.0)
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == :nest_card_0 }
+  assert.true! prims.length > 1, 'the flipped card is projected piece by piece'
+  assert.true! prims.all? { |p| p.key?(:x2) }, 'every piece carries the hover tilt'
+  # Halfway through the turn the card stands across the other diagonal: the
+  # roll is really applied to the projection.
+  args.outputs[:nest_scene].primitives.clear
+  game.card_draw(:nest_card_0, 200, 200, Main::CARD_W, Main::CARD_H, [0.0, 0.0, 1.0], [255, 255, 255], 0.5)
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path] == :nest_card_0 }
+  xs = prims.flat_map { |p| [p[:x], p[:x2], p[:x3]] }
+  ys = prims.flat_map { |p| [p[:y], p[:y2], p[:y3]] }
+  assert.true! (xs.max - xs.min) > (ys.max - ys.min), 'mid-flip the projected card is rolled a quarter turn'
 end
 
 def test_run_card_merge_and_sacrifice_preserve_modifiers args, assert
@@ -5946,11 +6043,11 @@ end
 def test_offline_duel_names_the_opponent_snake_nest args, assert
   game = new_game
   game.tick args
-  assert.equal! 'snake_nest', Main::ENEMY_NAME
+  assert.equal! 'Snake Nest', Main::ENEMY_NAME
   args.outputs[:nest_scene].primitives.clear
   game.battle_blueprint_captions(Main::ENEMY_NAME, 0, 0)
   texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
-  assert.true! texts.any? { |text| text.is_a?(String) && text.downcase == 'snake_nest' }
+  assert.true! texts.any? { |text| text.is_a?(String) && text.downcase == 'snake nest' }
 end
 
 def test_online_finish_phase_is_taken_from_journal_for_both_players args, assert

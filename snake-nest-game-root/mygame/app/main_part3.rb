@@ -441,11 +441,17 @@ module Main
 
   end
 
-  def card_project(x, y, w, h, u, v, yaw, pitch)
+  def card_project(x, y, w, h, u, v, yaw, pitch, roll = 0.0)
     a = yaw * 0.22
     b = -pitch * 0.22
     px = (u - 0.5) * w
     py = (v - 0.5) * h
+    if roll != 0.0
+      rx = px * Math.cos(roll) - py * Math.sin(roll)
+      ry = px * Math.sin(roll) + py * Math.cos(roll)
+      px = rx
+      py = ry
+    end
     xx = px * Math.cos(a)
     zz = -px * Math.sin(a)
     yy = py * Math.cos(b) - zz * Math.sin(b)
@@ -454,16 +460,16 @@ module Main
     [x + w / 2.0 + xx * scale, y + h / 2.0 + yy * scale]
   end
 
-  def draw_card_perspective(path, x, y, w, h, yaw, pitch, tint)
+  def draw_card_perspective(path, x, y, w, h, yaw, pitch, tint, roll = 0.0)
     divisions = 6
     divisions.times do |i|
       divisions.times do |j|
         u0, u1 = i.to_f / divisions, (i + 1).to_f / divisions
         v0, v1 = j.to_f / divisions, (j + 1).to_f / divisions
-        p00 = card_project(x, y, w, h, u0, v0, yaw, pitch)
-        p10 = card_project(x, y, w, h, u1, v0, yaw, pitch)
-        p01 = card_project(x, y, w, h, u0, v1, yaw, pitch)
-        p11 = card_project(x, y, w, h, u1, v1, yaw, pitch)
+        p00 = card_project(x, y, w, h, u0, v0, yaw, pitch, roll)
+        p10 = card_project(x, y, w, h, u1, v0, yaw, pitch, roll)
+        p01 = card_project(x, y, w, h, u0, v1, yaw, pitch, roll)
+        p11 = card_project(x, y, w, h, u1, v1, yaw, pitch, roll)
         [[p00,p10,p11,[u0,v0],[u1,v0],[u1,v1]], [p00,p11,p01,[u0,v0],[u1,v1],[u0,v1]]].each do |a,b,c,sa,sb,sc|
           if @render_enemy_card
             sa, sb, sc = [1.0-sa[0], 1.0-sa[1]], [1.0-sb[0], 1.0-sb[1]], [1.0-sc[0], 1.0-sc[1]]
@@ -1451,6 +1457,7 @@ module Main
     # A plain press on the deck opens it full-screen, like the pile on the
     # table; a drag of the choice is still in hand here and keeps its drop.
     if @click && !@drag && !@return_drag && point_in?(@click, HAND_LEFT, PLAYER_HAND_Y, HAND_RIGHT - HAND_LEFT, CARD_H)
+      @deck_view_source = :hunt
       switch_screen(:run_deck_view)
     end
   end

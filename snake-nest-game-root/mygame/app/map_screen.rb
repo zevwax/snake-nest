@@ -18,6 +18,12 @@ module SnakeNestMapScreen
   # numbers are repeated here because this module is loaded before Main exists.
   BOX_W = 256
   BOX_H = 192
+  # The hunt deck stands on the map in the free corner under the left door for
+  # the whole hunt, drawn and pressed exactly like the main deck pile of the
+  # table. A battle may empty the main deck, but by the time the map is back
+  # every card of the hunt deck is in it again.
+  HUNT_DECK_X = 70
+  HUNT_DECK_Y = 60
   TILE_W = 24 # the tile of the drop is a 24x4 dash
   TILE_H = 4
   # The frames are stored as 24x16 palette PNGs with the dash centred, because
@@ -123,8 +129,31 @@ module SnakeNestMapScreen
       end
     end
     render_map_pawn(map_position, @map[:motion])
+    map_hunt_deck
+    label(640, 34, map_location_text, 16, [0, 220, 220], 1)
     # Drawn later, above the breadcrumb strip: see map_tooltip_overlay.
     @map_tooltip_key = hovered
+  end
+
+  # The hunt deck of the map: the pile and its caption are the table's own,
+  # and a press opens the whole hunt deck full-screen.
+  def map_hunt_deck
+    pile(HUNT_DECK_X, HUNT_DECK_Y, 'HUNT DECK', (@run_deck || []).length)
+    battle_vertical_label(HUNT_DECK_X - 12, HUNT_DECK_Y, 'HUNT DECK')
+    if @click && point_in?(@click, HUNT_DECK_X, HUNT_DECK_Y, Main::CARD_W, Main::CARD_H)
+      @deck_view_source = :hunt
+      switch_screen(:run_deck_view)
+    end
+  end
+
+  # The number of the location under the map, centred at its foot; the last
+  # location of the hunt is named instead of numbered.
+  def map_location_text
+    if (@location_number || 1) == 4 && !@run_endless
+      translate('Final Location')
+    else
+      "#{translate('Location')}: #{@location_number || 1}/4"
+    end
   end
 
   # DragonRuby caches a sprite lookup, including one that failed: a game that was
@@ -163,6 +192,7 @@ module SnakeNestMapScreen
     # The strip of crumbs on the left edge answers the clicks of its own, and a
     # click on a node the player may enter walks there instead.
     return if click.x < SnakeNestBreadcrumbs::CRUMB_STRIP_W
+    return if point_in?(click, HUNT_DECK_X, HUNT_DECK_Y, Main::CARD_W, Main::CARD_H)
     return if choosable.any? { |key| map_node_clicked?(Main::MAP_NODES[key], click) }
     @map_blink_at = Kernel.tick_count
   end

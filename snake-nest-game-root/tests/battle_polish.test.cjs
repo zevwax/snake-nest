@@ -34,10 +34,10 @@ test('opposing cards flip clockwise on hover and hold over their tooltip', () =>
   const fx = read('battle_fx.rb');
   assert.match(fx, /def card_fx/);
   assert.match(fx, /def card_draw/);
-  assert.match(fx, /angle: base \+ 180 \* flip\.to_f/);
+  assert.match(fx, /draw_card_perspective\(name, x, y, w, h, tilt\[0\], tilt\[1\], tint, Math::PI \* flip\.to_f\)/);
   assert.match(fx, /@tip_rect/);
   const cards = read('resource_cards.rb');
-  assert.match(cards, /@tip_rect = \[x, y - height, 430, height\]/);
+  assert.match(cards, /@tip_rect = \[x, y - height, width, height\]/);
 });
 
 test('the NEW badge is a vertical animated column under the name plate', () => {
