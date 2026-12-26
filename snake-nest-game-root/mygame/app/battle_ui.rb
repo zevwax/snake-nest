@@ -249,6 +249,15 @@ module SnakeNestBattleUI
     @player_hp = @battle_player_base_hp + @battle_player_perm_hp
   end
 
+  # The hearts on the table are the hunt deck at its opening strength plus
+  # the permanent campfire hearts: four cards are four hearts. The flat
+  # maximum of a difficulty is only the fallback where no deck was opened
+  # (the tutorial, whose hearts are the rules' own).
+  def battle_player_max_hp
+    return @battle_player_base_hp.to_i + @battle_player_perm_hp.to_i if @battle_player_base_hp
+    difficulty_rules(@run_difficulty)[:player_hp]
+  end
+
   # The attack phase is over and the defender still stands on exactly one
   # heart: the blow that was not needed to kill is the humiliation, shown on
   # the table before the battle ends.
@@ -301,7 +310,7 @@ module SnakeNestBattleUI
   def battle_wound_destination(enemy, hp, maximum)
     return enemy ? [240, 236] : [1012, 450] if hp.to_i <= 0
     wounds = [[maximum.to_i - hp.to_i, 0].max, 8].min
-    i = enemy ? wounds : 8 - wounds
+    i = enemy ? wounds : (maximum.to_i - 1) - wounds
     [500 + i * 32, enemy ? 496 : 194]
   end
 
@@ -324,7 +333,7 @@ module SnakeNestBattleUI
       end
       missing = [[maximum.to_i - hp.to_i, 0].max, 9].min
       missing.times do |i|
-        position = enemy ? i : 8 - i
+        position = enemy ? i : (maximum.to_i - 1) - i
         battle_draw_token(500 + position * 32, enemy ? 496 : 194, 'wound_token.png', enemy)
       end
     end

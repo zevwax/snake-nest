@@ -141,7 +141,7 @@ module Main
         enemy = wound[:target] == :enemy
         rules = difficulty_rules(@run_difficulty)
         hp = enemy ? @enemy_hp : @player_hp
-        destination = battle_wound_destination(enemy, hp, enemy ? rules[:enemy_hp] : rules[:player_hp])
+        destination = battle_wound_destination(enemy, hp, enemy ? rules[:enemy_hp] : battle_player_max_hp)
         x += (destination[0] - x) * t
         y += (destination[1] - y) * t
       end
@@ -490,7 +490,7 @@ module Main
 
   def battle_screen
     return tutorial_battle_screen if @tutorial
-    battle_table(@enemy_hp, @player_hp, phase_visible_energy(@enemy_energy, true, false), phase_visible_energy(@energy, false, false), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), ENEMY_NAME, @enemy_fangs || 0, @fangs || 0, difficulty_rules(@run_difficulty)[:enemy_hp], difficulty_rules(@run_difficulty)[:player_hp], @discard[-1])
+    battle_table(@enemy_hp, @player_hp, phase_visible_energy(@enemy_energy, true, false), phase_visible_energy(@energy, false, false), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), ENEMY_NAME, @enemy_fangs || 0, @fangs || 0, difficulty_rules(@run_difficulty)[:enemy_hp], battle_player_max_hp, @discard[-1])
     LANES.times do |i|
       x = board_lane_x(i)
       if @enemy[i]

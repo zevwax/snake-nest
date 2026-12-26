@@ -6957,6 +6957,29 @@ def test_hunt_deck_size_and_campfire_hearts_are_player_health args, assert
   assert.equal! 1, game.instance_variable_get(:@battle_player_perm_hp)
 end
 
+def test_battle_start_shows_exactly_the_deck_hearts_and_no_wounds args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  assert.equal! 4, game.instance_variable_get(:@player_hp), 'four hunt cards are four hearts'
+  prims = args.outputs[:nest_scene].primitives
+  player_wounds = lambda do
+    prims.select { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('wound_token.png') && pp[:y] == 194 }
+  end
+  prims.clear
+  game.battle_screen
+  assert.equal! 0, player_wounds.call.length, 'a fresh battle opens with no wounds beyond the deck'
+  game.instance_variable_set(:@player_hp, 3)
+  prims.clear
+  game.battle_screen
+  wounds = player_wounds.call
+  assert.equal! 1, wounds.length, 'one lost heart is one wound'
+  assert.equal! 500 + 3 * 32, wounds[0][:x], 'the wound sits on the rightmost of the four hearts'
+end
+
 def test_surgery_scars_chance_table_and_growth args, assert
   game = new_game
   game.tick args
