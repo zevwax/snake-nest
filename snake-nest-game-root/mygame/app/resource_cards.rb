@@ -6,14 +6,22 @@ module SnakeNestResourceCards
   # The MOUSE card ("rat" in the drop) is the eighth card of the 0085723 pack.
   CARD_ART_PACK = { 'mouse' => 'sprites/nest/resources_0085723/cards/mouse.png' }
   SIGIL_ICONS = { 'ALPHA' => '001', 'DIAGONAL' => '002', 'FLYING' => '003', 'GLITCH' => '004', 'SIREN' => '005', 'HACKER' => '006', 'NUTRITIOUS' => '007' }
+  # One line per sigil, the words of the scenario document (descriptions.txt):
+  # the Russian is the document verbatim, the English its direct translation.
   SIGIL_RULES = {
-    'ALPHA' => '+1 damage to neighbors.',
+    'ALPHA' => 'Neighboring allies gain +1 damage.',
     'DIAGONAL' => 'Attacks diagonally.',
-    'FLYING' => 'Attacks the opponent past the cards.',
-    'GLITCH' => 'May be played left or right of the board.',
-    'SIREN' => 'Forces the opponent to play into the cell opposite.',
-    'HACKER' => 'Enter your email to repel the cyberattack.',
-    'NUTRITIOUS' => 'Discard for 2 scales instead of 1.'
+    'FLYING' => 'Attacks the opponent directly.',
+    'GLITCH' => 'Can be played left or right of the table.',
+    'SIREN' => 'Forces the opponent to play into the slot opposite.',
+    'HACKER' => 'To repel a cyberattack, enter your email.',
+    'NUTRITIOUS' => 'When discarded, it yields 2 scales instead of 1.',
+    'POISON' => 'Damage to a card is lethal.',
+    'ARMOR' => 'Reduces incoming damage by 1.',
+    'WEAKEN' => 'The card opposite has 1 less damage.',
+    'WOUNDS' => 'Damage equals the number of wounds taken.',
+    'ALLIES' => 'Damage equals the number of allies, including itself.',
+    'EMPTY' => 'Damage equals the number of your empty cells.'
   }
 
   def resource_sigil_name(sigil)

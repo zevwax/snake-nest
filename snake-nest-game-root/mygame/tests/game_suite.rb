@@ -160,14 +160,14 @@ def test_tooltip_shows_transferred_sigils_instead_of_old_effect args, assert
   args.outputs[:nest_scene].primitives.clear
   game.render_card_tooltip
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }.join(' ')
-  assert.true! labels.include?('+1 damage to neighbors') && labels.split('Attacks the opponent').length == 3
+  assert.true! labels.include?('Neighboring allies gain +1 damage') && labels.split('Attacks the opponent').length == 3
   assert.true! !labels.include?('No sigil')
   game.instance_variable_set(:@tooltip, { id: 'alpha', x: 10, y: 400, entry: { sigils: [] } })
   args.outputs[:nest_scene].primitives.clear
   game.render_card_tooltip
   labels = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] }.map { |p| p[:semantic_text] }.join(' ')
   assert.true! labels.include?('NO SIGILS')
-  assert.true! !labels.include?('+1 damage to neighbors')
+  assert.true! !labels.include?('Neighboring allies gain +1 damage')
 end
 
 def test_menu_text_uses_background_pixel_grid args, assert
@@ -1158,7 +1158,7 @@ def test_the_choice_hint_waits_nine_seconds_blinks_four_times_and_is_red args, a
   game.instance_variable_set(:@bonus_entered_at, Kernel.tick_count - 5000)
   args.outputs[:nest_scene].primitives.clear
   game.bonus_screen
-  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] == 'Choose one of three cards.' }
+  prims = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:semantic_text] == 'Choose 1 of 3 cards to add to your deck.' }
   assert.true! prims.any? { |p| [p[:r], p[:g], p[:b]] == [255, 0, 0] }, 'the hint is red'
 end
 
@@ -1699,7 +1699,7 @@ def test_map_tooltip_stays_inside_its_plate_and_over_the_breadcrumbs args, asser
   assert.equal! SnakeNestResourceCards::TOOLTIP_TITLE_INK + SnakeNestResourceCards::TOOLTIP_TEXT_H,
                 top - title[:y]
   # The text under the title stays inside the plate too.
-  body = overlay.select { |p| p.is_a?(Hash) && p[:semantic_text].to_s.start_with?('The way') }
+  body = overlay.select { |p| p.is_a?(Hash) && p[:semantic_text].to_s.start_with?('Transition') }
   assert.true! body.any?
   body.each { |glyph| assert.true! glyph[:y] >= bottom }
   # Nothing of the tooltip is left in the scene under the breadcrumbs.
@@ -8077,7 +8077,7 @@ def test_the_removal_node_is_the_campfire_of_the_drop args, assert
   assert.equal! 'Campfire', Main::BONUS_ART[:remove]
   game.instance_variable_set(:@map, { bonuses: [:cards, :remove] })
   assert.equal! 'CAMPFIRE', game.map_node_title(:bonus2)
-  assert.true! game.map_node_text(:bonus2).to_s.downcase.include?('remove one card')
+  assert.true! game.map_node_text(:bonus2).to_s.downcase.include?('burn a card')
   # The deleted symbol is not a symbol of the game any more: it left the hue
   # table with its art, and the campfire took its place there.
   assert.true! !Main::BONUS_ART.values.include?('Removecard')
@@ -10235,7 +10235,7 @@ def test_the_fire_encounter_keeps_no_old_ui args, assert
   game.bonus_screen
   prims = args.outputs[:nest_scene].primitives
   texts = prims.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
-  assert.true! !texts.include?(game.translate('Remove a card for this hunt.')), 'no description'
+  assert.true! !texts.include?(game.translate('Burn a card to increase your health.')), 'no description'
   assert.true! !texts.include?('Drag a card onto the fire.'), 'no hint over the fire'
   assert.true! !texts.include?('REMOVE'), 'no REMOVE button'
   assert.true! !texts.include?('PREV') && !texts.include?('NEXT'), 'no pages'
@@ -10248,7 +10248,7 @@ def test_the_fire_encounter_keeps_no_old_ui args, assert
   args.outputs[:nest_scene].primitives.clear
   game.bonus_screen
   texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text] : nil }.compact
-  assert.true! texts.include?(game.translate('Choose a card to duplicate.'))
+  assert.true! texts.include?(game.translate('Create a clone of any card.'))
 end
 
 def test_the_deck_of_the_fire_stands_on_a_ring_around_it args, assert
@@ -10592,14 +10592,65 @@ end
 
 # The surrender panel of a hunt answered YES and NO in English: the table had a
 # line for neither word. Everything the audit found still English is Russian now.
+def test_node_and_sigil_descriptions_match_the_scenario_document args, assert
+  game = new_game
+  game.tick args
+  game.set_language('ru')
+  sigils = {
+    'ALPHA' => 'Соседние союзники получают +1 к урону',
+    'DIAGONAL' => 'Атакует по диагоналям',
+    'FLYING' => 'Атакует противника напрямую',
+    'GLITCH' => 'Можно разыграть левее или правее стола',
+    'SIREN' => 'Заставляет противника играть в слот напротив',
+    'HACKER' => 'Чтобы отразить кибератаку необходимо ввести почту',
+    'NUTRITIOUS' => 'При сбросе приносит 2 пластины вместо 1',
+    'POISON' => 'Урон по карте смертелен',
+    'ARMOR' => 'Уменьшает входящий урон на 1',
+    'WEAKEN' => 'У карты напротив на 1 меньше урона',
+    'WOUNDS' => 'Урон равен числу полученных ран',
+    'ALLIES' => 'Урон равен числу союзников, включая себя',
+    'EMPTY' => 'Урон равен числу своих пустых ячеек'
+  }
+  assert.equal! sigils.keys.sort, SnakeNestResourceCards::SIGIL_RULES.keys.sort, 'every sigil of the document has its line'
+  sigils.each do |sigil, russian|
+    assert.equal! russian, game.translate(SnakeNestResourceCards::SIGIL_RULES[sigil]), "#{sigil} speaks the document in Russian"
+  end
+  nodes = {
+    'Door' => 'Переход между локациями',
+    'Cardbattle' => 'Партия и поход в магазин',
+    'Bossbattle' => 'БОСС',
+    'Campfire' => 'Сжечь карту чтобы увеличить своё здоровье',
+    'Cardchoice' => 'Выбрать 1 из 3 карт чтобы добавить в колоду',
+    'Duplicatecard' => 'Создать клон любой карты',
+    'Cardmerge' => 'Принести 1 карту в жертву другой',
+    'Mushrooms' => 'Сшить 2 одинаковые карты',
+    'Backpack' => 'Особая награда'
+  }
+  assert.equal! nodes.keys.sort, SnakeNestMapScreen::NODE_TEXTS.keys.sort, 'every node of the document has its line'
+  nodes.each do |node, russian|
+    assert.equal! russian, game.translate(SnakeNestMapScreen::NODE_TEXTS[node]), "#{node} speaks the document in Russian"
+  end
+  bonus = {
+    cards: 'Выбрать 1 из 3 карт чтобы добавить в колоду',
+    merge: 'Сшить 2 одинаковые карты',
+    remove: 'Сжечь карту чтобы увеличить своё здоровье',
+    sacrifice: 'Принести 1 карту в жертву другой',
+    duplicate: 'Создать клон любой карты',
+    treasure: 'Особая награда'
+  }
+  bonus.each do |type, russian|
+    assert.equal! russian, game.translate(Main::BONUS_DESCRIPTIONS[type]), "#{type} follows its node line"
+  end
+end
+
 def test_the_surrender_panel_and_the_audited_captions_speak_russian args, assert
   game = new_game
   game.tick args
   pairs = {
     'YES' => 'ДА', 'NO' => 'НЕТ', '< BACK' => '< НАЗАД', 'HUNT' => 'ОХОТА',
     'SEARCHING FOR A DUEL' => 'ПОИСК СОПЕРНИКА',
-    'Take one card out of three.' => 'Возьми одну карту из трёх.',
-    'Remove one card from the hunt. The card is burned on the fire.' => 'Убери одну карту из охоты: она сгорит на костре.',
+    'Choose 1 of 3 cards to add to your deck.' => 'Выбрать 1 из 3 карт чтобы добавить в колоду',
+    'Burn a card to increase your health.' => 'Сжечь карту чтобы увеличить своё здоровье',
     'That card goes on the fire.' => 'Эта карта уже на костре.',
     'Spaces are not allowed in the password. Use _ instead.' => 'В пароле нельзя пробелы. Используй _.'
   }
@@ -10626,7 +10677,7 @@ def test_the_surrender_panel_and_the_audited_captions_speak_russian args, assert
   # The tooltip of the campfire node goes through the wrap that draws it, so the
   # whole line is read off the translated text.
   lines = game.tooltip_wrap_block({ text: SnakeNestMapScreen::NODE_TEXTS['Campfire'] }, 500)[:lines]
-  assert.true! lines.join(' ').include?('костре'), 'the campfire node speaks Russian'
+  assert.true! lines.join(' ').include?('Сжечь'), 'the campfire node speaks Russian'
   assert.equal! [], lines.join(' ').scan(/[A-Za-z]{3,}/), 'no English words in the node tooltip'
   # English keeps every word as it is.
   game.set_language('en')

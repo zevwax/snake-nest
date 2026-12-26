@@ -1101,7 +1101,9 @@ module Main
   end
 
   BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', duplicate: 'DUPLICATE', treasure: 'TREASURE', humiliation: 'HUMILIATION' }
-  BONUS_DESCRIPTIONS = { cards: 'Choose one of three cards.', merge: 'Combine two matching cards.', remove: 'Remove a card for this hunt.', sacrifice: "Transfer one card's sigils to another.", duplicate: 'Choose a card to duplicate.', treasure: 'Choose one of two vouchers.', humiliation: 'Take one card from the enemy deck.' }
+  # Each bonus speaks its node's line from the scenario document
+  # (descriptions.txt); humiliation is no node of the drop and keeps its own.
+  BONUS_DESCRIPTIONS = { cards: 'Choose 1 of 3 cards to add to your deck.', merge: 'Sew 2 identical cards together.', remove: 'Burn a card to increase your health.', sacrifice: 'Sacrifice 1 card to another.', duplicate: 'Create a clone of any card.', treasure: 'A special reward.', humiliation: 'Take one card from the enemy deck.' }
   SHOP_PRICES = { cards: 2, merge: 4, remove: 2, sacrifice: 4, duplicate: 3, treasure: 8 }
 
   # The drop has four node kinds on the map: the door the location starts on,

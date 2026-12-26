@@ -55,16 +55,19 @@ module SnakeNestMapScreen
     'Backpack' => 'BACKPACK'
   }
 
+  # One line per node kind, the words of the scenario document
+  # (descriptions.txt): the Russian is the document verbatim, the English
+  # its direct translation.
   NODE_TEXTS = {
-    'Door' => 'The way between locations. The left door opens a location, the right one closes it and leads on.',
-    'Campfire' => 'Remove one card from the hunt. The card is burned on the fire.',
-    'Cardbattle' => 'A normal round. Lose it and the hunt ends: every voucher, found or taken, is lost.',
-    'Bossbattle' => 'The boss round of the location. Lose it and the hunt ends: every voucher is lost.',
-    'Cardchoice' => 'Take one card out of three.',
-    'Duplicatecard' => 'Pick a card and take a copy of it.',
-    'Cardmerge' => 'Two slots: drag a card of the hunt into either one. Sacrifice merges the left card into the right one, which keeps its sigils and gains those of the left.',
-    'Mushrooms' => 'Two slots: sew two cards of the same name into one, with the sigils of both and their damage and health added up.',
-    'Backpack' => 'Take one of two vouchers for studied cards, for free. It waits on the road: press it while standing on a node the red road joins to it. A voucher must be taken; then the hunt can be finished with every voucher kept.'
+    'Door' => 'Transition between locations.',
+    'Campfire' => 'Burn a card to increase your health.',
+    'Cardbattle' => 'A battle and a trip to the shop.',
+    'Bossbattle' => 'BOSS',
+    'Cardchoice' => 'Choose 1 of 3 cards to add to your deck.',
+    'Duplicatecard' => 'Create a clone of any card.',
+    'Cardmerge' => 'Sacrifice 1 card to another.',
+    'Mushrooms' => 'Sew 2 identical cards together.',
+    'Backpack' => 'A special reward.'
   }
 
   def map_node_art(key)
