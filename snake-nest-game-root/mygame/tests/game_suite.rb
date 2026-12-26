@@ -6821,25 +6821,12 @@ def test_tutorial_hand_and_discard_zones_are_cut_from_the_table_sprite args, ass
   assert.equal! [494, 492, 296, 32], [enemy_hearts[:x], enemy_hearts[:y], enemy_hearts[:w], enemy_hearts[:h]]
 end
 
-def test_tutorial_red_lines_rock_and_finish_blink args, assert
+def test_tutorial_rock_fallback_and_finish_blink args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@difficulty, :tutorial)
   game.instance_variable_set(:@equipped, [])
   game.start_run
-  # The opening red lines: a click speaks the next one, six seconds the rest.
-  game.instance_variable_set(:@tutorial_step, :intro_messages)
-  game.instance_variable_set(:@tutorial_at, Kernel.tick_count)
-  game.instance_variable_set(:@tutorial_msg_index, 0)
-  game.instance_variable_set(:@tutorial_msg_at, Kernel.tick_count - 5)
-  game.instance_variable_set(:@click, args.inputs.mouse)
-  game.update_tutorial
-  assert.equal! 1, game.instance_variable_get(:@tutorial_msg_index), 'a click speaks the next red line'
-  game.instance_variable_set(:@click, nil)
-  game.instance_variable_set(:@tutorial_msg_index, 7)
-  game.instance_variable_set(:@tutorial_msg_at, Kernel.tick_count - 1000)
-  game.update_tutorial
-  assert.equal! :intro_hand, game.instance_variable_get(:@tutorial_step), 'the last line hands over to the hand zone'
   # An empty hand when the Creep is due: four red lines, then the ROCK.
   game.instance_variable_set(:@tutorial_step, :table)
   game.instance_variable_set(:@tutorial_at, Kernel.tick_count)
@@ -6913,6 +6900,51 @@ def test_tutorial_opponent_ever_after_draws_from_its_side_deck args, assert
   anim = game.instance_variable_get(:@animation)
   assert.equal! 'mouse', anim[:id], 'the side deck lends its Mouse'
   assert.equal! :side, anim[:source], 'drawn from the side deck, never a main deck'
+end
+
+def test_tutorial_hint_lines_run_under_their_objects args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@difficulty, :tutorial)
+  game.instance_variable_set(:@equipped, [])
+  game.start_run
+  prims = args.outputs[:nest_scene].primitives
+  dash_indexes = lambda do
+    prims.each_with_index.select { |pp, _i| pp.is_a?(Hash) && pp[:path].to_s.include?('/line/active/') }.map { |_pp, idx| idx }
+  end
+  # The Mouse hint: black conduit under the dashes, then the joined objects
+  # redrawn over the line, exactly as a battle tooltip closes over its line.
+  game.instance_variable_set(:@tutorial_step, :discard)
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count - 1000)
+  game.instance_variable_set(:@discard, [{ id: 'mouse', foil: false }])
+  prims.clear
+  game.tutorial_battle_screen
+  dashes = dash_indexes.call
+  conduit = prims.index { |pp| pp.is_a?(Hash) && pp[:path] == :solid && pp[:h] == 50 }
+  assert.true! dashes.any?, 'the discard hint line is drawn'
+  assert.true! conduit && conduit < dashes.min, 'the black line runs directly under the dashes'
+  card_prims = prims.each_with_index.select { |pp, _i| pp.is_a?(Hash) && pp[:path].to_s.start_with?('nest_card_') }.map { |_pp, idx| idx }
+  assert.true! card_prims.any? { |idx| idx > dashes.max }, 'the joined cards close over the line'
+  # The Creep hint: the second slot's frame closes over its line too.
+  game.instance_variable_set(:@tutorial_step, :table)
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count - 1000)
+  prims.clear
+  game.tutorial_battle_screen
+  dashes = dash_indexes.call
+  lane_border = prims.each_with_index.select { |pp, _i| pp.is_a?(Hash) && pp[:primitive_marker] == :border && pp[:x] == game.board_lane_x(1) - 3 }.map { |_pp, idx| idx }
+  assert.true! dashes.any?, 'the table hint line is drawn'
+  assert.true! lane_border.any? { |idx| idx > dashes.max }, 'the slot frame closes over the line'
+  # The Finish line: the button itself stands over the dashes.
+  game.instance_variable_set(:@tutorial_step, :play)
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count)
+  game.instance_variable_set(:@phase_draw_choice, false)
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
+  prims.clear
+  game.tutorial_battle_screen
+  dashes = dash_indexes.call
+  finish = prims.index { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('finish_frame.png') }
+  assert.true! dashes.any? && finish && finish > dashes.max, 'Finish stands over the line to the pointer'
 end
 
 def test_tutorial_winning_ends_the_hunt args, assert

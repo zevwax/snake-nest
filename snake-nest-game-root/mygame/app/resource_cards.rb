@@ -420,11 +420,18 @@ module SnakeNestResourceCards
     start = [battle_link_reach(tip[:rect][2], tip[:rect][3], ux, uy), length / 2.0].min
     finish = [battle_link_reach(plate_w, plate_h, ux, uy), length / 2.0].min
     span = length - start - finish
-    return if span < SnakeNestMapScreen::TILE_DRAW_W
+    return if span <= 0
     path = "#{SnakeNestMapScreen::MAP_ART}other/line/active/#{map_route_frame}.png"
-    (span / SnakeNestMapScreen::TILE_DRAW_W).floor.times do |index|
-      distance = start + ((index + 0.5) * SnakeNestMapScreen::TILE_DRAW_W)
-      map_line_tile(from[0] + (ux * distance), from[1] + (uy * distance), ux, uy, path)
+    tiles = (span / SnakeNestMapScreen::TILE_DRAW_W).floor
+    if tiles < 1
+      # Two neighbours close enough for less than one whole tile still earn
+      # their single dash in the middle of the span, over the black conduit.
+      map_line_tile(from[0] + (ux * (start + span / 2.0)), from[1] + (uy * (start + span / 2.0)), ux, uy, path)
+    else
+      tiles.times do |index|
+        distance = start + ((index + 0.5) * SnakeNestMapScreen::TILE_DRAW_W)
+        map_line_tile(from[0] + (ux * distance), from[1] + (uy * distance), ux, uy, path)
+      end
     end
   end
 

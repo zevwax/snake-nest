@@ -559,9 +559,9 @@ module Main
   end
 
   # The tutorial: the scripted battle of the scenario, beat by beat. The
-  # field thaws from black, the narrator's red lines teach the two rules of
-  # the forest, the hand zone fades in and the cards are dealt creep, creep,
-  # mouse, doublet; the discard slot with its hint line; the row of scales
+  # field thaws from black, the hand zone fades in and the cards are dealt
+  # creep, creep, mouse, doublet; the discard slot with its hint line; the
+  # row of scales
   # with the one scale already at hand and then the Mouse's payout; the
   # player's table; the list of phases opening on Play cards with its Finish
   # button and the line to the pointer; the two decks with the words of the
@@ -580,16 +580,6 @@ module Main
   TUTORIAL_HINT_WAIT = 60        # a second without understanding earns a hint
   TUTORIAL_TABLE_DELAY = 30      # 500 ms between the payout and the table
   TUTORIAL_MESSAGE_TICKS = 360   # each red line stands 6 s, or one click
-  TUTORIAL_INTRO_MESSAGES = [
-    'Two simple rules hold in this forest.',
-    'First: if you bring your opponent down to 0 health, leaving only a mangled corpse of him,',
-    'you may consider it... your prey.',
-    'Second: if your opponent has one heart left...',
-    'Beating in convulsions - and trying not by any means to save him from death, no:',
-    'that one remaining heart trying with all its might to prolong his miserable existence a little,',
-    'by the second rule you may take from the humiliated opponent anything you wish.',
-    'And yet... one more thing you must learn - the cycle of battle. Allow me to enlighten you...'
-  ].freeze
   TUTORIAL_ROCK_MESSAGES = [
     'What have you done...',
     'Sacrificed all your snakes - for what?',
@@ -613,7 +603,6 @@ module Main
     @tutorial = true
     @tutorial_step = :intro_bg
     @tutorial_at = Kernel.tick_count
-    @tutorial_msg_index = 0
     @tutorial_msg_at = @tutorial_at
     @tutorial_rock_messages = nil
     @tutorial_rock_given = false
@@ -701,7 +690,7 @@ module Main
   end
 
   def tutorial_step_at_least?(step)
-    order = [:intro_bg, :intro_messages, :intro_hand, :intro_pause, :deal,
+    order = [:intro_bg, :intro_hand, :intro_pause, :deal,
              :discard, :scales, :table, :play, :free]
     (order.index(@tutorial_step) || 0) >= (order.index(step) || order.length)
   end
@@ -724,7 +713,7 @@ module Main
   end
 
   def tutorial_hand_alpha
-    return 0.0 if [:intro_bg, :intro_messages].include?(@tutorial_step)
+    return 0.0 if @tutorial_step == :intro_bg
     return tutorial_faded(TUTORIAL_HAND_FADE) if @tutorial_step == :intro_hand
     1.0
   end
@@ -788,13 +777,7 @@ module Main
     now = Kernel.tick_count
     case @tutorial_step
     when :intro_bg
-      if now - @tutorial_at >= TUTORIAL_BG_WAIT + TUTORIAL_BG_FADE
-        @tutorial_msg_index = 0
-        @tutorial_msg_at = now
-        tutorial_advance(:intro_messages)
-      end
-    when :intro_messages
-      tutorial_message_update(TUTORIAL_INTRO_MESSAGES, :@tutorial_msg_index) { tutorial_advance(:intro_hand) }
+      tutorial_advance(:intro_hand) if now - @tutorial_at >= TUTORIAL_BG_WAIT + TUTORIAL_BG_FADE
     when :intro_hand
       tutorial_advance(:intro_pause) if now - @tutorial_at >= TUTORIAL_HAND_FADE
     when :intro_pause
@@ -976,35 +959,44 @@ module Main
     end
   end
 
-  # The teaching lines of the lesson, drawn exactly as the line of a battle
-  # tooltip joins a card to its plate, and only once the player has been
-  # stuck for a second: the Mouse to the discard slot while it is pitched,
-  # the Creep (or the ROCK) to the second slot of the table.
+  # The teaching lines of the lesson behave exactly as the line of a battle
+  # tooltip does: the black conduit first, then the animated dashes from
+  # the middle of one object to the middle of the other, and over the line
+  # the two joined objects themselves, redrawn last. Only once the player
+  # has been stuck for a second: the Mouse to the discard slot while it is
+  # pitched, the Creep (or the ROCK) to the second slot of the table.
   def tutorial_links
     return if @drag
     return unless @tutorial_at && Kernel.tick_count - @tutorial_at >= TUTORIAL_HINT_WAIT
     if @tutorial_step == :discard
       index = @hand.index { |entry| card_id(entry) == 'mouse' }
       if index
-        battle_tooltip_link({ rect: [tutorial_hand_x(index), PLAYER_HAND_Y, CARD_W, CARD_H] },
+        x = tutorial_hand_x(index)
+        battle_tooltip_link({ rect: [x, PLAYER_HAND_Y, CARD_W, CARD_H] },
                             RIGHT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
+        # The two joined objects close over the line, as the hovered card
+        # and the plate do in a battle tooltip: the Mouse redrawn, the
+        # discard pile again.
+        card(x, PLAYER_HAND_Y, 'mouse', card_foil?(@hand[index]), false, CARD_W, CARD_H, nil, true, @hand[index])
+        pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', @discard.length, card_id(@discard[-1]), card_foil?(@discard[-1]), false, @discard[-1])
       end
     elsif @tutorial_step == :table && !@tutorial_rock_messages
       index = @hand.index { |entry| ['snake', 'rock'].include?(card_id(entry)) }
       if index
-        battle_tooltip_link({ rect: [tutorial_hand_x(index), PLAYER_HAND_Y, CARD_W, CARD_H] },
+        x = tutorial_hand_x(index)
+        battle_tooltip_link({ rect: [x, PLAYER_HAND_Y, CARD_W, CARD_H] },
                             board_lane_x(1), PLAYER_ROW_Y, CARD_W, CARD_H)
+        card(x, PLAYER_HAND_Y, card_id(@hand[index]), card_foil?(@hand[index]), false, CARD_W, CARD_H, nil, true, @hand[index])
+        border(board_lane_x(1) - 3, PLAYER_ROW_Y - 3, CARD_W + 6, CARD_H + 6, [0, 120, 120], (tutorial_faded(TUTORIAL_ZONE_FADE) * 255).round)
       end
     end
   end
 
-  # The narrator: red lines near the top of the field, one click or six
+    # The narrator: red lines near the top of the field, one click or six
   # seconds each, over the black opening and over the empty hand alike.
   def tutorial_red_message
     text = nil
-    if @tutorial_step == :intro_messages && @tutorial_msg_index
-      text = TUTORIAL_INTRO_MESSAGES[@tutorial_msg_index]
-    elsif @tutorial_rock_messages
+    if @tutorial_rock_messages
       text = TUTORIAL_ROCK_MESSAGES[@tutorial_rock_messages]
     end
     label(640, 640, text, 20, [255, 40, 40], 1) if text
@@ -1026,7 +1018,6 @@ module Main
 
   def tutorial_battle_screen
     tutorial_table
-    tutorial_links
     render_battle_drop_boxes
     LANES.times do |i|
       x = board_lane_x(i)
@@ -1084,17 +1075,22 @@ module Main
     render_alpha_buff(false)
     render_board_exits
     render_wounds
+    # The line to the pointer goes under the list, so the Finish button it
+    # points at closes over the dashes, the way the plate closes over a
+    # tooltip line in a battle. The hint lines follow the same rule at the
+    # very end of the screen, redrawn over their two objects.
+    if @tutorial_step == :play && !phase_draw_choice? && !battle_busy? && !@drag
+      mouse = @args.inputs.mouse
+      fx, fy, fw, fh = tutorial_finish_rect
+      battle_tooltip_link({ rect: [mouse.x, mouse.y, 1, 1] }, fx, fy, fw, fh)
+    end
     render_battle_phases if tutorial_phases_shown?
     if @tutorial_step == :play && phase_draw_choice? && !battle_busy?
       TUTORIAL_DECK_LINES.each_with_index do |line, i|
         label(640, 430 - i * 26, line, 18, [0, 220, 220], 1)
       end
     end
-    if @tutorial_step == :play && !phase_draw_choice? && !battle_busy? && !@drag
-      mouse = @args.inputs.mouse
-      fx, fy, fw, fh = tutorial_finish_rect
-      battle_tooltip_link({ rect: [mouse.x, mouse.y, 1, 1] }, fx, fy, fw, fh)
-    end
+    tutorial_links
     tutorial_red_message
     render_humiliation_label
     tutorial_intro_overlay
