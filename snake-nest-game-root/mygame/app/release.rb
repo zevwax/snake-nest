@@ -97,7 +97,7 @@ module SnakeNestRelease
   # same row the profile badge hangs on the right end of. The menu polls it
   # while it is up; a failed check keeps the last known number and stays
   # silent, because the counter is decoration, not a gate.
-  PLAYERS_ONLINE_X = 24
+  PLAYERS_ONLINE_X = 40
   PLAYERS_ONLINE_Y = 601
 
   def players_online_refresh
