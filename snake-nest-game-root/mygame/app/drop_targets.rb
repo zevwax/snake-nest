@@ -61,6 +61,7 @@ module SnakeNestDropTargets
           :energy
         end
       end
+      discard_reason = :discard if sigil_count(@hand[index], 'BALLAST') > 0
     elsif kind == :offline_board && @screen == :battle && !battle_busy? && @player[index] && @player[index][:id] == id
       discard_reason = :discard if sigil_count(@player[index], 'BALLAST') > 0
     elsif (kind == :online_hand || kind == :online_board) && @screen == :online_battle && @net_view && @net_view['status'] == 'playing' && @net_view['turn'] == @net_view['player'] && !online_animating? && !@net_history_due && !@net_request && !@net_leaving

@@ -972,10 +972,12 @@ module Main
     "pile:#{@screen}:#{enemy ? 'enemy' : 'player'}:#{x}:#{y}"
   end
 
-  def card_back(x, y, w, h, enemy = false, hover_key = nil)
+  def card_back(x, y, w, h, enemy = false, hover_key = nil, alpha = 1.0)
     value, mouse = hover_key ? pile_hover(hover_key, x, y, w, h) : [0.0, nil]
     if value < 0.01
-      scene_primitives << { x: x + (enemy ? 2 : 0), y: y + (enemy ? 6 : 0), w: CARD_W, h: CARD_H, angle: enemy ? 180 : 0, path: CARD_BACK_PATH, scale_quality_enum: 0 }
+      back = { x: x + (enemy ? 2 : 0), y: y + (enemy ? 6 : 0), w: CARD_W, h: CARD_H, angle: enemy ? 180 : 0, path: CARD_BACK_PATH, scale_quality_enum: 0 }
+      back[:a] = (alpha * 255).round if alpha < 1.0
+      scene_primitives << back
       return
     end
     dx = mouse.x >= x && mouse.x < x + w ? (mouse.x - (x + w / 2.0)) / (w / 2.0) : 0.0
@@ -987,7 +989,7 @@ module Main
     @render_enemy_card = previous
   end
 
-  def pile(x, y, title, count, top_id = nil, top_foil = false, enemy = false, top_entry = nil)
+  def pile(x, y, title, count, top_id = nil, top_foil = false, enemy = false, top_entry = nil, alpha = 1.0)
     # Pile positions and card dimensions follow the battle layout spreadsheet.
     if top_id && CARDS[top_id]
       if enemy
@@ -998,7 +1000,7 @@ module Main
     elsif count && count > 0
       # Only the top card of the pile answers the pointer, and the opponent's
       # deck answers it too, so both decks read the same way.
-      card_back(x, y, CARD_W, CARD_H, enemy, pile_key(x, y, enemy))
+      card_back(x, y, CARD_W, CARD_H, enemy, pile_key(x, y, enemy), alpha)
     end
   end
 
@@ -1206,13 +1208,14 @@ module Main
       if point_in?(up, RIGHT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
         if d[:kind] == :offline_hand && @screen == :battle && !battle_busy? && card_id(@hand[d[:index]]) == d[:id] &&
            (!@tutorial || @tutorial_step == :discard || @tutorial_step == :free)
+          return false if sigil_count(@hand[d[:index]], 'BALLAST') > 0
           entry = @hand.delete_at(d[:index])
           # The pile takes the card when it lands, not on the tick it was let go.
           start_card_flight(entry, [up.x - d[:dx].to_i, up.y - d[:dy].to_i],
                             [RIGHT_PILE_X, PLAYER_HAND_Y], CARD_W, CARD_H, [:discard, :player, entry])
           discard_hand_plates(entry).times { @animation_queue << { type: :plate, duration: 30 } }
           play_card_sound
-          tutorial_after_discard if @tutorial && @tutorial_step == :discard
+          tutorial_after_discard(entry) if @tutorial && @tutorial_step == :discard
           return true
         elsif d[:kind] == :offline_board && @screen == :battle && !battle_busy? && @player[d[:index]] && @player[d[:index]][:id] == d[:id]
           u = @player[d[:index]]

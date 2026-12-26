@@ -1990,7 +1990,7 @@ end
 
 def test_available_cards_match_online_supported_set args, assert
   supported = ['snake', 'double', 'alpha', 'poison', 'siren', 'armor', 'cobra', 'flyer', 'masochist', 'anteater', 'moon', 'glitch_hacker']
-  assert.equal! supported.sort, (Main::CARDS.keys - ['hacker', 'mouse']).sort
+  assert.equal! supported.sort, (Main::CARDS.keys - ['hacker', 'mouse', 'rock']).sort  # ROCK is a lesson-only card, never dealt or sent online
   assert.true! !Main::CARDS.key?('fetch')
 end
 
@@ -6704,7 +6704,11 @@ def test_tutorial_run_starts_directly_in_the_lesson args, assert
   assert.equal! :tutorial, game.instance_variable_get(:@run_difficulty)
   assert.equal! :battle, game.instance_variable_get(:@screen)
   assert.equal! [{ id: 'alpha', foil: false }], game.instance_variable_get(:@run_deck)
-  assert.equal! %w[mouse snake snake double], game.instance_variable_get(:@hand).map { |c| key.call(c) }
+  assert.equal! %w[snake snake mouse double], game.instance_variable_get(:@hand).map { |c| key.call(c) }, 'dealt creep, creep, mouse, doublet, as the scenario deals them'
+  assert.equal! :intro_bg, game.instance_variable_get(:@tutorial_step), 'the lesson opens on the black field'
+  assert.equal! 0, game.instance_variable_get(:@energy), 'no scale is at hand before the Mouse is pitched'
+  assert.equal! [], game.instance_variable_get(:@enemy_draw), 'the opponent has no main deck in the lesson'
+  assert.equal! false, game.instance_variable_get(:@battle_first_turn), 'the lesson fights from the first turn'
   assert.equal! [{ id: 'alpha', foil: false }], game.instance_variable_get(:@draw)
   assert.equal! 9, game.instance_variable_get(:@player_hp)
   assert.equal! 3, game.instance_variable_get(:@enemy_hp)
@@ -6727,27 +6731,27 @@ def test_tutorial_reveals_zones_and_gates_the_hand args, assert
   game.play_card(0)
   assert.equal! 4, game.instance_variable_get(:@hand).length, 'no card can be played during the deal'
   game.tutorial_battle_screen
+  game.instance_variable_set(:@tutorial_step, :deal)
   game.instance_variable_set(:@tutorial_at, now - 1000)
   game.update_tutorial
-  assert.equal! :wait_tooltip, game.instance_variable_get(:@tutorial_step)
-  game.instance_variable_set(:@tutorial_at, now - 1000)
-  game.update_tutorial
-  assert.equal! :tooltip, game.instance_variable_get(:@tutorial_step)
-  game.instance_variable_set(:@tutorial_at, now - 1000)
-  game.update_tutorial
-  assert.equal! :discard, game.instance_variable_get(:@tutorial_step)
+  assert.equal! :discard, game.instance_variable_get(:@tutorial_step), 'the deal hands straight over to the discard slot'
   game.tutorial_battle_screen
-  assert.true! game.tutorial_hand_drag_allowed?(0), 'the Mouse may be pitched now'
-  assert.false! game.tutorial_hand_drag_allowed?(1), 'only the Mouse may move'
-  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'mouse' })
+  assert.true! game.tutorial_hand_drag_allowed?(2), 'the Mouse may be pitched now'
+  assert.true! game.tutorial_hand_drag_allowed?(0), 'every card may be pitched at the discard slot'
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake' })
   targets = game.battle_drop_targets
   assert.true! targets.all? { |t| t[:kind] == :discard }, 'the discard slot is the only destination'
+  game.tutorial_after_discard({ id: 'snake', foil: false })
+  assert.equal! :discard, game.instance_variable_get(:@tutorial_step), 'a Creep pitched first does not carry the lesson'
   game.instance_variable_set(:@animation_queue, [{ type: :plate, duration: 30 }])
   game.instance_variable_set(:@discard, [{ id: 'mouse', foil: false }])
-  game.tutorial_after_discard
-  game.update_tutorial
-  assert.equal! :scales, game.instance_variable_get(:@tutorial_step), 'the scales arrive only after the payout runs out'
+  game.tutorial_after_discard({ id: 'mouse', foil: false })
+  assert.equal! :scales, game.instance_variable_get(:@tutorial_step), 'the Mouse opens the scales row'
+  assert.true! game.instance_variable_get(:@energy) >= 1, 'one scale is at hand before the payout lands'
   game.instance_variable_set(:@animation_queue, [])
+  game.update_tutorial
+  assert.equal! :scales, game.instance_variable_get(:@tutorial_step), 'the table waits out its breath after the payout'
+  game.instance_variable_set(:@tutorial_scales_done_at, Kernel.tick_count - 1000)
   game.update_tutorial
   assert.equal! :table, game.instance_variable_get(:@tutorial_step), 'with the payout spent the table follows the scales'
   assert.true! game.tutorial_step_at_least?(:scales), 'the row of scales belongs to this step'
@@ -6755,9 +6759,16 @@ def test_tutorial_reveals_zones_and_gates_the_hand args, assert
   game.tutorial_battle_screen
   game.tutorial_after_play
   assert.equal! :play, game.instance_variable_get(:@tutorial_step)
+  assert.false! game.instance_variable_get(:@phase_draw_choice), 'the draw waits for the Finish button, as the scenario says'
+  assert.true! game.instance_variable_get(:@tutorial_revealed)[1], 'Play cards opens with the list'
+  assert.false! game.instance_variable_get(:@tutorial_revealed)[2], 'Draw 1 card stays covered until Finish'
   game.tutorial_battle_screen
+  game.instance_variable_set(:@phase_draw_choice, true)
   game.tutorial_after_draw
   assert.equal! :free, game.instance_variable_get(:@tutorial_step)
+  assert.equal! ['snake'], game.instance_variable_get(:@enemy_hand), 'the scripted Creep waits for the walkthrough turn'
+  assert.equal! [], game.instance_variable_get(:@enemy_draw), 'the opponent has no main deck to draw from'
+  game.instance_variable_set(:@tutorial_enemy_at, Kernel.tick_count)
   game.tutorial_battle_screen
 end
 
@@ -6771,6 +6782,8 @@ def test_tutorial_hand_and_discard_zones_are_cut_from_the_table_sprite args, ass
   game.instance_variable_set(:@difficulty, :tutorial)
   game.instance_variable_set(:@equipped, [])
   game.start_run
+  game.instance_variable_set(:@tutorial_step, :deal)
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count)
   prims = args.outputs[:nest_scene].primitives
   zone = lambda do |name|
     prims.find { |p| p.is_a?(Hash) && p[:path].to_s.end_with?(name) }
@@ -6792,6 +6805,8 @@ def test_tutorial_hand_and_discard_zones_are_cut_from_the_table_sprite args, ass
   assert.true! prims.none? { |p| p.is_a?(Hash) && p[:primitive_marker] == :border && p[:x] == 936 },
                'the discard slot is no hand-drawn frame any more'
   game.instance_variable_set(:@tutorial_step, :free)
+  game.instance_variable_set(:@tutorial_enemy_at, Kernel.tick_count)
+  game.instance_variable_set(:@tutorial_hearts_at, Kernel.tick_count)
   args.outputs[:nest_scene].primitives.clear
   game.tutorial_battle_screen
   enemy_discard = zone.call('/table_enemy_discard_zone.png')
@@ -6799,6 +6814,105 @@ def test_tutorial_hand_and_discard_zones_are_cut_from_the_table_sprite args, ass
   assert.true! !enemy_discard.nil? && !enemy_hand.nil?, 'the opponent zones are cuts too'
   assert.equal! [252, 530, 86, 120], [enemy_discard[:x], enemy_discard[:y], enemy_discard[:w], enemy_discard[:h]]
   assert.equal! [362, 530, 450, 120], [enemy_hand[:x], enemy_hand[:y], enemy_hand[:w], enemy_hand[:h]]
+  player_hearts = zone.call('/table_player_hearts_zone.png')
+  enemy_hearts = zone.call('/table_enemy_hearts_zone.png')
+  assert.true! !player_hearts.nil? && !enemy_hearts.nil?, 'both rows of hearts are cuts too'
+  assert.equal! [494, 190, 296, 32], [player_hearts[:x], player_hearts[:y], player_hearts[:w], player_hearts[:h]]
+  assert.equal! [494, 492, 296, 32], [enemy_hearts[:x], enemy_hearts[:y], enemy_hearts[:w], enemy_hearts[:h]]
+end
+
+def test_tutorial_red_lines_rock_and_finish_blink args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@difficulty, :tutorial)
+  game.instance_variable_set(:@equipped, [])
+  game.start_run
+  # The opening red lines: a click speaks the next one, six seconds the rest.
+  game.instance_variable_set(:@tutorial_step, :intro_messages)
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count)
+  game.instance_variable_set(:@tutorial_msg_index, 0)
+  game.instance_variable_set(:@tutorial_msg_at, Kernel.tick_count - 5)
+  game.instance_variable_set(:@click, args.inputs.mouse)
+  game.update_tutorial
+  assert.equal! 1, game.instance_variable_get(:@tutorial_msg_index), 'a click speaks the next red line'
+  game.instance_variable_set(:@click, nil)
+  game.instance_variable_set(:@tutorial_msg_index, 7)
+  game.instance_variable_set(:@tutorial_msg_at, Kernel.tick_count - 1000)
+  game.update_tutorial
+  assert.equal! :intro_hand, game.instance_variable_get(:@tutorial_step), 'the last line hands over to the hand zone'
+  # An empty hand when the Creep is due: four red lines, then the ROCK.
+  game.instance_variable_set(:@tutorial_step, :table)
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count)
+  game.instance_variable_set(:@hand, [])
+  game.update_tutorial
+  assert.equal! 0, game.instance_variable_get(:@tutorial_rock_messages), 'an empty hand opens the scolding'
+  game.instance_variable_set(:@tutorial_msg_at, Kernel.tick_count - 1000)
+  game.update_tutorial
+  assert.equal! 1, game.instance_variable_get(:@tutorial_rock_messages), 'the lines change on their six seconds'
+  game.instance_variable_set(:@tutorial_rock_messages, 3)
+  game.instance_variable_set(:@tutorial_msg_at, Kernel.tick_count - 1000)
+  game.update_tutorial
+  assert.equal! nil, game.instance_variable_get(:@tutorial_rock_messages), 'the scolding ends'
+  assert.equal! ['rock'], game.instance_variable_get(:@hand).map { |c| c[:id] }, 'the ROCK is handed over instead'
+  assert.equal! 1, game.sigil_count(game.instance_variable_get(:@hand)[0], 'BALLAST'), 'the ROCK carries the sigil that cannot be pitched'
+  # The discard slot refuses it, from the hand and (by the same sigil) the table.
+  game.instance_variable_set(:@tutorial_step, :free)
+  game.instance_variable_set(:@energy, 9)
+  game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'rock' })
+  discard = game.battle_drop_targets.find { |t| t[:kind] == :discard }
+  assert.equal! :discard, discard[:reason], 'the slot says the ROCK cannot be discarded'
+  # Finish blinks red four times after a second of hesitation, not before.
+  game.instance_variable_set(:@tutorial_step, :play)
+  game.instance_variable_set(:@phase_draw_choice, false)
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count - 70)
+  assert.true! game.tutorial_finish_red?, 'Finish blinks red for the hesitant'
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count - 10)
+  assert.false! game.tutorial_finish_red?, 'and not before the second passes'
+end
+
+def test_tutorial_phases_uncover_as_the_battle_walks args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@difficulty, :tutorial)
+  game.instance_variable_set(:@equipped, [])
+  game.start_run
+  game.tutorial_after_play
+  revealed = game.instance_variable_get(:@tutorial_revealed)
+  assert.true! revealed[1] && !revealed[0] && !revealed[2] && !revealed[5], 'only Play cards is open when the list appears'
+  game.instance_variable_set(:@phase_draw_choice, true)
+  game.update_tutorial
+  assert.true! revealed[2], 'Draw 1 card uncovers with the draw'
+  game.instance_variable_set(:@phase_draw_choice, false)
+  game.instance_variable_set(:@animation, { type: :attack, side: :player, lane: 1, duration: 32 })
+  game.update_tutorial
+  assert.true! revealed[3], 'Cards attack uncovers'
+  assert.true! !game.instance_variable_get(:@tutorial_hearts_at).nil?, 'the hearts fade in with the first attack'
+  game.instance_variable_set(:@animation, { type: :enemy_begin, duration: 90 })
+  game.update_tutorial
+  assert.true! revealed[5], 'the enemy Scales uncover'
+  assert.true! game.tutorial_enemy_shown?, 'the enemy side begins its fade with its turn'
+  assert.equal! 0.0, game.tutorial_enemy_header_alpha, 'the ENEMY TURN header starts dark and fades in'
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [])
+  game.tutorial_battle_screen
+end
+
+def test_tutorial_opponent_ever_after_draws_from_its_side_deck args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@difficulty, :tutorial)
+  game.instance_variable_set(:@equipped, [])
+  game.start_run
+  game.instance_variable_set(:@tutorial_step, :play)
+  game.tutorial_after_draw
+  assert.equal! ['snake'], game.instance_variable_get(:@enemy_hand), 'the one scripted Creep of the walkthrough'
+  game.instance_variable_set(:@enemy_hand, [])
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@animation_queue, [{ type: :enemy_draw, fallback_side: true, duration: 30 }])
+  game.update_battle_animation
+  anim = game.instance_variable_get(:@animation)
+  assert.equal! 'mouse', anim[:id], 'the side deck lends its Mouse'
+  assert.equal! :side, anim[:source], 'drawn from the side deck, never a main deck'
 end
 
 def test_tutorial_winning_ends_the_hunt args, assert
@@ -6814,6 +6928,7 @@ def test_tutorial_winning_ends_the_hunt args, assert
   assert.equal! :result, game.instance_variable_get(:@screen)
   assert.equal! before + 1, game.instance_variable_get(:@completed_runs).to_i
   assert.equal! 0, game.instance_variable_get(:@battle_rubies).to_i, 'the lesson pays no rubies'
+  assert.equal! 'Tutorial complete.', game.instance_variable_get(:@result_text), 'win or lose, the lesson closes with the same words'
 end
 
 

@@ -558,17 +558,49 @@ module Main
     warm_main_deck_card(@draw[0])
   end
 
-  # The tutorial: one scripted battle on a black field. Its zones appear one
-  # at a time, only when the lesson needs them - the hand first, the discard
-  # slot with its teaching line, the row of scales the Mouse pays for, the
-  # player's table, the decks (with the words that end the turn through
-  # them), and only with the opponent's turn its own side of the field.
-  # Hearts are spoken of only when blood is drawn, on either side.
+  # The tutorial: the scripted battle of the scenario, beat by beat. The
+  # field thaws from black, the narrator's red lines teach the two rules of
+  # the forest, the hand zone fades in and the cards are dealt creep, creep,
+  # mouse, doublet; the discard slot with its hint line; the row of scales
+  # with the one scale already at hand and then the Mouse's payout; the
+  # player's table; the list of phases opening on Play cards with its Finish
+  # button and the line to the pointer; the two decks with the words of the
+  # draw; the hearts; the opponent's side fading in for its turn; then an
+  # ordinary battle whose opponent ever after draws and plays only from its
+  # side deck. Pitch every card away before the table and the narrator hands
+  # over a ROCK that cannot be pitched at all.
   TUTORIAL_DEAL_TICKS = 30
   TUTORIAL_DEAL_STAGGER = 9
-  TUTORIAL_TOOLTIP_WAIT = 60
-  TUTORIAL_DISCARD_WAIT = 120
-  TUTORIAL_DECK_MESSAGE = 'To end the turn, choose which deck to take a card from.'
+  TUTORIAL_BG_WAIT = 30          # 500 ms of black before the field thaws
+  TUTORIAL_BG_FADE = 42          # 700 ms from black to the field as usual
+  TUTORIAL_HAND_FADE = 72        # 1200 ms: the hand zone alpha 0 -> 1
+  TUTORIAL_PAUSE_TICKS = 30      # 500 ms of quiet after the hand zone
+  TUTORIAL_ZONE_FADE = 42        # 700 ms for discard, scales, table, decks, hearts
+  TUTORIAL_ENEMY_FADE = 60       # 1000 ms for the opponent's zones
+  TUTORIAL_HINT_WAIT = 60        # a second without understanding earns a hint
+  TUTORIAL_TABLE_DELAY = 30      # 500 ms between the payout and the table
+  TUTORIAL_MESSAGE_TICKS = 360   # each red line stands 6 s, or one click
+  TUTORIAL_INTRO_MESSAGES = [
+    'Two simple rules hold in this forest.',
+    'First: if you bring your opponent down to 0 health, leaving only a mangled corpse of him,',
+    'you may consider it... your prey.',
+    'Second: if your opponent has one heart left...',
+    'Beating in convulsions - and trying not by any means to save him from death, no:',
+    'that one remaining heart trying with all its might to prolong his miserable existence a little,',
+    'by the second rule you may take from the humiliated opponent anything you wish.',
+    'And yet... one more thing you must learn - the cycle of battle. Allow me to enlighten you...'
+  ].freeze
+  TUTORIAL_ROCK_MESSAGES = [
+    'What have you done...',
+    'Sacrificed all your snakes - for what?',
+    'Sick sadist.',
+    "I'll give you something that you won't be able to kill:"
+  ].freeze
+  TUTORIAL_DECK_LINES = [
+    'Side deck is the pool of your preys.',
+    'Main deck is the pool of your warriors.',
+    'You have to choose where from you want to draw...'
+  ].freeze
 
   def start_tutorial_battle
     clear_blood
@@ -579,16 +611,28 @@ module Main
     @draw_deny_at = nil
     @draw_deny_held = nil
     @tutorial = true
-    @tutorial_step = :deal
+    @tutorial_step = :intro_bg
     @tutorial_at = Kernel.tick_count
+    @tutorial_msg_index = 0
+    @tutorial_msg_at = @tutorial_at
+    @tutorial_rock_messages = nil
+    @tutorial_rock_given = false
+    @tutorial_revealed = Array.new(10, false)
+    @tutorial_hearts_at = nil
+    @tutorial_enemy_at = nil
+    @tutorial_enemy_seeded = false
+    @tutorial_scales_done_at = nil
+    @tutorial_decks_at = nil
     @next_card = nil
     @next_reward_card = nil
     @player = Array.new(LANES)
     @enemy = Array.new(LANES)
-    # The hand of the lesson: the Mouse to pitch, two Creep, one Doublet.
-    @hand = [{ id: 'mouse', foil: false }, { id: 'snake', foil: false },
-             { id: 'snake', foil: false }, { id: 'double', foil: false }]
-    # The main deck of the lesson holds the single Alpha, face down.
+    # The hand of the lesson, dealt in the scenario's own order: two Creep,
+    # the Mouse to pitch, one Doublet.
+    @hand = [{ id: 'snake', foil: false }, { id: 'snake', foil: false },
+             { id: 'mouse', foil: false }, { id: 'double', foil: false }]
+    # The main deck of the lesson holds the single Alpha, face down. The
+    # opponent has no main deck at all: it ever after draws from its side.
     @draw = [{ id: 'alpha', foil: false }]
     @discard = []
     rules = difficulty_rules(:tutorial)
@@ -601,14 +645,16 @@ module Main
     @enemy_energy = 0
     @enemy_fangs = 0
     @enemy_discard = []
-    @enemy_draw = ['snake', 'snake', 'snake']
+    @enemy_draw = []
     @enemy_hand = []
     @turn = 1
-    @battle_first_turn = true
+    # The lesson fights from the first turn: its cards attack at once, with
+    # no opening grace.
+    @battle_first_turn = false
     @hacker_autoplay_done = true
-    # The two scales of the first turn are already the player's; the row
-    # that shows them appears only once the Mouse has paid its own two.
-    @energy = 2
+    # No scale is the player's until the row appears with the Mouse's
+    # discard: one scale at hand, then the payout of the pitched card.
+    @energy = 0
     @selected = nil
     @message = ''
     @battle_message_error = false
@@ -625,7 +671,8 @@ module Main
   end
 
   # Winning the lesson finishes the hunt: no shop, no next box, only the
-  # result and the vouchers of the hunt (there are none to lose here).
+  # result and the vouchers of the hunt (there are none to lose here). Win
+  # or lose, the lesson ends with the same words.
   def finish_tutorial
     @tutorial = false
     @tutorial_step = nil
@@ -635,7 +682,7 @@ module Main
     @run_staked_indices = nil
     save_collection
     @result_title = 'HUNT ENDED'
-    @result_text = 'Tutorial complete. The hunt is finished.'
+    @result_text = 'Tutorial complete.'
     switch_screen(:result)
   end
 
@@ -644,7 +691,7 @@ module Main
     @tutorial_step = nil
     count_completed_run
     @result_title = 'DEFEAT'
-    @result_text = 'The tutorial battle is lost. The hunt is over.'
+    @result_text = 'Tutorial complete.'
     switch_screen(:result)
   end
 
@@ -654,53 +701,160 @@ module Main
   end
 
   def tutorial_step_at_least?(step)
-    order = [:deal, :wait_tooltip, :tooltip, :discard, :scales, :table, :play, :free]
+    order = [:intro_bg, :intro_messages, :intro_hand, :intro_pause, :deal,
+             :discard, :scales, :table, :play, :free]
     (order.index(@tutorial_step) || 0) >= (order.index(step) || order.length)
   end
 
+  # The opponent's side of the field exists only once its turn begins: the
+  # header fades in first, then the zones over a full second.
   def tutorial_enemy_shown?
-    @tutorial_step == :free
+    !!@tutorial_enemy_at
   end
 
-  # The timed beats of the lesson: the deal lands, a second passes, the
-  # tooltip speaks for two more, and the discard slot joins it. The scales
-  # step waits for the payout of the Mouse to run out.
+  def tutorial_phases_shown?
+    tutorial_step_at_least?(:play)
+  end
+
+  # How far a fade that began at `from_at` (default: the current step) has
+  # come after `ticks`: 0.0 while it waits, 1.0 when it is done.
+  def tutorial_faded(ticks, from_at = nil)
+    at = from_at || @tutorial_at || Kernel.tick_count
+    [[(Kernel.tick_count - at).to_f / ticks, 0.0].max, 1.0].min
+  end
+
+  def tutorial_hand_alpha
+    return 0.0 if [:intro_bg, :intro_messages].include?(@tutorial_step)
+    return tutorial_faded(TUTORIAL_HAND_FADE) if @tutorial_step == :intro_hand
+    1.0
+  end
+
+  def tutorial_enemy_header_alpha
+    return 0.0 unless @tutorial_enemy_at
+    tutorial_faded(TUTORIAL_ZONE_FADE, @tutorial_enemy_at)
+  end
+
+  def tutorial_enemy_alpha
+    return 0.0 unless @tutorial_enemy_at
+    elapsed = Kernel.tick_count - @tutorial_enemy_at - TUTORIAL_ZONE_FADE
+    [[elapsed.to_f / TUTORIAL_ENEMY_FADE, 0.0].max, 1.0].min
+  end
+
+  def tutorial_hearts_alpha
+    return 0.0 unless @tutorial_hearts_at
+    tutorial_faded(TUTORIAL_ZONE_FADE, @tutorial_hearts_at)
+  end
+
+  # One red narrator line, advanced by a click or by its six seconds. The
+  # index lives in the ivar named by `key`, so the opening lines and the
+  # ROCK lines share this one clock.
+  def tutorial_message_update(messages, key)
+    index = instance_variable_get(key)
+    return unless index
+    now = Kernel.tick_count
+    return unless (now > @tutorial_msg_at && @click) ||
+                  now - (@tutorial_msg_at || now) >= TUTORIAL_MESSAGE_TICKS
+    index += 1
+    instance_variable_set(key, index)
+    @tutorial_msg_at = now
+    yield if index >= messages.length
+  end
+
+  def tutorial_give_rock
+    @tutorial_rock_messages = nil
+    @tutorial_rock_given = true
+    @hand << { id: 'rock', foil: false } if @hand && !(@hand || []).any? { |e| card_id(e) == 'rock' }
+    @message = ''
+  end
+
+  # The list of phases uncovers row by row as the battle itself walks the
+  # cycle: the hearts appear with the first attack, the opponent's header
+  # and zones with its first phase.
+  def tutorial_track_phases
+    @tutorial_revealed ||= Array.new(10, false)
+    idx = battle_phase_index(false)
+    return unless idx
+    @tutorial_revealed[idx] = true
+    @tutorial_hearts_at ||= Kernel.tick_count if idx == 3
+    @tutorial_enemy_at ||= Kernel.tick_count if idx == 5
+  end
+
+  # The timed beats of the lesson from the scenario: black field, the red
+  # lines, the hand zone, the deal, the discard slot; the scales step waits
+  # for the payout to run out and a breath more; an empty hand at the table
+  # earns the ROCK. The decks join when Finish opens the draw.
   def update_tutorial
     return unless @tutorial && @tutorial_step
     now = Kernel.tick_count
     case @tutorial_step
+    when :intro_bg
+      if now - @tutorial_at >= TUTORIAL_BG_WAIT + TUTORIAL_BG_FADE
+        @tutorial_msg_index = 0
+        @tutorial_msg_at = now
+        tutorial_advance(:intro_messages)
+      end
+    when :intro_messages
+      tutorial_message_update(TUTORIAL_INTRO_MESSAGES, :@tutorial_msg_index) { tutorial_advance(:intro_hand) }
+    when :intro_hand
+      tutorial_advance(:intro_pause) if now - @tutorial_at >= TUTORIAL_HAND_FADE
+    when :intro_pause
+      tutorial_advance(:deal) if now - @tutorial_at >= TUTORIAL_PAUSE_TICKS
     when :deal
       done = @tutorial_at + (TUTORIAL_DEAL_STAGGER * [(@hand.length - 1), 0].max) + TUTORIAL_DEAL_TICKS
-      tutorial_advance(:wait_tooltip) if now >= done
-    when :wait_tooltip
-      tutorial_advance(:tooltip) if now - @tutorial_at >= TUTORIAL_TOOLTIP_WAIT
-    when :tooltip
-      tutorial_advance(:discard) if now - @tutorial_at >= TUTORIAL_DISCARD_WAIT
+      tutorial_advance(:discard) if now >= done
     when :scales
       paid = (@discard || []).any? { |entry| card_id(entry) == 'mouse' }
       quiet = (@animation_queue || []).none? { |step| step[:type] == :plate } && !@scale_flights && !@animation
-      tutorial_advance(:table) if paid && quiet
+      if paid && quiet
+        @tutorial_scales_done_at ||= now
+        tutorial_advance(:table) if now - @tutorial_scales_done_at >= TUTORIAL_TABLE_DELAY
+      end
+    when :table
+      if (@hand || []).empty? && !@tutorial_rock_given && !@tutorial_rock_messages
+        @tutorial_rock_messages = 0
+        @tutorial_msg_at = now
+      end
     end
+    if @tutorial_rock_messages
+      tutorial_message_update(TUTORIAL_ROCK_MESSAGES, :@tutorial_rock_messages) { tutorial_give_rock }
+    end
+    @tutorial_decks_at ||= now if @tutorial_step == :play && phase_draw_choice?
+    tutorial_track_phases if tutorial_phases_shown?
   end
 
-  def tutorial_after_discard
+  # Only the Mouse carries the lesson on: other cards may be pitched at the
+  # discard slot too (and the ROCK never may), but the scales row waits for
+  # the Mouse, with its one scale already at hand before the payout lands.
+  def tutorial_after_discard(entry = nil)
+    id = entry ? card_id(entry) : card_id((@discard || [])[-1])
+    return unless id == 'mouse'
     tutorial_advance(:scales)
+    @tutorial_scales_done_at = nil
+    @energy = [[(@energy || 0).to_i, 1].max, 9].min
   end
 
+  # The card is down: the list of phases opens on Play cards alone and
+  # waits for Finish. Drawing is not offered until the button is pressed.
   def tutorial_after_play
     tutorial_advance(:play)
-    @phase_draw_choice = true
-    @message = TUTORIAL_DECK_MESSAGE
+    @tutorial_revealed ||= Array.new(10, false)
+    @tutorial_revealed[1] = true
+    @phase_draw_choice = false
+    @message = ''
     @battle_message_error = false
   end
 
   def tutorial_after_draw
     tutorial_advance(:free)
     @message = ''
-    # The opponent's side of the field arrives with its turn: two Creep in
-    # hand, the rest of its deck behind the pile.
-    @enemy_hand = ['snake', 'snake'] if (@enemy_hand || []).empty?
-    @enemy_draw = ['snake', 'snake', 'snake'] if (@enemy_draw || []).empty?
+    # The opponent's one scripted Creep waits in its hand for the turn the
+    # lesson walks through; from then on it ever after only draws from its
+    # side deck, never from a main deck it does not have.
+    unless @tutorial_enemy_seeded
+      @tutorial_enemy_seeded = true
+      @enemy_hand = ['snake']
+    end
+    @enemy_draw = []
   end
 
   def tutorial_hand_x(index)
@@ -714,11 +868,24 @@ module Main
 
   def tutorial_hand_drag_allowed?(index)
     return false if battle_busy? || phase_draw_choice?
+    return false if @tutorial_rock_messages
     case @tutorial_step
-    when :discard then card_id(@hand[index]) == 'mouse'
-    when :table, :free then true
+    when :discard, :table, :free then true
     else false
     end
+  end
+
+  # A second of hesitation over the open Play cards row and Finish blinks
+  # red four times, the way the scenario asks.
+  def tutorial_finish_red?
+    return false unless @tutorial_step == :play && !phase_draw_choice?
+    elapsed = Kernel.tick_count - (@tutorial_at || Kernel.tick_count) - TUTORIAL_HINT_WAIT
+    return false if elapsed < 0 || elapsed >= 120
+    (elapsed % 30) < 15
+  end
+
+  def tutorial_finish_rect
+    [@language == 'ru' ? 370 : 344, 316, 78, 20]
   end
 
   # The black field and its zones, in the order the lesson introduces them.
@@ -727,61 +894,76 @@ module Main
   # picture a battle opens on), so a zone of the lesson looks like the zone
   # of the table. The crops are the hand rectangle with its palm and the
   # discard slot, 225x60 and 43x60 blueprint pixels, drawn at the same 2x
-  # places they occupy on the full sprite.
+  # places they occupy on the full sprite. The rows of hearts are cuts the
+  # same way.
   def tutorial_table
-    scene_primitives << { x: 470, y: 68, w: 450, h: 120, path: 'sprites/nest/resources_5299979/table_hand_zone.png', scale_quality_enum: 0 }
-    battle_vertical_label(458, 72, 'HAND')
+    hand_alpha = tutorial_hand_alpha
+    if hand_alpha > 0.0
+      scene_primitives << { x: 470, y: 68, w: 450, h: 120, path: 'sprites/nest/resources_5299979/table_hand_zone.png', scale_quality_enum: 0, a: (hand_alpha * 255).round }
+      battle_vertical_label(458, 72, 'HAND', false, true, hand_alpha)
+    end
     if tutorial_step_at_least?(:discard)
-      scene_primitives << { x: 944, y: 68, w: 86, h: 120, path: 'sprites/nest/resources_5299979/table_discard_zone.png', scale_quality_enum: 0 }
-      battle_vertical_label(930, 72, 'DISCARD')
+      alpha = tutorial_faded(TUTORIAL_ZONE_FADE)
+      scene_primitives << { x: 944, y: 68, w: 86, h: 120, path: 'sprites/nest/resources_5299979/table_discard_zone.png', scale_quality_enum: 0, a: (alpha * 255).round }
+      battle_vertical_label(930, 72, 'DISCARD', false, true, alpha)
       pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', @discard.length, card_id(@discard[-1]), card_foil?(@discard[-1]), false, @discard[-1])
     end
     if tutorial_step_at_least?(:table)
-      battle_vertical_label(458, 242, 'TABLE')
-      LANES.times { |i| border(board_lane_x(i) - 3, PLAYER_ROW_Y - 3, CARD_W + 6, CARD_H + 6, [0, 120, 120]) }
+      alpha = tutorial_faded(TUTORIAL_ZONE_FADE)
+      battle_vertical_label(458, 242, 'TABLE', false, true, alpha)
+      LANES.times { |i| border(board_lane_x(i) - 3, PLAYER_ROW_Y - 3, CARD_W + 6, CARD_H + 6, [0, 120, 120], (alpha * 255).round) }
     end
-    if tutorial_step_at_least?(:play)
-      battle_vertical_label(240, 72, 'SIDE DECK')
-      battle_vertical_label(350, 72, 'MAIN DECK')
-      pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', visible_main_deck_count(@draw.length, false))
-      card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_player)
+    if @tutorial_decks_at
+      alpha = tutorial_faded(TUTORIAL_ZONE_FADE, @tutorial_decks_at)
+      if alpha > 0.0
+        battle_vertical_label(240, 72, 'SIDE DECK', false, true, alpha)
+        battle_vertical_label(350, 72, 'MAIN DECK', false, true, alpha)
+        pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', visible_main_deck_count(@draw.length, false), nil, false, false, nil, alpha)
+        card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_player)
+      end
     end
     tutorial_enemy_table if tutorial_enemy_shown?
     tutorial_tokens
-    battle_tooltip_box if [:tooltip, :discard].include?(@tutorial_step)
+    battle_tooltip_box if @tooltip
   end
 
   def tutorial_enemy_table
-    scene_primitives << { x: 252, y: 530, w: 86, h: 120, path: 'sprites/nest/resources_5299979/table_enemy_discard_zone.png', scale_quality_enum: 0 }
-    scene_primitives << { x: 362, y: 530, w: 450, h: 120, path: 'sprites/nest/resources_5299979/table_enemy_hand_zone.png', scale_quality_enum: 0 }
-    battle_vertical_label(338, 634, 'DISCARD', true)
-    battle_vertical_label(810, 634, 'HAND', true)
-    battle_vertical_label(812, 468, 'TABLE', true)
-    battle_vertical_label(918, 634, 'MAIN DECK', true)
-    battle_vertical_label(1026, 634, 'SIDE DECK', true)
-    LANES.times { |i| border(board_lane_x(i) - 3, ENEMY_ROW_Y - 3, CARD_W + 6, CARD_H + 6, [0, 120, 120]) }
-    pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', @enemy_discard[-1] ? 1 : 0, @enemy_discard[-1], false, true)
-    pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', @enemy_draw.length, nil, false, true)
-    enemy_card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_enemy)
+    alpha = tutorial_enemy_alpha
+    a = (alpha * 255).round
+    scene_primitives << { x: 252, y: 530, w: 86, h: 120, path: 'sprites/nest/resources_5299979/table_enemy_discard_zone.png', scale_quality_enum: 0, a: a }
+    scene_primitives << { x: 362, y: 530, w: 450, h: 120, path: 'sprites/nest/resources_5299979/table_enemy_hand_zone.png', scale_quality_enum: 0, a: a }
+    scene_primitives << { x: 494, y: 492, w: 296, h: 32, path: 'sprites/nest/resources_5299979/table_enemy_hearts_zone.png', scale_quality_enum: 0, a: a }
+    battle_vertical_label(338, 634, 'DISCARD', true, true, alpha)
+    battle_vertical_label(810, 634, 'HAND', true, true, alpha)
+    battle_vertical_label(812, 468, 'TABLE', true, true, alpha)
+    battle_vertical_label(918, 634, 'MAIN DECK', true, true, alpha)
+    battle_vertical_label(1026, 634, 'SIDE DECK', true, true, alpha)
+    LANES.times { |i| border(board_lane_x(i) - 3, ENEMY_ROW_Y - 3, CARD_W + 6, CARD_H + 6, [0, 120, 120], a) }
+    pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', @enemy_discard[-1] ? 1 : 0, @enemy_discard[-1], false, true, nil, alpha)
+    pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', @enemy_draw.length, nil, false, true, nil, alpha)
+    enemy_card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_enemy) if alpha >= 1.0
     n = @enemy_hand.length
-    n.times { |i| card_back(enemy_hand_card_x(i, n), ENEMY_HAND_Y, CARD_W, CARD_H, true) }
+    n.times { |i| card_back(enemy_hand_card_x(i, n), ENEMY_HAND_Y, CARD_W, CARD_H, true, nil, alpha) }
   end
 
   def tutorial_tokens
     if tutorial_step_at_least?(:scales)
+      alpha = tutorial_faded(TUTORIAL_ZONE_FADE)
       [(@energy || 0).to_i, 9].min.times do |i|
         x, y = battle_scale_destination(false, i)
-        battle_draw_token(x, y, 'scale_token.png')
+        battle_draw_token(x, y, 'scale_token.png', false, alpha)
       end
     end
     if tutorial_enemy_shown?
+      alpha = tutorial_enemy_alpha
       [(@enemy_energy || 0).to_i, 9].min.times do |i|
         x, y = battle_scale_destination(true, i)
-        battle_draw_token(x, y, 'scale_token.png')
+        battle_draw_token(x, y, 'scale_token.png', true, alpha)
       end
     end
-    # Hearts are spoken of only once blood is drawn: a side's wound tokens
-    # appear with its first missing heart, and not a tick before.
+    if @tutorial_hearts_at
+      scene_primitives << { x: 494, y: 190, w: 296, h: 32, path: 'sprites/nest/resources_5299979/table_player_hearts_zone.png', scale_quality_enum: 0, a: (tutorial_hearts_alpha * 255).round }
+    end
     tutorial_wounds(false, @player_hp, difficulty_rules(:tutorial)[:player_hp])
     tutorial_wounds(true, @enemy_hp, difficulty_rules(:tutorial)[:enemy_hp]) if tutorial_enemy_shown?
   end
@@ -795,17 +977,20 @@ module Main
   end
 
   # The teaching lines of the lesson, drawn exactly as the line of a battle
-  # tooltip joins a card to its plate: the Mouse to the discard slot, the
-  # Doublet to the second slot of the table.
+  # tooltip joins a card to its plate, and only once the player has been
+  # stuck for a second: the Mouse to the discard slot while it is pitched,
+  # the Creep (or the ROCK) to the second slot of the table.
   def tutorial_links
+    return if @drag
+    return unless @tutorial_at && Kernel.tick_count - @tutorial_at >= TUTORIAL_HINT_WAIT
     if @tutorial_step == :discard
       index = @hand.index { |entry| card_id(entry) == 'mouse' }
       if index
         battle_tooltip_link({ rect: [tutorial_hand_x(index), PLAYER_HAND_Y, CARD_W, CARD_H] },
                             RIGHT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
       end
-    elsif @tutorial_step == :table
-      index = @hand.index { |entry| card_id(entry) == 'double' }
+    elsif @tutorial_step == :table && !@tutorial_rock_messages
+      index = @hand.index { |entry| ['snake', 'rock'].include?(card_id(entry)) }
       if index
         battle_tooltip_link({ rect: [tutorial_hand_x(index), PLAYER_HAND_Y, CARD_W, CARD_H] },
                             board_lane_x(1), PLAYER_ROW_Y, CARD_W, CARD_H)
@@ -813,15 +998,30 @@ module Main
     end
   end
 
-  # The pinned tooltip of the lesson: the Mouse speaks from its plate while
-  # the player is taught to pitch it, whatever the pointer hovers meanwhile.
-  def tutorial_pin_tooltip
-    return unless [:tooltip, :discard].include?(@tutorial_step)
-    index = @hand.index { |entry| card_id(entry) == 'mouse' }
-    return unless index
-    x = tutorial_hand_x(index)
-    @tooltip = { id: 'mouse', key: nil, x: x + CARD_W / 2, y: PLAYER_HAND_Y + CARD_H / 2,
-                 entry: @hand[index], rect: [x, PLAYER_HAND_Y, CARD_W, CARD_H] }
+  # The narrator: red lines near the top of the field, one click or six
+  # seconds each, over the black opening and over the empty hand alike.
+  def tutorial_red_message
+    text = nil
+    if @tutorial_step == :intro_messages && @tutorial_msg_index
+      text = TUTORIAL_INTRO_MESSAGES[@tutorial_msg_index]
+    elsif @tutorial_rock_messages
+      text = TUTORIAL_ROCK_MESSAGES[@tutorial_rock_messages]
+    end
+    label(640, 640, text, 20, [255, 40, 40], 1) if text
+  end
+
+  # The opening black: full while the field is still dark, then a linear
+  # thaw to the background as usual over the next 700 ms.
+  def tutorial_intro_overlay
+    return unless @tutorial_step == :intro_bg
+    elapsed = Kernel.tick_count - (@tutorial_at || Kernel.tick_count)
+    alpha = if elapsed < TUTORIAL_BG_WAIT
+      255
+    else
+      t = [[(elapsed - TUTORIAL_BG_WAIT).to_f / TUTORIAL_BG_FADE, 0.0].max, 1.0].min
+      (255 * (1.0 - t)).round
+    end
+    rect(0, 0, LOGICAL_W, LOGICAL_H, [0, 0, 0], alpha) if alpha > 0
   end
 
   def tutorial_battle_screen
@@ -853,7 +1053,7 @@ module Main
       end
     end
     unless battle_busy?
-      if tutorial_step_at_least?(:play)
+      if phase_draw_choice? && tutorial_step_at_least?(:play)
         begin_card_drag(:offline_main_deck, 0, card_id(@draw[0]), LEFT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H) unless @draw.empty?
         begin_card_drag(:offline_side_deck, 0, 'mouse', SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
       end
@@ -864,14 +1064,16 @@ module Main
         end
       end
     end
-    flying = hand_drop_flight_index
-    @hand.each_with_index do |entry, i|
-      if flying && i == flying
-        @card_index ||= 0
-        @card_index += 1
-        next
+    if tutorial_step_at_least?(:deal)
+      flying = hand_drop_flight_index
+      @hand.each_with_index do |entry, i|
+        if flying && i == flying
+          @card_index ||= 0
+          @card_index += 1
+          next
+        end
+        card(tutorial_hand_x(i), PLAYER_HAND_Y, card_id(entry), card_foil?(entry), false, CARD_W, CARD_H, nil, true, entry) unless reserve_drag_render_slot?(:offline_hand, i)
       end
-      card(tutorial_hand_x(i), PLAYER_HAND_Y, card_id(entry), card_foil?(entry), false, CARD_W, CARD_H, nil, true, entry) unless reserve_drag_render_slot?(:offline_hand, i)
     end
     render_hand_drop
     render_battle_drop_captions
@@ -882,12 +1084,20 @@ module Main
     render_alpha_buff(false)
     render_board_exits
     render_wounds
-    if @tutorial_step == :play && !battle_busy?
-      render_phase_deck_prompt
-      label(640, 430, TUTORIAL_DECK_MESSAGE, 18, [0, 220, 220], 1)
+    render_battle_phases if tutorial_phases_shown?
+    if @tutorial_step == :play && phase_draw_choice? && !battle_busy?
+      TUTORIAL_DECK_LINES.each_with_index do |line, i|
+        label(640, 430 - i * 26, line, 18, [0, 220, 220], 1)
+      end
     end
-    tutorial_pin_tooltip
+    if @tutorial_step == :play && !phase_draw_choice? && !battle_busy? && !@drag
+      mouse = @args.inputs.mouse
+      fx, fy, fw, fh = tutorial_finish_rect
+      battle_tooltip_link({ rect: [mouse.x, mouse.y, 1, 1] }, fx, fy, fw, fh)
+    end
+    tutorial_red_message
     render_humiliation_label
+    tutorial_intro_overlay
   end
 
   BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', duplicate: 'DUPLICATE', treasure: 'TREASURE', humiliation: 'HUMILIATION' }

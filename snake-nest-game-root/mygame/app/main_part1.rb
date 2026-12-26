@@ -9,6 +9,7 @@ module Main
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
     'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
     'snake' => { name: 'CREEP', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
+    'rock' => { name: 'ROCK', atk: 1, hp: 2, cost: 2, sigil: 'BALLAST' },
     'double' => { name: 'DOUBLET', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },
     'alpha' => { name: 'ALPHA', atk: 1, hp: 3, cost: 4, sigil: 'ALPHA' },
     'poison' => { name: 'VENOM', atk: 1, hp: 1, cost: 5, sigil: 'POISON' },
@@ -721,8 +722,8 @@ module Main
     scene_primitives << { x: x, y: y, w: w, h: h, path: :solid, r: color[0], g: color[1], b: color[2], a: alpha }
   end
 
-  def border(x, y, w, h, color)
-    scene_primitives << { x: x, y: y, w: w, h: h, r: color[0], g: color[1], b: color[2], primitive_marker: :border }
+  def border(x, y, w, h, color, alpha = 255)
+    scene_primitives << { x: x, y: y, w: w, h: h, r: color[0], g: color[1], b: color[2], a: alpha, primitive_marker: :border }
   end
 
   # Captions inside a dashed slot frame sit on one black plate behind the whole

@@ -230,6 +230,9 @@ module SnakeNestBattlePhases
   end
 
   def render_battle_phases(online = false, view = nil)
+    # The lesson keeps its list folded until the card is played: no rows at
+    # all before Play cards opens, as the scenario asks.
+    return if @tutorial && !tutorial_phases_shown?
     # Nothing is selected while the cards are dealt and the dice are in the air.
     idx = opening_intro? ? nil : battle_phase_index(online, view)
     # The first row after the intro owns the beat that dims the board.
@@ -266,7 +269,13 @@ module SnakeNestBattlePhases
       # and full cyan under the pointer.
       mouse = @args.inputs.mouse
       pointer = mouse.x >= xbutton && mouse.x < xbutton + width && mouse.y >= ybutton && mouse.y < ybutton + 20
-      tone = pointer ? [0, 255, 255] : [0, 145, 145]
+      tone = if pointer
+        [0, 255, 255]
+      elsif @tutorial && tutorial_finish_red?
+        [255, 40, 40]
+      else
+        [0, 145, 145]
+      end
       # The extracted frame is transparent inside: the blueprint has a black
       # fill, which prevents the animated background from crossing the text.
       rect(xbutton + 2, ybutton + 2, width - 4, 16, [0, 0, 0])
@@ -282,13 +291,18 @@ module SnakeNestBattlePhases
     rect(0, 0, Main::LOGICAL_W, Main::LOGICAL_H, [0, 0, 0], (150 * dark).round) if dark > 0.01
     10.times do |i|
       y = top - i * 22
+      # In the lesson a row is black paper until the phase it names has run
+      # once: the list opens on Play cards alone and uncovers as it walks.
+      logical = (i + 5) % 10
+      hidden = @tutorial && @tutorial_revealed && !@tutorial_revealed[logical]
       glow = highlight.nil? ? 0.0 : [[1.0 - (i - highlight).abs, 0.0].max, 1.0].min
-      rect(x - 4, y - 14, editor_chars(lines[i % 5]).length * 12 + 6, 20, [0, 170, 170], (255 * glow).round) if glow > 0.01
+      rect(x - 4, y - 14, editor_chars(lines[i % 5]).length * 12 + 6, 20, [0, 170, 170], (255 * glow).round) if glow > 0.01 && !hidden
       tone = (170 * (1.0 - glow)).round
-      label(x, y + 7, lines[i % 5], 16, [0, tone, tone])
+      label(x, y + 7, lines[i % 5], 16, hidden ? [0, 0, 0] : [0, tone, tone])
     end
     render_phase_skip_caption(online, top)
-    label(32, top - 2 * 22 + 3, headers[1], 16, [0, 165, 165])
+    enemy_tone = @tutorial ? (165 * tutorial_enemy_header_alpha).round : 165
+    label(32, top - 2 * 22 + 3, headers[1], 16, [0, enemy_tone, enemy_tone])
     label(44, top - 7 * 22 + 3, headers[0], 16, [0, 165, 165])
     # The two braces are taken directly from the current battle blueprint.
     scene_primitives << { x: 162, y: 250, w: 18, h: 218,

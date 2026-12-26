@@ -35,14 +35,15 @@ module SnakeNestBattleUI
   # Player labels read bottom-to-top; the opponent's read top-to-bottom,
   # as if the entire table were viewed from the opposing side. Each glyph
   # remains on its own 2x pixel grid and the anchor is at the start of text.
-  def battle_vertical_label(x, anchor, text, enemy = false, localize = true)
+  def battle_vertical_label(x, anchor, text, enemy = false, localize = true, alpha = 1.0)
     value = localize ? translate(text) : text.to_s
+    tone = (120 * alpha).round
     editor_chars(value).each_with_index do |char, index|
       source = card_glyph_position(char) || card_glyph_position('?')
       scene_primitives << { x: x, y: enemy ? anchor - index * 12 : anchor + index * 12, w: 12, h: 16,
         path: 'sprites/nest/fonts/dinowyde_wip.png', source_x: source[0],
         source_y: 384 - source[1] - 8, source_w: 6, source_h: 8,
-        angle: enemy ? 270 : 90, r: 0, g: 120, b: 120, scale_quality_enum: 0,
+        angle: enemy ? 270 : 90, r: 0, g: tone, b: tone, scale_quality_enum: 0,
         semantic_text: index == 0 ? value : nil }
     end
   end
@@ -283,11 +284,13 @@ module SnakeNestBattleUI
     end
   end
 
-  def battle_draw_token(x, y, name, enemy_wound = false)
+  def battle_draw_token(x, y, name, enemy_wound = false, alpha = 1.0)
     width, height = name == 'scale_token.png' ? [30, 24] : [26, 28]
-    scene_primitives << { x: x, y: y, w: width, h: height,
+    token = { x: x, y: y, w: width, h: height,
       path: "sprites/nest/resources_6b3a0f5/screens/battle/#{name}",
       angle: enemy_wound ? 180 : 0, scale_quality_enum: 0 }
+    token[:a] = (alpha * 255).round if alpha < 1.0
+    scene_primitives << token
   end
 
   def battle_scale_destination(enemy, energy)
