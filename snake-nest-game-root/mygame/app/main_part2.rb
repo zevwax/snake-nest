@@ -292,17 +292,18 @@ module Main
   end
 
   # A signed-in player who clicks the SN crumb lands here instead of the sign-in
-  # screen: play plus the three profile actions, in that order. The four buttons
-  # stand on one pitch and the block of them is centred on the lower half of the
-  # screen, so the wordmark above never covers a button.
+  # screen: play, settings, then the three profile actions, in that order. The
+  # five buttons stand on one pitch and the block of them is centred on the
+  # lower half of the screen, so the wordmark above never covers a button.
   SN_MENU_X = 520
   SN_MENU_W = 240
   SN_MENU_H = 46
   SN_MENU_PITCH = 55
-  SN_MENU_BOTTOM = 75
-
+  # The block stays centred in the lower half of the screen whatever the
+  # count: adding SETTINGS grows it upward instead of pushing it down.
   def sn_menu_button_y(index, count = 5)
-    SN_MENU_BOTTOM + (count - 1 - index) * SN_MENU_PITCH
+    bottom = 180 - (((count - 1) * SN_MENU_PITCH + SN_MENU_H) / 2)
+    bottom + (count - 1 - index) * SN_MENU_PITCH
   end
 
   def sn_menu_screen
@@ -430,8 +431,13 @@ module Main
 
   def hunt_surrender_panel
     menu_pixel_text('SURRENDER THE HUNT?', 640, 560, 700, [0, 255, 255])
-    label(640, 500, 'The hunt ends here, exactly as if you had lost', 13, [0, 190, 190], 1)
-    label(640, 475, 'the fight: the vouchers you staked are lost.', 13, [0, 190, 190], 1)
+    if tutorial_difficulty?
+      label(640, 500, 'The tutorial ends here.', 13, [0, 190, 190], 1)
+      label(640, 475, 'No vouchers are lost.', 13, [0, 190, 190], 1)
+    else
+      label(640, 500, 'The hunt ends here, exactly as if you had lost', 13, [0, 190, 190], 1)
+      label(640, 475, 'the fight: the vouchers you staked are lost.', 13, [0, 190, 190], 1)
+    end
     with_button_group(['YES', 'NO']) do
       if menu_nav_button(500, 340, 280, HUNT_PAUSE_H, 'YES')
         hunt_pause_close
@@ -1129,6 +1135,8 @@ module Main
       @run_deck[d[:index]]
     elsif d[:kind] == :bonus_slot
       @run_deck[(@bonus_slots || [])[d[:index]]]
+    elsif d[:kind] == :twins_result
+      @twins_result
     end
     if [:offline_side_deck, :online_side_deck].include?(d[:kind])
       card(x, y, 'mouse', false, false, d[:w], d[:h], nil, false, nil, nil, d[:render_index])
@@ -1215,7 +1223,7 @@ module Main
         return true
       end
       return false
-    when :bonus_pool, :bonus_slot
+    when :bonus_pool, :bonus_slot, :twins_result
       return !!bonus_drop_card(d, up)
     when :bonus_choice
       # A card of the choice is taken by letting go over the main deck at
@@ -1562,14 +1570,22 @@ module Main
     result
   end
 
-  def merge_run_cards(first, second)
-    return false unless @run_deck && first.is_a?(Integer) && second.is_a?(Integer) && first != second && first >= 0 && second >= 0 && first < @run_deck.length && second < @run_deck.length
+  # The child of two same-named parents: their sigils together, their
+  # damage and their health summed, one more scar for the stitch.
+  def merged_run_entry(first, second)
+    return nil unless @run_deck && first.is_a?(Integer) && second.is_a?(Integer) && first != second && first >= 0 && second >= 0 && first < @run_deck.length && second < @run_deck.length
     a, b = @run_deck[first], @run_deck[second]
-    return false unless card_id(a) == card_id(b)
+    return nil unless card_id(a) == card_id(b)
     a, b = copy_run_card(a), copy_run_card(b)
     merged = { id: a[:id], foil: false, dice: (a[:dice] || 1) + (b[:dice] || 1), attack_multiplier: (a[:attack_multiplier] || 1) + (b[:attack_multiplier] || 1), sigils: card_sigils(a) + card_sigils(b) }
     merged[:scars] = card_scars(a) + card_scars(b)
     card_add_scar(merged)
+    merged
+  end
+
+  def merge_run_cards(first, second)
+    merged = merged_run_entry(first, second)
+    return false unless merged
     @run_deck[first] = merged
     @run_deck.delete_at(second)
     true

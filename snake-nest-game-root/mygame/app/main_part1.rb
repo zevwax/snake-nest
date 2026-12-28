@@ -186,6 +186,7 @@ module Main
           update_card_flights
           update_campfire_burn
           update_bonus_mors
+          twins_update_stitch if @bonus_type == :merge
         end
       end
       render_scene(true) unless @transition

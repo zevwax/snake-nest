@@ -170,6 +170,17 @@ module SnakeNestBoardExit
       start_card_flight(@run_deck[displaced], bonus_slot_rect(land[2]), bonus_slot_rect(land[1]),
                         Main::BONUS_SLOT_W, Main::BONUS_SLOT_H, [:slot, land[1], displaced],
                         false, [:bonus_slot, land[2]], [:bonus_slot, land[1]])
+    when :twins_result
+      # The child has reached the deck: the parents it was stitched from
+      # leave the deck and the child takes their place at its end.
+      result = @twins_result
+      return unless result
+      (@bonus_slots || []).select { |i| i.is_a?(Integer) }.sort.reverse.each do |i|
+        @run_deck.delete_at(i) if @run_deck[i]
+      end
+      @run_deck << result
+      @twins_result = nil
+      complete_bonus
     end
   end
 
@@ -260,7 +271,22 @@ module SnakeNestBoardExit
   # The plate of a slot of an encounter, and the card of the pool that may be
   # dropped into it: both screens print their pool as a row of 100x155 cards.
   def bonus_slot_rect(i)
+    return twins_slot_rect(i) if @bonus_type == :merge
     [Main::BONUS_SLOT_X[i], Main::BONUS_SLOT_Y, Main::BONUS_SLOT_W, Main::BONUS_SLOT_H]
+  end
+
+  # A mouth of the Twins is a slot of the stitch: sized for a card and
+  # centred where the drop marks the mouth.
+  def twins_slot_rect(i)
+    cx, cy = Main::TWINS_SLOT_CENTERS[i]
+    [cx - Main::CARD_W / 2, cy - Main::CARD_H / 2, Main::CARD_W, Main::CARD_H]
+  end
+
+  # The flower above the heads: the invisible slot where the stitched
+  # child blooms before it is dragged into the deck.
+  def twins_result_rect
+    cx, cy = Main::TWINS_RESULT_CENTER
+    [cx - Main::CARD_W / 2, cy - Main::CARD_H / 2, Main::CARD_W, Main::CARD_H]
   end
 
   def bonus_pool_rect(index, y)

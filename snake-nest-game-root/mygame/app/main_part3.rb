@@ -193,8 +193,14 @@ module Main
     save_collection
   end
 
+  # A hunt on the tutorial difficulty stakes nothing: neither a defeat
+  # nor a surrender from the pause may take vouchers from the collection.
+  def tutorial_difficulty?
+    difficulty_key(@run_difficulty || @difficulty) == :tutorial
+  end
+
   def lost_battle
-    return finish_tutorial_defeat if @tutorial
+    return finish_tutorial_defeat if @tutorial || tutorial_difficulty?
     count_completed_run
     lose_staked_vouchers
     @result_title = 'DEFEAT'
@@ -1330,6 +1336,8 @@ module Main
     @bonus_new_ids = nil
     campfire_burn_cancel
     @bonus_mors = nil
+    @twins_stitched_at = nil
+    @twins_result = nil
     if type == :cards
       @bonus_choices = glossary_choice_cards
     elsif type == :treasure
@@ -1340,6 +1348,8 @@ module Main
 
   def complete_bonus
     @bonus_slots = nil
+    @twins_stitched_at = nil
+    @twins_result = nil
     @bonus_new_ids = nil
     campfire_burn_cancel
     # The reward of a won battle is spent by its choice, whether a card was
@@ -1385,10 +1395,71 @@ module Main
   BONUS_SLOT_W = CARD_W
   BONUS_SLOT_H = CARD_H
 
+  # The Twins encounter instead of the two plain slots of the stitch: the
+  # two-headed serpent of the drop, its open mouths the two slots, the
+  # closed flower above its heads the place where the stitched child
+  # waits. The sprite stands at its own size between the top buttons and
+  # the pool of the deck; mouths and flower sit where card_slots.png
+  # marks them in the 366x258 art.
+  TWINS_RECT = [457, 172, 366, 258]
+  TWINS_SLOT_CENTERS = [[592, 383], [664, 391]]
+  TWINS_RESULT_CENTER = [651, 224]
+  TWINS_POOL_Y = 442
+  TWINS_STITCH_TICKS = 60 # one second with the heads closed before the bloom
+  TWINS_ART = 'sprites/nest/screens/hunt/encounters/twins/art'
+
   # A card dropped on a slot of an encounter flies there: the slot takes it when
   # it lands, the same way the discard pile of the table waits for the card.
+  # The pool row of the two-slot encounters: under the Twins it waits
+  # below the serpent, under the sacrifice where it always stood.
+  def bonus_pool_y
+    @bonus_type == :merge ? TWINS_POOL_Y : 180
+  end
+
+  # While the Twins digest a pair nothing may be dragged in or out: the
+  # heads are closed, and then the child waits on the flower.
+  def twins_busy?
+    @bonus_type == :merge && (!!@twins_stitched_at || !!@twins_result)
+  end
+
+  # Which frame of the Twins the screen wears: mouths open while a slot
+  # waits, a mouth shut on the card it ate, both shut on the pair, and
+  # the flower open when the child is ready.
+  def twins_sprite_name
+    return '4' if @twins_result
+    return '3' if @twins_stitched_at
+    left, right = @bonus_slots || [nil, nil]
+    left_filled = left.is_a?(Integer)
+    right_filled = right.is_a?(Integer)
+    return '3' if left_filled && right_filled
+    return '1' unless left_filled || right_filled
+    left_filled ? '2A' : '2B'
+  end
+
+  # A second after the stitch the child blooms on the flower slot.
+  def twins_update_stitch
+    return unless @bonus_type == :merge && @twins_stitched_at && !@twins_result
+    return if Kernel.tick_count - @twins_stitched_at < TWINS_STITCH_TICKS
+    left, right = @bonus_slots || []
+    @twins_result = merged_run_entry(left, right)
+    @twins_stitched_at = nil if @twins_result
+  end
+
+  # The bloomed child is taken by dragging it into the deck pool below
+  # the serpent. It flies there first; on landing the parents leave the
+  # deck, the child takes their place at its end, and the encounter ends
+  # (see card_flight_land in board_exit.rb).
+  def twins_drop_result(drag, point)
+    return false unless @bonus_type == :merge && @twins_result && drag[:kind] == :twins_result && card_id(@twins_result) == drag[:id]
+    return false unless point_in?(point, 185, bonus_pool_y - 5, 910, 165)
+    start_card_flight(@twins_result, bonus_drop_origin(drag, point), [590, bonus_pool_y], 100, 155,
+                      [:twins_result], false, [:twins_result, 0], [:bonus_pool, -1])
+    true
+  end
+
   def bonus_drop_card(drag, point)
     return unless [:merge, :sacrifice, :remove].include?(@bonus_type)
+    return twins_drop_result(drag, point) if drag[:kind] == :twins_result
     from = bonus_drop_origin(drag, point)
     if @bonus_type == :remove
       # The fire is the only place a card of this encounter can go, and it takes
@@ -1405,13 +1476,24 @@ module Main
                         source.nil? ? [:bonus_pool, index] : [:bonus_slot, 0], [:bonus_slot, 0])
       true
     end
+    return false if twins_busy?
     @bonus_slots ||= [nil, nil]
     source = drag[:kind] == :bonus_slot ? drag[:index] : nil
     index = source.nil? ? drag[:index] : @bonus_slots[source]
     return unless index.is_a?(Integer) && @run_deck[index] && card_id(@run_deck[index]) == drag[:id]
-    target = BONUS_SLOT_X.each_index.find { |i| point_in?(point, BONUS_SLOT_X[i], BONUS_SLOT_Y, BONUS_SLOT_W, BONUS_SLOT_H) }
+    containing = 2.times.select { |i| r = bonus_slot_rect(i); point_in?(point, r[0], r[1], r[2], r[3]) }
+    # The mouths' drop rectangles overlap a little: a card from the pool
+    # feeds an open mouth in that strip rather than the shut one.
+    target = if @bonus_type == :merge && source.nil?
+               containing.find { |i| !@bonus_slots[i].is_a?(Integer) } || containing[0]
+             else
+               containing[0]
+             end
     if target
       if source.nil?
+        # A mouth that has taken a card is shut: its sprite has changed
+        # to frame 2A/2B and the slot is gone until the stitch.
+        return false if @bonus_type == :merge && @bonus_slots[target].is_a?(Integer)
         start_card_flight(@run_deck[index], from, bonus_slot_rect(target), BONUS_SLOT_W, BONUS_SLOT_H,
                           [:slot, target, index], false, [:bonus_pool, index], [:bonus_slot, target])
         return true
@@ -1425,9 +1507,9 @@ module Main
                           [:swap, source, target, index, displaced], false, [:bonus_slot, source], [:bonus_slot, target])
         return true
       end
-    elsif !source.nil? && point_in?(point, 185, 175, 910, 165)
+    elsif !source.nil? && point_in?(point, 185, bonus_pool_y - 5, 910, 165)
       @bonus_slots[source] = nil
-      start_card_flight(@run_deck[index], from, bonus_pool_rect(index, 180), 100, 155,
+      start_card_flight(@run_deck[index], from, bonus_pool_rect(index, bonus_pool_y), 100, 155,
                         nil, false, [:bonus_slot, source], [:bonus_pool, index])
       return true
     end
@@ -1446,7 +1528,17 @@ module Main
       start_bonus_mors(left, right)
       return false
     end
-    success = @bonus_type == :merge ? merge_run_cards(left, right) : sacrifice_run_card(left, right)
+    if @bonus_type == :merge
+      # The Twins take the pair from the mouths: the heads close for a
+      # second, then the child blooms on the flower to be dragged into
+      # the deck (see bonus_twins_screen).
+      @twins_stitched_at = Kernel.tick_count
+      @twins_result = nil
+      @bonus_message = 'The Twins are stitching the pair.'
+      @bonus_message_error = false
+      return true
+    end
+    success = sacrifice_run_card(left, right)
     complete_bonus if success
     success
   end
@@ -1472,8 +1564,9 @@ module Main
       mors[:last_spawn] = elapsed
       mors[:members].each_with_index do |index, slot|
         next unless @run_deck[index]
-        cx = BONUS_SLOT_X[slot] + CARD_W / 2
-        cy = BONUS_SLOT_Y + CARD_H / 2
+        rect = bonus_slot_rect(slot)
+        cx = rect[0] + rect[2] / 2
+        cy = rect[1] + rect[3] / 2
         (active ? 3 : 1).times do
           mors[:drops] << { x: cx + rand(160) - 80, y: cy + rand(220) - 110, s: 2 + rand(4), h: 3 + rand(6) }
         end
@@ -1537,6 +1630,7 @@ module Main
   end
 
   def bonus_two_slots_screen
+    return bonus_twins_screen if @bonus_type == :merge
     @bonus_slots ||= [nil, nil]
     BONUS_SLOT_X.each_with_index do |x, i|
       scene_primitives << { x: x, y: BONUS_SLOT_Y, w: BONUS_SLOT_W, h: BONUS_SLOT_H, path: 'sprites/nest/resources_b3e8b69/card_slots/card_slot.png', scale_quality_enum: 0 }
@@ -1561,8 +1655,7 @@ module Main
     @bonus_page += 1 if button(850, 125, 120, 40, 'NEXT', @bonus_page < pages)
     label(640, 153, "PAGE #{@bonus_page + 1} / #{pages + 1}", 11, [0, 180, 180], 1)
     unless @bonus_mors
-      action = @bonus_type == :merge ? 'STITCH' : 'SACRIFICE'
-      bonus_confirm_slots if button(480, 75, 320, 45, action, bonus_slots_ready?)
+      bonus_confirm_slots if button(480, 75, 320, 45, 'SACRIFICE', bonus_slots_ready?)
       complete_bonus if button(1010, 75, 175, 45, 'SKIP')
       if bonus_slots_ready?
         chance = surgery_chance_for(@bonus_slots[0], @bonus_slots[1])
@@ -1570,6 +1663,53 @@ module Main
       end
     end
     # Over the slots: a card that was just dropped flies into its slot.
+    render_card_flights
+    render_bonus_mors
+  end
+
+  # The Twins: the serpent's open mouths are the slots. A card dropped in
+  # a mouth is eaten - the slot vanishes and the frame changes to the
+  # bloody mouth (2A left, 2B right). With both mouths fed the frame is
+  # 3 and STITCH is available; one second after the stitch the flower
+  # opens (frame 4) with the child on its invisible slot, and dragging
+  # the child into the deck pool below ends the encounter.
+  def bonus_twins_screen
+    twins_update_stitch
+    @bonus_slots ||= [nil, nil]
+    x, y, w, h = TWINS_RECT
+    scene_primitives << { x: x, y: y, w: w, h: h,
+                          path: "#{TWINS_ART}/#{twins_sprite_name}.png", scale_quality_enum: 0 }
+    pages = [((@run_deck.length - 1) / 8).to_i, 0].max
+    @bonus_page = [[@bonus_page || 0, 0].max, pages].min
+    @run_deck[@bonus_page * 8, 8].to_a.each_with_index do |entry, n|
+      index = @bonus_page * 8 + n
+      next if @bonus_slots.include?(index)
+      next if card_in_flight?(:bonus_pool, index)
+      px = 190 + n * 110
+      begin_card_drag(:bonus_pool, index, card_id(entry), px, bonus_pool_y, 100, 155, false) unless @bonus_mors || twins_busy?
+      card(px, bonus_pool_y, card_id(entry), false, false, 100, 155, nil, true, entry) unless reserve_drag_render_slot?(:bonus_pool, index)
+    end
+    if @twins_result
+      rx, ry, rw, rh = twins_result_rect
+      begin_card_drag(:twins_result, 0, card_id(@twins_result), rx, ry, rw, rh, card_foil?(@twins_result)) unless @bonus_mors || card_in_flight?(:twins_result, 0)
+      unless reserve_drag_render_slot?(:twins_result, 0) || card_in_flight?(:twins_result, 0)
+        card(rx, ry, card_id(@twins_result), card_foil?(@twins_result), false, rw, rh, nil, true, @twins_result)
+      end
+    end
+    finish_card_drag
+    @bonus_page -= 1 if button(310, 125, 120, 40, 'PREV', @bonus_page > 0)
+    @bonus_page += 1 if button(850, 125, 120, 40, 'NEXT', @bonus_page < pages)
+    label(640, 153, "PAGE #{@bonus_page + 1} / #{pages + 1}", 11, [0, 180, 180], 1)
+    unless @bonus_mors || twins_busy?
+      bonus_confirm_slots if button(480, 75, 320, 45, 'STITCH', bonus_slots_ready?)
+      complete_bonus if button(1010, 75, 175, 45, 'SKIP')
+      if bonus_slots_ready?
+        chance = surgery_chance_for(@bonus_slots[0], @bonus_slots[1])
+        label(640, 330, "Surgical mortality risk: #{chance}%", 18, [255, 40, 40], 1) if chance > 0
+      end
+    end
+    # Over the serpent: a card dropped in a mouth, or the child dragged
+    # into the deck, flies through the air.
     render_card_flights
     render_bonus_mors
   end
@@ -1683,6 +1823,40 @@ module Main
       @bonus_slots[0] = index
       @bonus_message = 'That card goes on the fire.'
       @bonus_message_error = false
+      return true
+    end
+    if @bonus_type == :merge
+      # The click path feeds the mouths in order, exactly as a drop does:
+      # the second card starts the stitch, and the child still has to be
+      # dragged into the deck when it blooms.
+      return false if twins_busy? || @bonus_mors
+      @bonus_slots ||= [nil, nil]
+      if @bonus_slots.include?(index)
+        @bonus_slots[@bonus_slots.index(index)] = nil
+        @bonus_message = BONUS_DESCRIPTIONS[@bonus_type]
+        @bonus_message_error = false
+        return true
+      end
+      slot = @bonus_slots.index(nil)
+      return false unless slot
+      if slot == 1 && card_id(@run_deck[@bonus_slots[0]]) != card_id(@run_deck[index])
+        @bonus_message = 'Those cards cannot be combined.'
+        @bonus_message_error = true
+        error_notify(@bonus_message)
+        return false
+      end
+      @bonus_slots[slot] = index
+      @bonus_message = slot == 0 ? 'Choose another copy of the same card.' : BONUS_DESCRIPTIONS[@bonus_type]
+      @bonus_message_error = false
+      if slot == 1
+        unless surgery_succeeds?(@bonus_slots[0], @bonus_slots[1])
+          start_bonus_mors(@bonus_slots[0], @bonus_slots[1])
+          return false
+        end
+        @twins_stitched_at = Kernel.tick_count
+        @twins_result = nil
+        @bonus_message = 'The Twins are stitching the pair.'
+      end
       return true
     end
     if @bonus_selected.nil?

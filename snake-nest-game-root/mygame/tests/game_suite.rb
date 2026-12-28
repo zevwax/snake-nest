@@ -1016,9 +1016,9 @@ def test_every_editor_field_target_is_opened_at_boot args, assert
     target = args.outputs["nest_editor_#{field}".to_sym]
     assert.equal! [1280, 720], [target.w, target.h], "the #{field} target is warmed at boot"
   end
-  # The launch form already drew the username field once, dropping its warm
-  # pixel; the password and email targets still wait warmed for first use.
-  assert.true! !game.instance_variable_get(:@editor_targets_warm)[:nest_editor_username]
+  # Launch rests on the SN choice, which draws no editor field at all: every
+  # target still waits warmed for its first real use.
+  assert.true! !!(game.instance_variable_get(:@editor_targets_warm)[:nest_editor_username])
   assert.true! !!(game.instance_variable_get(:@editor_targets_warm)[:nest_editor_password])
   assert.true! !!(game.instance_variable_get(:@editor_targets_warm)[:nest_editor_email])
   # The first real password field drops its warm pixel, like the first card.
@@ -1855,11 +1855,18 @@ def test_bonus_card_operations_and_screens args, assert
   game.tick args
   assert.equal! true, game.bonus_select_run_card(0)
   assert.equal! true, game.bonus_select_run_card(1)
-  assert.equal! :map, game.instance_variable_get(:@screen)
-  assert.equal! 2, game.instance_variable_get(:@run_deck)[0][:dice]
+  assert.equal! [0, 1], game.instance_variable_get(:@bonus_slots), 'the click path feeds both mouths'
+  assert.true! !!game.instance_variable_get(:@twins_stitched_at), 'the second card starts the stitch instead of merging at once'
+  $shim_tick_count += Main::TWINS_STITCH_TICKS
+  game.twins_update_stitch
+  assert.true! game.bonus_drop_card({ kind: :twins_result, index: 0, id: 'snake' }, TestClick.new(640, Main::TWINS_POOL_Y + 40)), 'the bloomed child can be dragged into the deck'
+  SnakeNestBoardExit::CARD_FLIGHT_TICKS.times { game.update_card_flights }
+  $shim_tick_count -= Main::TWINS_STITCH_TICKS
+  assert.equal! 3, game.instance_variable_get(:@run_deck).length, 'the bloomed child joins the deck where the parents left it'
+  assert.equal! 2, game.instance_variable_get(:@run_deck)[-1][:dice]
   game.begin_bonus(:sacrifice, :map)
-  assert.equal! true, game.bonus_select_run_card(2)
-  assert.equal! true, game.bonus_select_run_card(0)
+  assert.equal! true, game.bonus_select_run_card(0), 'sacrifice donor select'
+  assert.equal! true, game.bonus_select_run_card(1), 'sacrifice recipient select'
   # Remove burns the chosen card on the campfire: the select puts it on the
   # fire, the REMOVE button drops it into the deck again without the card.
   game.begin_bonus(:remove, :map)
@@ -3353,26 +3360,60 @@ end
 def test_merge_encounter_drag_slots_and_same_name_gate args, assert
   game = new_game
   game.tick args
-  game.instance_variable_set(:@run_deck, [{ id: 'snake', dice: 1 }, { id: 'alpha', sigils: ['ALPHA'] }, { id: 'snake', dice: 1 }])
+  game.instance_variable_set(:@run_deck, [{ id: 'snake', dice: 1, attack_multiplier: 1, sigils: ['LEFT'] }, { id: 'alpha', sigils: ['ALPHA'] }, { id: 'snake', dice: 1, attack_multiplier: 1, sigils: ['RIGHT'] }])
   game.instance_variable_set(:@bonus_type, :merge)
   game.instance_variable_set(:@bonus_return, :map)
   game.instance_variable_set(:@bonus_slots, [nil, nil])
   flights = lambda { SnakeNestBoardExit::CARD_FLIGHT_TICKS.times { game.update_card_flights } }
-  game.bonus_drop_card({ kind: :bonus_pool, index: 0, id: 'snake' }, TestClick.new(480, 450))
-  assert.equal! [nil, nil], game.instance_variable_get(:@bonus_slots), 'the slot waits for the card'
+  left = game.bonus_slot_rect(0)
+  right = game.bonus_slot_rect(1)
+  left_center = TestClick.new(left[0] + left[2] / 2, left[1] + left[3] / 2)
+  right_center = TestClick.new(right[0] + right[2] / 2, right[1] + right[3] / 2)
+  assert.equal! '1', game.twins_sprite_name, 'both mouths start open'
+  game.bonus_drop_card({ kind: :bonus_pool, index: 0, id: 'snake' }, left_center)
+  assert.equal! [nil, nil], game.instance_variable_get(:@bonus_slots), 'the mouth waits for the card'
   flights.call
-  game.bonus_drop_card({ kind: :bonus_pool, index: 1, id: 'alpha' }, TestClick.new(720, 450))
+  assert.equal! '2A', game.twins_sprite_name, 'the left mouth closes on its card'
+  assert.equal! false, game.bonus_drop_card({ kind: :bonus_pool, index: 2, id: 'snake' }, left_center), 'a fed mouth is shut'
   flights.call
-  assert.equal! false, game.bonus_slots_ready?
-  game.bonus_drop_card({ kind: :bonus_slot, index: 1, id: 'alpha' }, TestClick.new(500, 230))
+  game.bonus_drop_card({ kind: :bonus_pool, index: 1, id: 'alpha' }, right_center)
   flights.call
-  game.bonus_drop_card({ kind: :bonus_pool, index: 2, id: 'snake' }, TestClick.new(720, 450))
+  assert.equal! '3', game.twins_sprite_name, 'both mouths fed wears the closed frame'
+  assert.equal! false, game.bonus_slots_ready?, 'different names do not stitch'
+  assert.equal! false, game.bonus_confirm_slots
+  # A fresh feeding of the same deck reaches the stitch: same names only.
+  game.instance_variable_set(:@bonus_slots, [nil, nil])
+  game.bonus_drop_card({ kind: :bonus_pool, index: 0, id: 'snake' }, left_center)
+  flights.call
+  game.bonus_drop_card({ kind: :bonus_pool, index: 2, id: 'snake' }, right_center)
   flights.call
   assert.true! game.bonus_slots_ready?
   snapshot = game.progress_parse_snapshot(DR.parse_json(game.progress_snapshot_json))
   assert.equal! [0, 2], snapshot[:bonus_slots]
   assert.true! game.bonus_confirm_slots
-  assert.equal! 2, game.instance_variable_get(:@run_deck)[0][:dice]
+  assert.equal! 3, game.instance_variable_get(:@run_deck).length, 'the parents are still in the mouths while the Twins stitch'
+  assert.equal! [0, 2], game.instance_variable_get(:@bonus_slots)
+  assert.equal! '3', game.twins_sprite_name, 'the heads stay closed through the stitch'
+  game.twins_update_stitch
+  assert.equal! nil, game.instance_variable_get(:@twins_result), 'the child is not ready at once'
+  $shim_tick_count += Main::TWINS_STITCH_TICKS
+  game.twins_update_stitch
+  result = game.instance_variable_get(:@twins_result)
+  assert.true! !!result, 'after one second the child blooms'
+  assert.equal! '4', game.twins_sprite_name, 'the flower opens with the child'
+  assert.equal! 2, result[:dice], 'the child rolls the parents\u2019 dice together'
+  assert.equal! 2, result[:attack_multiplier], 'the child deals the parents\u2019 damage together'
+  assert.equal! ['LEFT', 'RIGHT'], game.card_sigils(result)
+  assert.equal! false, game.bonus_drop_card({ kind: :twins_result, index: 0, id: 'snake' }, TestClick.new(640, 100)), 'the child must be dragged into the deck'
+  assert.true! game.bonus_drop_card({ kind: :twins_result, index: 0, id: 'snake' }, TestClick.new(640, Main::TWINS_POOL_Y + 40))
+  flights.call
+  deck = game.instance_variable_get(:@run_deck)
+  assert.equal! 2, deck.length, 'the parents leave and the child joins the deck'
+  assert.equal! 'alpha', deck[0][:id]
+  assert.equal! 'snake', deck[1][:id]
+  assert.equal! 2, deck[1][:dice]
+  assert.equal! nil, game.instance_variable_get(:@bonus_slots), 'taking the child ends the encounter'
+  $shim_tick_count -= Main::TWINS_STITCH_TICKS
 end
 
 def test_sacrifice_slots_swap_and_left_card_is_donor args, assert
@@ -4161,22 +4202,65 @@ def test_merge_and_sacrifice_use_card_slot_sprites_without_rectangular_borders a
   game.instance_variable_set(:@screen, :bonus)
   game.instance_variable_set(:@run_deck, [{ id: 'snake' }, { id: 'alpha' }])
   game.instance_variable_set(:@click, nil)
-  [:merge, :sacrifice].each do |kind|
-    [nil, 0].each do |occupied|
-      game.instance_variable_set(:@bonus_type, kind)
-      game.instance_variable_set(:@bonus_slots, [occupied, nil])
-      game.instance_variable_set(:@card_index, 0)
-      args.outputs[:nest_scene].primitives.clear
-      game.bonus_two_slots_screen
-      primitives = args.outputs[:nest_scene].primitives
-      slots = primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_b3e8b69/card_slots/card_slot.png' }
-      assert.equal! 2, slots.length
-      assert.equal! Main::BONUS_SLOT_X, slots.map { |p| p[:x] }
-      assert.true! slots.all? { |p| [p[:y], p[:w], p[:h], p[:scale_quality_enum]] == [Main::BONUS_SLOT_Y, Main::CARD_W, Main::CARD_H, 0] }
-      borders = primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :border && Main::BONUS_SLOT_X.include?(p[:x]) && p[:y] == Main::BONUS_SLOT_Y }
-      assert.equal! 0, borders.length
-    end
+  # The sacrifice still stands on the two plain slot plates.
+  [nil, 0].each do |occupied|
+    game.instance_variable_set(:@bonus_type, :sacrifice)
+    game.instance_variable_set(:@bonus_slots, [occupied, nil])
+    game.instance_variable_set(:@twins_stitched_at, nil)
+    game.instance_variable_set(:@twins_result, nil)
+    game.instance_variable_set(:@card_index, 0)
+    args.outputs[:nest_scene].primitives.clear
+    game.bonus_two_slots_screen
+    primitives = args.outputs[:nest_scene].primitives
+    slots = primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_b3e8b69/card_slots/card_slot.png' }
+    assert.equal! 2, slots.length
+    assert.equal! Main::BONUS_SLOT_X, slots.map { |p| p[:x] }
+    assert.true! slots.all? { |p| [p[:y], p[:w], p[:h], p[:scale_quality_enum]] == [Main::BONUS_SLOT_Y, Main::CARD_W, Main::CARD_H, 0] }
+    borders = primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :border && Main::BONUS_SLOT_X.include?(p[:x]) && p[:y] == Main::BONUS_SLOT_Y }
+    assert.equal! 0, borders.length
   end
+  # The merge is the Twins itself: no plain plates, no rectangular mouth
+  # borders, and the frame follows which mouths have been fed.
+  { nil => '1', 0 => '2A' }.each do |occupied, frame_name|
+    game.instance_variable_set(:@bonus_type, :merge)
+    game.instance_variable_set(:@bonus_slots, [occupied, nil])
+    game.instance_variable_set(:@twins_stitched_at, nil)
+    game.instance_variable_set(:@twins_result, nil)
+    game.instance_variable_set(:@card_index, 0)
+    args.outputs[:nest_scene].primitives.clear
+    game.bonus_two_slots_screen
+    primitives = args.outputs[:nest_scene].primitives
+    twins = primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.start_with?('sprites/nest/screens/hunt/encounters/twins/art/') }
+    assert.equal! 1, twins.length, 'the Twins serpent is drawn once'
+    assert.equal! "#{Main::TWINS_ART}/#{frame_name}.png", twins[0][:path]
+    assert.equal! Main::TWINS_RECT, [twins[0][:x], twins[0][:y], twins[0][:w], twins[0][:h]]
+    slots = primitives.select { |p| p.is_a?(Hash) && p[:path] == 'sprites/nest/resources_b3e8b69/card_slots/card_slot.png' }
+    assert.equal! 0, slots.length, 'the Twins replace the plain slot plates'
+    mouths = [game.bonus_slot_rect(0), game.bonus_slot_rect(1)]
+    borders = primitives.select { |p| p.is_a?(Hash) && p[:primitive_marker] == :border && mouths.any? { |r| p[:x] == r[0] && p[:y] == r[1] } }
+    assert.equal! 0, borders.length, 'the mouths wear no rectangular borders'
+  end
+  # Both mouths fed is frame 3; once the child blooms it is frame 4 with
+  # the merged card standing on the flower slot.
+  game.instance_variable_set(:@bonus_type, :merge)
+  game.instance_variable_set(:@bonus_slots, [0, 1])
+  game.instance_variable_set(:@twins_stitched_at, nil)
+  game.instance_variable_set(:@twins_result, nil)
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_two_slots_screen
+  twins = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.start_with?('sprites/nest/screens/hunt/encounters/twins/art/') }
+  assert.equal! "#{Main::TWINS_ART}/3.png", twins[0][:path]
+  game.instance_variable_set(:@twins_result, { id: 'snake' })
+  game.instance_variable_set(:@card_index, 0)
+  args.outputs[:nest_scene].primitives.clear
+  game.bonus_two_slots_screen
+  primitives = args.outputs[:nest_scene].primitives
+  twins = primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.start_with?('sprites/nest/screens/hunt/encounters/twins/art/') }
+  assert.equal! "#{Main::TWINS_ART}/4.png", twins[0][:path]
+  result_rect = game.twins_result_rect
+  bloomed = primitives.select { |p| p.is_a?(Hash) && p[:path].to_s.start_with?('nest_card_') }
+  assert.true! bloomed.any? { |p| (p[:x] - result_rect[0]).abs <= 2 && (p[:y] - result_rect[1]).abs <= 2 }, 'the child stands on the flower slot'
 end
 
 def test_card_choice_can_be_skipped_but_treasure_cannot args, assert
@@ -4635,7 +4719,7 @@ def test_device_claim_required_before_loading_account args, assert
   assert.true! game.account_headers('token').include?('x-snake-lease: ' + 'a' * 64)
 end
 
-def test_seen_address_opens_sign_in args, assert
+def test_seen_address_keeps_the_choice_screen args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :auth_choice)
@@ -4644,10 +4728,10 @@ def test_seen_address_opens_sign_in args, assert
   game.instance_variable_set(:@device_sent_at, Time.now.to_i)
   game.instance_variable_set(:@device_request, { complete: true, http_response_code: 200, response_data: '{"seen":true}' })
   game.device_update
-  assert.equal! :account_login, game.instance_variable_get(:@screen)
+  assert.equal! :auth_choice, game.instance_variable_get(:@screen), 'the probe never claims the choice for a form'
 end
 
-def test_unseen_address_opens_sign_up args, assert
+def test_unseen_address_keeps_the_choice_screen args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :auth_choice)
@@ -4656,7 +4740,7 @@ def test_unseen_address_opens_sign_up args, assert
   game.instance_variable_set(:@device_sent_at, Time.now.to_i)
   game.instance_variable_set(:@device_request, { complete: true, http_response_code: 200, response_data: '{"seen":false}' })
   game.device_update
-  assert.equal! :account_register, game.instance_variable_get(:@screen)
+  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
 end
 
 def test_launch_asks_the_network_once args, assert
@@ -4669,11 +4753,11 @@ def test_launch_asks_the_network_once args, assert
   assert.equal! nil, game.instance_variable_get(:@device_action)
 end
 
-def test_launch_opens_sign_up_at_once_and_a_seen_address_moves_a_pristine_form args, assert
+def test_launch_rests_on_the_choice_and_a_seen_address_moves_a_pristine_form args, assert
   game = new_game
   game.tick args
-  # No choice screen is held open for the probe: the launch form is SIGN UP.
-  assert.equal! :account_register, game.instance_variable_get(:@screen)
+  # Launch rests on the SN choice at once; the probe never claims it.
+  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
   game.instance_variable_set(:@screen, :account_register)
   game.instance_variable_set(:@transition, nil)
   game.instance_variable_set(:@device_auth_settled, false)
@@ -4695,7 +4779,7 @@ def test_launch_opens_sign_up_at_once_and_a_seen_address_moves_a_pristine_form a
   assert.equal! :account_register, game.instance_variable_get(:@screen)
 end
 
-def test_failed_probe_opens_sign_up args, assert
+def test_failed_probe_keeps_the_choice_screen args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :auth_choice)
@@ -4704,11 +4788,11 @@ def test_failed_probe_opens_sign_up args, assert
   game.instance_variable_set(:@device_sent_at, Time.now.to_i)
   game.instance_variable_set(:@device_request, { complete: true, http_response_code: 503, response_data: '{"error":"Device service unavailable"}' })
   game.device_update
-  assert.equal! :account_register, game.instance_variable_get(:@screen)
+  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
   assert.equal! '', game.instance_variable_get(:@account_message)
 end
 
-def test_probe_without_an_answer_opens_sign_up args, assert
+def test_probe_without_an_answer_keeps_the_choice_screen args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :auth_choice)
@@ -4720,7 +4804,7 @@ def test_probe_without_an_answer_opens_sign_up args, assert
   game.instance_variable_set(:@device_request, { complete: false })
   game.device_auth_start
   assert.equal! nil, game.instance_variable_get(:@device_request)
-  assert.equal! :account_register, game.instance_variable_get(:@screen)
+  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
 end
 
 def test_device_busy_account_rejects_login args, assert
@@ -8444,7 +8528,7 @@ def test_sn_menu_lists_play_settings_then_the_profile_actions args, assert
   # screen (y 0..360): the wordmark above can never cover a button.
   tops = buttons.map { |button| button[1] }
   gaps = tops.each_cons(2).map { |upper, lower| upper - lower }
-  assert.equal! [Main::SN_MENU_PITCH, Main::SN_MENU_PITCH, Main::SN_MENU_PITCH], gaps
+  assert.equal! [Main::SN_MENU_PITCH] * 4, gaps
   block_bottom = tops.last
   block_top = tops.first + Main::SN_MENU_H
   assert.true! ((block_bottom + block_top) / 2.0 - 180).abs <= 1, 'the block is centred in the lower half'
@@ -8462,18 +8546,25 @@ def test_sn_menu_lists_play_settings_then_the_profile_actions args, assert
     clicker.sn_menu_screen
     clicker.instance_variable_set(:@click, nil)
   end
-  # PLAY of the hub opens the menu of the game, not a hunt.
-  click.call(263)
+  # PLAY of the hub opens the menu of the game, not a hunt. The centred
+  # five-button block puts its centres at 290, 235, 180, 125 and 70.
+  click.call(290)
   assert.equal! :menu, clicker.instance_variable_get(:@screen)
   clicker.instance_variable_set(:@screen, :sn_menu)
-  click.call(208)
+  clicker.instance_variable_set(:@transition, nil)
+  click.call(235)
+  assert.equal! :settings, clicker.instance_variable_get(:@screen)
+  clicker.instance_variable_set(:@screen, :sn_menu)
+  clicker.instance_variable_set(:@transition, nil)
+  click.call(180)
   assert.equal! :account_settings, clicker.instance_variable_get(:@screen)
   clicker.instance_variable_set(:@screen, :sn_menu)
-  click.call(153)
+  clicker.instance_variable_set(:@transition, nil)
+  click.call(125)
   assert.equal! :switch_account, clicker.instance_variable_get(:@progress_pending_action)
   clicker.instance_variable_set(:@progress_pending_action, nil)
   clicker.instance_variable_set(:@progress_dirty, false)
-  click.call(98)
+  click.call(70)
   assert.equal! :sign_out, clicker.instance_variable_get(:@progress_pending_action)
   assert.equal! true, clicker.instance_variable_get(:@progress_dirty)
 end
@@ -9494,6 +9585,30 @@ def test_the_hunt_pause_has_continue_settings_and_surrender args, assert
   assert.equal! nil, game.instance_variable_get(:@hunt_resume_screen)
 end
 
+def test_tutorial_difficulty_surrender_keeps_every_voucher args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1])
+  game.instance_variable_set(:@run_staked_indices, [0, 1])
+  game.instance_variable_set(:@run_earned_foils, ['moon'])
+  game.instance_variable_set(:@difficulty, :tutorial)
+  game.instance_variable_set(:@run_difficulty, :tutorial)
+  game.instance_variable_set(:@tutorial, false)
+  game.instance_variable_set(:@click, nil)
+  game.instance_variable_set(:@hunt_pause, :surrender)
+  args.outputs[:nest_scene].primitives.clear
+  game.hunt_pause_overlay
+  texts = args.outputs[:nest_scene].primitives.map { |p| p.is_a?(Hash) ? p[:semantic_text].to_s : '' }.join(' ')
+  assert.true! texts.include?('No vouchers are lost.'), 'the panel promises no voucher loss on the tutorial difficulty'
+  assert.true! !texts.include?('vouchers you staked are lost'), 'the panel does not threaten the staked vouchers'
+  game.lost_battle
+  assert.equal! Main::STARTER, game.instance_variable_get(:@foils), 'tutorial surrender takes no vouchers'
+  assert.equal! [0, 1], game.instance_variable_get(:@equipped)
+  assert.equal! ['moon'], game.instance_variable_get(:@run_earned_foils)
+end
+
 def test_the_settings_of_a_paused_hunt_lead_back_into_it args, assert
   game = new_game
   game.tick args
@@ -10105,20 +10220,21 @@ def test_a_card_dropped_on_a_slot_of_an_encounter_flies_there args, assert
   game.instance_variable_set(:@bonus_page, 0)
   args.inputs.mouse.x = 5
   args.inputs.mouse.y = 700
-  slot = Main::BONUS_SLOT_X[0]
-  # Let go over the first slot, with the card's corner under the cursor exactly
+  slot_rect = game.bonus_slot_rect(0)
+  slot = slot_rect[0]
+  # Let go over the first mouth, with the card's corner under the cursor exactly
   # where the drag drew it.
-  release = TestClick.new(slot + Main::CARD_W / 2, Main::BONUS_SLOT_Y + Main::CARD_H / 2)
+  release = TestClick.new(slot + Main::CARD_W / 2, slot_rect[1] + Main::CARD_H / 2)
   drag = { kind: :bonus_pool, index: 0, id: 'snake', dx: 0, dy: 0 }
   assert.true! game.bonus_drop_card(drag, release)
-  # The slot waits for the card: it flies there and the slot takes it on landing.
+  # The mouth waits for the card: it flies there and the mouth takes it on landing.
   assert.equal! [nil, nil], game.instance_variable_get(:@bonus_slots)
   flights = game.instance_variable_get(:@card_flights).to_a
   assert.equal! 1, flights.length
   assert.equal! [release.x, release.y], [flights[0][:from_x], flights[0][:from_y]]
-  assert.equal! [slot, Main::BONUS_SLOT_Y], [flights[0][:to_x], flights[0][:to_y]]
+  assert.equal! [slot, slot_rect[1]], [flights[0][:to_x], flights[0][:to_y]]
   assert.true! game.card_in_flight?(:bonus_pool, 0), 'the pool does not print the card in the air'
-  # It is drawn in the air, between the two places, and never at the slot before
+  # It is drawn in the air, between the two places, and never in the mouth before
   # it has arrived.
   (SnakeNestBoardExit::CARD_FLIGHT_TICKS / 2).times { game.update_card_flights }
   args.outputs[:nest_scene].primitives.clear
@@ -10126,7 +10242,7 @@ def test_a_card_dropped_on_a_slot_of_an_encounter_flies_there args, assert
   flying = args.outputs[:nest_scene].primitives.grep(Hash).find { |p| p[:path].to_s.start_with?('nest_card_') }
   assert.true! !!flying, 'the card is drawn on its way'
   assert.true! flying[:x] > slot && flying[:x] < release.x, "in the air, not on the slot yet: #{flying[:x]}"
-  assert.true! flying[:y] < release.y && flying[:y] > Main::BONUS_SLOT_Y, "and lower than it was: #{flying[:y]}"
+  assert.true! flying[:y] < release.y && flying[:y] > slot_rect[1], "and lower than it was: #{flying[:y]}"
   assert.equal! [nil, nil], game.instance_variable_get(:@bonus_slots)
   SnakeNestBoardExit::CARD_FLIGHT_TICKS.times { game.update_card_flights }
   assert.equal! nil, game.instance_variable_get(:@card_flights)
