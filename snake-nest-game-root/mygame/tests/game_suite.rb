@@ -7018,6 +7018,36 @@ def test_tutorial_hint_hides_while_the_mouse_flies_back args, assert
   mouse.buttons.left.up = nil
 end
 
+def test_tutorial_opening_lines_are_written_letter_by_letter args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@tutorial, true)
+  game.instance_variable_set(:@tutorial_step, :intro_bg)
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count - 1000)
+  game.update_tutorial
+  assert.equal! :intro_text, game.instance_variable_get(:@tutorial_step)
+  assert.equal! 0, game.instance_variable_get(:@tutorial_intro_messages)
+  # The line is written into the field letter by letter, and each landed
+  # letter sounds.
+  prims = args.outputs[:nest_scene].primitives
+  prims.clear
+  game.tutorial_red_message
+  texts = prims.select { |pp| pp.is_a?(Hash) && pp[:semantic_text] }.map { |pp| pp[:semantic_text] }
+  assert.true! texts.any? { |t| t.length <= 'If your opponent has one heart left...'.length }, 'the opening line is still being written'
+  sounds = args.audio.values.map { |s| s[:input].to_s }
+  assert.true! sounds.any? { |s| s.include?('letter_sound') }, 'each landed letter sounds'
+  # One click finishes the writing; the next moves the narrator on.
+  game.instance_variable_set(:@click, TestClick.new(1, 1))
+  $shim_tick_count += 1
+  game.update_tutorial
+  assert.equal! 0, game.instance_variable_get(:@tutorial_intro_messages), 'the first click only finishes the line'
+  $shim_tick_count += 1
+  game.update_tutorial
+  assert.equal! 1, game.instance_variable_get(:@tutorial_intro_messages), 'the next click speaks the next line'
+  game.instance_variable_set(:@click, nil)
+  $shim_tick_count -= 2
+end
+
 def test_tutorial_winning_ends_the_hunt args, assert
   game = new_game
   game.tick args

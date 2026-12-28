@@ -573,13 +573,24 @@ module Main
   TUTORIAL_DEAL_STAGGER = 9
   TUTORIAL_BG_WAIT = 30          # 500 ms of black before the field thaws
   TUTORIAL_BG_FADE = 42          # 700 ms from black to the field as usual
-  TUTORIAL_HAND_FADE = 72        # 1200 ms: the hand zone alpha 0 -> 1
+  TUTORIAL_HAND_FADE = 42        # 700 ms: the hand zone alpha 0 -> 1
+  # The narrator's letters land one by one, never on a metronome: a letter
+  # waits 25-45 ms, the gap after a word 120-220 ms (the tutorial's own doc).
+  TUTORIAL_LETTER_PAUSE = [1.5, 2.7]
+  TUTORIAL_WORD_PAUSE = [7.2, 13.2]
   TUTORIAL_PAUSE_TICKS = 30      # 500 ms of quiet after the hand zone
   TUTORIAL_ZONE_FADE = 42        # 700 ms for discard, scales, table, decks, hearts
   TUTORIAL_ENEMY_FADE = 60       # 1000 ms for the opponent's zones
   TUTORIAL_HINT_WAIT = 60        # a second without understanding earns a hint
   TUTORIAL_TABLE_DELAY = 30      # 500 ms between the payout and the table
   TUTORIAL_MESSAGE_TICKS = 360   # each red line stands 6 s, or one click
+  # The opening lines of the narrator, spoken over the thawed field before
+  # the hand fades in; <red> in a line is the phrase that burns brighter.
+  TUTORIAL_INTRO_MESSAGES = [
+    'If your opponent has <red>one heart left</red>...',
+    'You may take whatever you wish from the humiliated opponent.',
+    'Let us begin...'
+  ].freeze
   TUTORIAL_ROCK_MESSAGES = [
     'What have you done...',
     'Sacrificed all your snakes - for what?',
@@ -690,7 +701,7 @@ module Main
   end
 
   def tutorial_step_at_least?(step)
-    order = [:intro_bg, :intro_hand, :intro_pause, :deal,
+    order = [:intro_bg, :intro_text, :intro_hand, :intro_pause, :deal,
              :discard, :scales, :table, :play, :free]
     (order.index(@tutorial_step) || 0) >= (order.index(step) || order.length)
   end
@@ -713,7 +724,7 @@ module Main
   end
 
   def tutorial_hand_alpha
-    return 0.0 if @tutorial_step == :intro_bg
+    return 0.0 if [:intro_bg, :intro_text].include?(@tutorial_step)
     return tutorial_faded(TUTORIAL_HAND_FADE) if @tutorial_step == :intro_hand
     1.0
   end
@@ -734,15 +745,66 @@ module Main
     tutorial_faded(TUTORIAL_ZONE_FADE, @tutorial_hearts_at)
   end
 
+  # The words of a narrator line without its <red> marks: the marks only
+  # colour a phrase, they are not letters the typewriter lands.
+  def tutorial_plain_text(text)
+    text.to_s.gsub(/<\/?red>/, '')
+  end
+
+  # Tutorial text is written letter by letter, each letter with its own
+  # small sound thrown a little sharp or flat and a little louder or
+  # softer. A fresh text starts from nothing; the same text keeps its
+  # place, so callers may ask every frame. Returns the letters landed so
+  # far.
+  def tutorial_typewriter(text)
+    now = Kernel.tick_count
+    if @tutorial_type_text != text
+      @tutorial_type_text = text
+      @tutorial_type_shown = 0
+      @tutorial_type_next = now
+    end
+    landed = 0
+    while @tutorial_type_shown < text.length && now >= @tutorial_type_next && landed < 8
+      letter = text[@tutorial_type_shown]
+      @tutorial_type_shown += 1
+      landed += 1
+      play_sound('letter_sound', rand(0.75..1.25), rand(0.95..1.05)) unless letter == ' '
+      pause = letter == ' ' ? rand(TUTORIAL_WORD_PAUSE[0]..TUTORIAL_WORD_PAUSE[1]) : rand(TUTORIAL_LETTER_PAUSE[0]..TUTORIAL_LETTER_PAUSE[1])
+      @tutorial_type_next = now + pause
+    end
+    text[0, @tutorial_type_shown || 0]
+  end
+
+  def tutorial_typewriter_done?(text)
+    @tutorial_type_text == text && (@tutorial_type_shown || 0) >= text.length
+  end
+
+  def tutorial_typewriter_skip(text)
+    @tutorial_type_text = text
+    @tutorial_type_shown = text.length
+  end
+
   # One red narrator line, advanced by a click or by its six seconds. The
   # index lives in the ivar named by `key`, so the opening lines and the
-  # ROCK lines share this one clock.
+  # ROCK lines share this one clock. A click while the line is still being
+  # written finishes the line; the next click moves on.
   def tutorial_message_update(messages, key)
     index = instance_variable_get(key)
     return unless index
     now = Kernel.tick_count
-    return unless (now > @tutorial_msg_at && @click) ||
-                  now - (@tutorial_msg_at || now) >= TUTORIAL_MESSAGE_TICKS
+    text = tutorial_plain_text(translate(messages[index].to_s)) if index < messages.length
+    if @click && now > (@tutorial_msg_at || 0)
+      if text && !tutorial_typewriter_done?(text)
+        tutorial_typewriter_skip(text)
+        return
+      end
+      index += 1
+      instance_variable_set(key, index)
+      @tutorial_msg_at = now
+      yield if index >= messages.length
+      return
+    end
+    return unless now - (@tutorial_msg_at || now) >= TUTORIAL_MESSAGE_TICKS
     index += 1
     instance_variable_set(key, index)
     @tutorial_msg_at = now
@@ -777,7 +839,13 @@ module Main
     now = Kernel.tick_count
     case @tutorial_step
     when :intro_bg
-      tutorial_advance(:intro_hand) if now - @tutorial_at >= TUTORIAL_BG_WAIT + TUTORIAL_BG_FADE
+      if now - @tutorial_at >= TUTORIAL_BG_WAIT + TUTORIAL_BG_FADE
+        @tutorial_intro_messages = 0
+        @tutorial_msg_at = now
+        tutorial_advance(:intro_text)
+      end
+    when :intro_text
+      tutorial_message_update(TUTORIAL_INTRO_MESSAGES, :@tutorial_intro_messages) { tutorial_advance(:intro_hand) }
     when :intro_hand
       tutorial_advance(:intro_pause) if now - @tutorial_at >= TUTORIAL_HAND_FADE
     when :intro_pause
@@ -996,14 +1064,43 @@ module Main
     end
   end
 
-    # The narrator: red lines near the top of the field, one click or six
-  # seconds each, over the black opening and over the empty hand alike.
+    # The narrator: red lines near the top of the field, written letter by
+  # letter, one click or six seconds each, over the black opening and
+  # over the empty hand alike. A <red> phrase in a line burns at full red
+  # while the rest of the line stays a softer red.
   def tutorial_red_message
     text = nil
-    if @tutorial_rock_messages
+    if @tutorial_rock_messages && @tutorial_rock_messages < TUTORIAL_ROCK_MESSAGES.length
       text = TUTORIAL_ROCK_MESSAGES[@tutorial_rock_messages]
+    elsif @tutorial_step == :intro_text && @tutorial_intro_messages &&
+          @tutorial_intro_messages < TUTORIAL_INTRO_MESSAGES.length
+      text = TUTORIAL_INTRO_MESSAGES[@tutorial_intro_messages]
     end
-    label(640, 640, text, 20, [255, 40, 40], 1) if text
+    return unless text
+    raw = translate(text.to_s)
+    shown = tutorial_typewriter(tutorial_plain_text(raw)).length
+    return if shown <= 0
+    segments = []
+    burning = false
+    raw.split(/(<\/?red>)/).each do |part|
+      if part == '<red>'
+        burning = true
+      elsif part == '</red>'
+        burning = false
+      elsif !part.empty?
+        segments << [part, burning]
+      end
+    end
+    total = segments.sum { |part, _burning| part.length }
+    x = 640 - (total * 12) / 2
+    left = shown
+    segments.each do |part, burning|
+      break if left <= 0
+      piece = part[0, left]
+      label(x, 640, piece, 20, burning ? [255, 0, 0] : [255, 40, 40], 0)
+      x += piece.length * 12
+      left -= piece.length
+    end
   end
 
   # The opening black: full while the field is still dark, then a linear
@@ -1090,8 +1187,11 @@ module Main
     end
     render_battle_phases if tutorial_phases_shown?
     if @tutorial_step == :play && phase_draw_choice? && !battle_busy?
-      TUTORIAL_DECK_LINES.each_with_index do |line, i|
-        label(640, 430 - i * 26, line, 18, [0, 220, 220], 1)
+      # The words of the draw are written out like the narrator's lines:
+      # letter by letter, with the sound of each letter, across all three.
+      full = TUTORIAL_DECK_LINES.map { |line| translate(line) }.join("\n")
+      tutorial_typewriter(full).split("\n", -1).each_with_index do |line, i|
+        label(640, 430 - i * 26, line, 18, [0, 220, 220], 1) unless line.empty?
       end
     end
     tutorial_links
