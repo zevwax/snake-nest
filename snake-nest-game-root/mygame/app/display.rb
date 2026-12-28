@@ -95,6 +95,24 @@ module SnakeNestDisplay
     nil
   end
 
+  # A browser window cannot be resized by the game, and the canvas is stretched
+  # to whatever box the page gives it. The windowed pixel-perfect ceilings
+  # assume a window the game itself sized (1280x720 at 2x): applied on the web
+  # they cap the backing store at 1280x720 and let CSS stretch that much too
+  # small, smoothly filtered canvas — the blurry web picture. The web build
+  # therefore takes no ceiling (stretch) and relies on the canvas's
+  # pixelated CSS in the html5 stub for nearest-neighbour enlargement.
+  def web_build?
+    dr = display_dr_module
+    return false unless dr
+    value = begin
+      dr.platform?(:web)
+    rescue StandardError
+      false
+    end
+    value == true
+  end
+
   # hd_max_scale is only a ceiling: DragonRuby still picks its own render scale
   # from the window, so a 1917 px wide window renders at 1.4977 even when the
   # ceiling says 150. The engine's own scale is read back, so the setting can
@@ -158,8 +176,12 @@ module SnakeNestDisplay
   end
 
   # The render scale the window mode asks for, as hd_max_scale. Fullscreen takes
-  # no ceiling: the window manager picks the scale from the screen.
+  # no ceiling: the window manager picks the scale from the screen. The web
+  # build takes no ceiling either, whatever mode was picked: it has no window
+  # to resize, so a ceiling only shrinks the backing store under a CSS-stretched
+  # canvas.
   def video_desired_scale
+    return 0 if web_build?
     step = VIDEO_MODE_SCALES[video_mode]
     step ? (step * 100).round : 0
   end
@@ -199,6 +221,9 @@ module SnakeNestDisplay
   end
 
   def video_apply_window(mode)
+    # The browser owns the window: asking it for a 1280x720 "window" would
+    # letterbox the game down to that box instead of filling the page.
+    return if web_build?
     if mode == :fullscreen
       video_call(:set_window_fullscreen, true)
       return

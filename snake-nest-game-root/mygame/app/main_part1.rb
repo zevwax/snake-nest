@@ -224,6 +224,7 @@ module Main
       when :account_devices then device_screen
       when :account_loading then progress_loading_screen
       when :menu then menu
+      when :credits then credits_screen
       when :sn_menu then sn_menu_screen
       when :glossary then glossary_screen
       when :play then play_menu
@@ -329,6 +330,7 @@ module Main
       root += [menu_crumb]
       case @screen
       when :menu then root
+      when :credits then root + [['CREDITS', :credits]]
       when :account_settings
         root += [['SETTINGS', :settings]] if @profile_return == :settings
         root + [['ACCOUNT', :account_settings]]

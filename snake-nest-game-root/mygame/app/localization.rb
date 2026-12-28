@@ -43,6 +43,8 @@ module SnakeNestLocalization
     'LINK YOUR EMAIL TO SET A PASSWORD' => 'ПРИВЯЖИТЕ ЭЛ. ПОЧТУ ЧТОБЫ УСТАНОВИТЬ ПАРОЛЬ',
     'MY PROFILE' => 'МОЙ ПРОФИЛЬ', 'SWITCH PROFILE' => 'СМЕНИТЬ ПРОФИЛЬ', '+ ADD PROFILE' => '+ ДОБАВИТЬ ПРОФИЛЬ',
     'CONTINUE' => 'ПРОДОЛЖИТЬ',
+    'CREDITS' => 'АВТОРЫ', 'Sound Designer' => 'Звуковой дизайнер', 'Game Designer' => 'Геймдизайнер',
+    'Artist, Programmer' => 'Художник, программист', 'Player' => 'Игрок', 'You' => 'Ты',
     'NEW VERSION AVAILABLE — DOWNLOAD THE LATEST' => 'ДОСТУПНА НОВАЯ ВЕРСИЯ — СКАЧАЙ ОБНОВЛЕНИЕ',
     'ONLINE IS DISABLED UNTIL YOU UPDATE' => 'ОНЛАЙН НЕДОСТУПЕН ДО ОБНОВЛЕНИЯ',
     'UPDATE REQUIRED FOR ONLINE' => 'ДЛЯ ОНЛАЙНА НУЖНО ОБНОВЛЕНИЕ',

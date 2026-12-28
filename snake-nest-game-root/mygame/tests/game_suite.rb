@@ -2187,9 +2187,9 @@ def test_menu_lists_play_first args, assert
   game.instance_variable_set(:@screen, :menu)
   game.tick args
   buttons = game.instance_variable_get(:@menu_buttons)
-  assert.equal! 6, buttons.length
+  assert.equal! 7, buttons.length
   assert.equal! 'PLAY', buttons.max_by { |y, _text| y }[1]
-  assert.equal! ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT'],
+  assert.equal! ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'CREDITS', 'EXIT'],
     buttons.sort_by { |y, _text| -y }.map { |_y, text| text }
 end
 
@@ -4001,24 +4001,81 @@ def test_menu_puts_continue_above_play_only_with_a_save args, assert
     (@menu_audit ||= []) << [text, y, w]
     actual
   end
-  labels = ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT', 'CONTINUE']
+  labels = ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'CREDITS', 'EXIT', 'CONTINUE']
   game.instance_variable_set(:@resume_screen, nil)
   game.instance_variable_set(:@menu_audit, [])
   game.menu
   audit = game.instance_variable_get(:@menu_audit).select { |entry| labels.include?(entry[0]) }
   # No save: PLAY is the first button and CONTINUE does not exist at all.
-  assert.equal! ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT'], audit.map(&:first)
-  assert.equal! [305, 250, 195, 140, 85, 30], audit.map { |entry| entry[1] }
+  assert.equal! ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'CREDITS', 'EXIT'], audit.map(&:first)
+  assert.equal! [338, 283, 228, 173, 118, 63, 8], audit.map { |entry| entry[1] }
   rest = audit.map { |entry| [entry[0], entry[1], entry[2]] }
   # A saved run adds CONTINUE above PLAY; PLAY and the buttons below stay put.
   game.instance_variable_set(:@resume_screen, :map)
   game.instance_variable_set(:@menu_audit, [])
   game.menu
   audit = game.instance_variable_get(:@menu_audit).select { |entry| labels.include?(entry[0]) }
-  assert.equal! ['CONTINUE', 'PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT'], audit.map(&:first)
-  assert.equal! 360, audit[0][1]
+  assert.equal! ['CONTINUE', 'PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'CREDITS', 'EXIT'], audit.map(&:first)
+  assert.equal! 393, audit[0][1]
   assert.equal! rest, audit[1..-1].map { |entry| [entry[0], entry[1], entry[2]] }
   assert.equal! 1, audit.map { |entry| entry[2] }.uniq.length
+end
+
+# The credits screen of the drop (credits/lines.txt): four static lines in a
+# centred column, the role ending at the screen middle and the linked name
+# beginning there. The fourth line carries no link.
+def test_credits_screen_links_the_names_at_the_centre args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@screen, :credits)
+  game.instance_variable_set(:@click, nil)
+  args.inputs.mouse.x = -10
+  args.inputs.mouse.y = -10
+  args.outputs[:nest_menu_text].primitives.clear
+  game.credits_screen
+  glyphs = args.outputs[:nest_menu_text].primitives.grep(Hash)
+  assert.equal! 4, glyphs.map { |p| p[:y] }.uniq.length, 'four lines'
+  assert.equal! [434, 378, 322, 266], glyphs.map { |p| p[:y] }.uniq.sort.reverse
+  # Every line is centred on the same point: roles end one cell left of the
+  # middle, names begin one cell right of it.
+  glyphs.map { |p| p[:y] }.uniq.sort.reverse.each do |y|
+    row = glyphs.select { |p| p[:y] == y }
+    left = row.select { |p| p[:x] + p[:w] <= 640 }
+    right = row.select { |p| p[:x] >= 640 }
+    assert.equal! 628, left.map { |p| p[:x] + p[:w] }.max, "line at #{y}: the role ends at the centre"
+    assert.equal! 652, right.map { |p| p[:x] }.min, "line at #{y}: the name starts at the centre"
+  end
+  expected = ['Sound Designer', 'Amon-she', 'https://amon-she.itch.io/',
+              'Game Designer', 'spudiiman', 'https://spudiiman.itch.io/',
+              'Artist, Programmer', 'Zev Wax', 'https://zevwax.itch.io/',
+              'Player', 'You', nil]
+  assert.equal! expected, Main::CREDITS_LINES.flatten
+  # A click on a name opens its link; the player line has none to open.
+  saved = $gtk
+  opened = []
+  fake = Object.new
+  fake.define_singleton_method(:openurl) { |url| opened << url }
+  $gtk = fake
+  begin
+    game.instance_variable_set(:@click, TestClick.new(700, 440))
+    game.credits_screen
+    assert.equal! ['https://amon-she.itch.io/'], opened
+    game.instance_variable_set(:@click, TestClick.new(660, 272))
+    game.credits_screen
+    assert.equal! ['https://amon-she.itch.io/'], opened, 'the Player line opens nothing'
+    game.instance_variable_set(:@click, TestClick.new(700, 328))
+    game.credits_screen
+    assert.equal! ['https://amon-she.itch.io/', 'https://zevwax.itch.io/'], opened
+  ensure
+    $gtk = saved
+    game.instance_variable_set(:@click, nil)
+  end
+  # The screen hangs off the menu in the strip and walks back with < BACK.
+  assert.equal! [['SN', :auth_choice], ['MENU', :menu], ['CREDITS', :credits]],
+    game.breadcrumb_path
+  assert.true! Main::BACK_SCREENS.include?(:credits)
+  assert.true! SnakeNestMusic::MENU_MUSIC_SCREENS.include?(:credits)
 end
 
 def test_main_menu_buttons_match_longest_label_in_both_languages args, assert
@@ -4033,7 +4090,7 @@ def test_main_menu_buttons_match_longest_label_in_both_languages args, assert
       args.outputs[:nest_scene].primitives.clear
       game.menu
       buttons = args.outputs[:nest_scene].primitives.select { |p| p.is_a?(Hash) && p[:path].is_a?(String) && p[:path].include?('/ui/buttons/derived/button_from_') }
-      assert.equal! resume ? 7 : 6, buttons.length
+      assert.equal! resume ? 8 : 7, buttons.length
       assert.equal! 1, buttons.map { |p| p[:w] }.uniq.length
       assert.equal! 1, buttons.map { |p| p[:path].split('_chars_')[0] }.uniq.length
       assert.equal! 1, buttons.map { |p| p[:x] }.uniq.length
@@ -4186,7 +4243,7 @@ def test_leaderboard_is_in_main_menu_and_modes_are_short args, assert
   game.instance_variable_set(:@screen, :menu)
   game.instance_variable_set(:@account_id, nil)
   game.instance_variable_set(:@account_token, nil)
-  game.instance_variable_set(:@click, TestClick.new(640, 100))
+  game.instance_variable_set(:@click, TestClick.new(640, 140))
   game.menu
   assert.equal! nil, game.instance_variable_get(:@top_opened)
   game.instance_variable_set(:@account_token, 'token')
@@ -5619,10 +5676,42 @@ def test_opponent_side_draw_shows_mouse_offline_and_online args, assert
   end
 end
 
+def test_menu_music_intro_then_seamless_loop args, assert
+  game = new_game
+  game.tick args
+  audio = args.audio
+  # Launch rests on the SN choice, a menu screen: the theme intro opens once.
+  assert.equal! 'sounds/music/veron_main_menu_theme_intro.mp3', audio[:music][:input]
+  assert.equal! false, !!audio[:music][:looping]
+  # When the intro ends the loop track takes over at once, looping for ever.
+  audio[:music] = nil
+  game.music_update
+  assert.equal! 'sounds/music/veron_main_menu_theme_loop.mp3', audio[:music][:input]
+  assert.equal! true, audio[:music][:looping]
+  audio[:music] = nil
+  game.music_update
+  assert.equal! 'sounds/music/veron_main_menu_theme_loop.mp3', audio[:music][:input], 'the loop restarts as itself, never the intro again'
+  # Entering the hunt fades the menu theme out into the hunt playlist.
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@transition, nil)
+  65.times { game.music_update }
+  assert.equal! 'sounds/music/Campfire.mp3', audio[:music][:input]
+  # Back in the main menu the intro plays again before the loop.
+  game.instance_variable_set(:@screen, :menu)
+  65.times { game.music_update }
+  assert.equal! 'sounds/music/veron_main_menu_theme_intro.mp3', audio[:music][:input]
+end
+
 def test_music_playlist_boss_fades_and_resumes args, assert
   game = new_game
   game.tick args
   audio = args.audio
+  # The playlist belongs to the hunt: put the game on the map first.
+  game.instance_variable_set(:@screen, :map)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@music_mode, nil)
+  audio[:music] = nil
+  game.music_update
   assert.equal! 'sounds/music/Campfire.mp3', audio[:music][:input]
   assert.equal! false, !!audio[:music][:looping]
   audio[:music] = nil
@@ -11002,6 +11091,42 @@ def test_the_scales_of_the_russian_ui_are_plates args, assert
   assert.true! texts.include?('+2 пластины'), 'the row of the scales says plates'
   assert.true! texts.include?('Сгорание пластин'), 'the burn row says plates'
   assert.true! texts.none? { |text| text.to_s.include?('чешуй') }, 'no scales are left in the Russian list'
+end
+
+# The web build has no window to resize: the canvas is stretched by CSS to
+# whatever box the page gives it. A windowed pixel-perfect ceiling there caps
+# the backing store at 1280x720 and the browser then smooth-stretches it —
+# the blurry web picture. So on the web: no ceiling, and no window calls.
+def test_the_web_build_takes_no_render_ceiling args, assert
+  game = new_game
+  game.tick args
+  dr = Object.const_get(:DR)
+  calls = []
+  dr.define_singleton_method(:platform?) { |value| value == :web }
+  dr.define_singleton_method(:set_window_size) { |w, h| calls << [:size, w, h] }
+  dr.define_singleton_method(:set_window_fullscreen) { |on| calls << [:fullscreen, on] }
+  dr.define_singleton_method(:set_hd_max_scale) { |v| calls << [:hd_max, v] }
+  dr.define_singleton_method(:set_hd_letterbox) { |v| calls << [:letterbox, v] }
+  begin
+    assert.equal! true, game.web_build?
+    game.instance_variable_set(:@video_mode, :window_2x)
+    assert.equal! 0, game.video_desired_scale, 'a ceiling on the web shrinks the backing store under the CSS stretch'
+    assert.equal! true, game.apply_video_mode(:window_3x, args)
+    assert.equal! :window_3x, game.video_mode, 'the pick is still stored per device'
+    assert.true! calls.none? { |call| call[0] == :size || call[0] == :fullscreen }, 'the browser owns the window'
+    assert.true! calls.none? { |call| call[0] == :hd_max && call[1] > 0 }, 'no positive ceiling reaches the engine'
+    # Leave the shared display file the way it was found.
+    game.instance_variable_set(:@video_mode, :window_2x)
+    game.instance_variable_set(:@video_applied_mode, :window_2x)
+    game.display_write
+  ensure
+    dr.singleton_class.send(:remove_method, :platform?)
+    dr.singleton_class.send(:remove_method, :set_window_size)
+    dr.singleton_class.send(:remove_method, :set_window_fullscreen)
+    dr.singleton_class.send(:remove_method, :set_hd_max_scale)
+    dr.singleton_class.send(:remove_method, :set_hd_letterbox)
+  end
+  assert.equal! false, game.web_build?, 'the headless stand-in is not the web build'
 end
 
 def test_the_web_build_asks_the_cors_door_for_the_functions args, assert

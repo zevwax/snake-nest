@@ -125,7 +125,7 @@ module Main
   # button, because there is nothing above them to walk back to.
   BACK_SCREENS = [:play, :difficulty, :settings, :sound_settings, :video_settings,
                   :account_settings, :account_devices, :accounts, :deck, :glossary,
-                  :voucher_top, :run_deck_view].freeze
+                  :voucher_top, :run_deck_view, :credits].freeze
 
   def screen_back_available?
     BACK_SCREENS.include?(@screen) && @screen_history.is_a?(Array) && !@screen_history.empty?
@@ -267,22 +267,23 @@ module Main
   def menu
     # The reminder sits in the lower-left corner, so the wordmark keeps the top.
     menu_logo
-    items = ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'EXIT']
+    items = ['PLAY', 'GLOSSARY', 'DECK', 'SETTINGS', 'LEADERBOARD', 'CREDITS', 'EXIT']
     # A saved run puts CONTINUE on top of PLAY; nothing else moves down, and
     # without a save the list is just PLAY and the rest.
     items.unshift('CONTINUE') if @resume_screen
     with_button_group(items) do
-      if @resume_screen && menu_nav_button(520, 360, 240, 46, 'CONTINUE')
+      if @resume_screen && menu_nav_button(520, 393, 240, 46, 'CONTINUE')
         destination = @resume_screen
         @resume_screen = nil
         switch_screen(destination)
       end
-      switch_screen(:play) if menu_nav_button(520, 305, 240, 46, 'PLAY')
-      switch_screen(:glossary) if menu_nav_button(520, 250, 240, 46, 'GLOSSARY')
-      switch_screen(:deck) if menu_nav_button(520, 195, 240, 46, 'DECK')
-      switch_screen(:settings) if menu_nav_button(520, 140, 240, 46, 'SETTINGS')
-      voucher_top_open if menu_nav_button(520, 85, 240, 46, 'LEADERBOARD', !!@account_token)
-      switch_screen(:quit) if menu_nav_button(520, 30, 240, 46, 'EXIT')
+      switch_screen(:play) if menu_nav_button(520, 338, 240, 46, 'PLAY')
+      switch_screen(:glossary) if menu_nav_button(520, 283, 240, 46, 'GLOSSARY')
+      switch_screen(:deck) if menu_nav_button(520, 228, 240, 46, 'DECK')
+      switch_screen(:settings) if menu_nav_button(520, 173, 240, 46, 'SETTINGS')
+      voucher_top_open if menu_nav_button(520, 118, 240, 46, 'LEADERBOARD', !!@account_token)
+      switch_screen(:credits) if menu_nav_button(520, 63, 240, 46, 'CREDITS')
+      switch_screen(:quit) if menu_nav_button(520, 8, 240, 46, 'EXIT')
     end
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
     profile_menu
@@ -327,6 +328,58 @@ module Main
       end
     end
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
+  end
+
+  # The credits screen of the resources drop (credits/lines.txt): four static
+  # lines in a centred column. The sign in the drop only marks where a line is
+  # centred on — the role ends at the middle of the screen and the name, which
+  # carries the link, begins there. The last line has no link: the player.
+  CREDITS_CENTER_X = 640
+  CREDITS_GAP = 12
+  CREDITS_PITCH = 56
+  CREDITS_TOP_Y = 434
+  CREDITS_LINES = [
+    ['Sound Designer', 'Amon-she', 'https://amon-she.itch.io/'],
+    ['Game Designer', 'spudiiman', 'https://spudiiman.itch.io/'],
+    ['Artist, Programmer', 'Zev Wax', 'https://zevwax.itch.io/'],
+    ['Player', 'You', nil]
+  ].freeze
+
+  def credits_screen
+    CREDITS_LINES.each_with_index do |(role, name, url), index|
+      bottom_y = CREDITS_TOP_Y - index * CREDITS_PITCH
+      credit_line(role, name, url, bottom_y)
+    end
+    scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
+  end
+
+  # One credits line: the role right-aligned to the centre, the linked name
+  # left-aligned from it. Glyph cells are 12x16, so a part of n cells is 12n
+  # wide and its centre is half a width from the anchor.
+  def credit_line(role, name, url, bottom_y)
+    role_text = translate(role)
+    name_text = translate(name)
+    role_w = editor_chars(role_text).length * 12
+    name_w = editor_chars(name_text).length * 12
+    credits_part(role_text, CREDITS_CENTER_X - CREDITS_GAP - role_w / 2, bottom_y, role_w, [0, 145, 145])
+    color = [0, 145, 145]
+    if url
+      link_x = CREDITS_CENTER_X + CREDITS_GAP
+      hover = @args.inputs.mouse.x >= link_x && @args.inputs.mouse.x < link_x + name_w &&
+              @args.inputs.mouse.y >= bottom_y && @args.inputs.mouse.y < bottom_y + 16
+      color = [0, 255, 255] if hover
+      button_hover_sfx(link_x, bottom_y, name_w, 16, name, hover, true)
+      if hit?(link_x, bottom_y, name_w, 16)
+        button_click_sfx
+        $gtk.openurl(url) if $gtk
+      end
+    end
+    credits_part(name_text, CREDITS_CENTER_X + CREDITS_GAP + name_w / 2, bottom_y, name_w, color)
+  end
+
+  def credits_part(text, center_x, bottom_y, width, color)
+    ok = pixel_grid_text(:nest_menu_text, text, center_x, bottom_y, width, color)
+    label(center_x, bottom_y + 34, text, 12, color, 1, ink_centered: true) unless ok
   end
 
   # This is account progress, not a trusted anti-cheat counter. Existing saves

@@ -1,4 +1,6 @@
 # Music sequence and boss transitions from resources/audio/music/info.txt.
+# The menus have their own theme from resources/screens/main_menu: the intro
+# plays once, then the loop track carries the menu for ever.
 module SnakeNestMusic
   # Campfire, Rattlesnake, Jesse Gallagher - Maestro Tlakaelel, in that order and
   # for ever; the boss track replaces them only while the boss round lasts.
@@ -6,6 +8,12 @@ module SnakeNestMusic
                   'sounds/music/Jesse_Gallagher_Maestro_Tlakaelel.mp3']
   AFTER_BOSS_TRACK = 2
   BOSS_MUSIC = ['sounds/music/The_Wick.mp3', 'sounds/music/Authentic.mp3']
+  MENU_MUSIC_INTRO = 'sounds/music/veron_main_menu_theme_intro.mp3'
+  MENU_MUSIC_LOOP = 'sounds/music/veron_main_menu_theme_loop.mp3'
+  MENU_MUSIC_SCREENS = [:auth_choice, :sn_menu, :menu, :credits, :play, :difficulty, :deck, :glossary,
+                        :voucher_top, :online, :settings, :sound_settings, :video_settings,
+                        :account_settings, :account_devices, :accounts, :account_login,
+                        :account_password, :account_register, :account_loading, :run_victory].freeze
   MUSIC_FADE_TICKS = 60
 
   def update_audio_background
@@ -182,14 +190,40 @@ module SnakeNestMusic
       looping: boss, gain: volume_gain(:music) }
   end
 
+  # Outside the hunt the menus carry their own theme. The transition's
+  # destination already counts, so the theme starts fading in as the menu
+  # arrives instead of a scene later.
+  def music_menu_active?
+    screen = (@transition && @transition[:to]) || @screen
+    MENU_MUSIC_SCREENS.include?(screen)
+  end
+
+  def music_start_menu_track(looping)
+    @args.audio[:music] = { input: looping ? MENU_MUSIC_LOOP : MENU_MUSIC_INTRO,
+      looping: looping, gain: volume_gain(:music) }
+  end
+
+  def music_start_desired(desired, after_boss)
+    if desired == :menu
+      music_start_menu_track(false)
+    elsif desired == :boss
+      music_start_track(0, true)
+    else
+      # After a boss the playlist resumes at Maestro Tlakaelel, then loops the
+      # three tracks from Campfire again.
+      music_start_track(after_boss ? AFTER_BOSS_TRACK : 0, false)
+    end
+  end
+
   def music_update
     boss = music_boss_active?
+    desired = boss ? :boss : (music_menu_active? ? :menu : :normal)
     if @music_mode.nil?
-      @music_mode = boss ? :boss : :normal
-      music_start_track(0, boss)
+      @music_mode = desired
+      music_start_desired(desired, false)
     end
-    desired = boss ? :boss : :normal
     if @music_mode != desired
+      after_boss = @music_mode == :boss
       @music_fade ||= MUSIC_FADE_TICKS
       @music_fade -= 1
       track = @args.audio[:music]
@@ -197,14 +231,18 @@ module SnakeNestMusic
       if @music_fade <= 0 || !track
         @music_mode = desired
         @music_fade = nil
-        # After a boss the playlist resumes at Maestro Tlakaelel, then loops the
-        # three tracks from Campfire again.
-        music_start_track(desired == :normal ? AFTER_BOSS_TRACK : 0, desired == :boss)
+        music_start_desired(desired, after_boss)
       end
     else
       @music_fade = nil
       if !@args.audio[:music]
-        music_start_track(@music_mode == :normal ? ((@music_track_index || 0) + 1) % MUSIC_TRACKS.length : 0, @music_mode == :boss)
+        if @music_mode == :menu
+          # The intro has ended (or the loop was stopped): the loop track
+          # takes over at once and then plays for ever.
+          music_start_menu_track(true)
+        else
+          music_start_track(@music_mode == :normal ? ((@music_track_index || 0) + 1) % MUSIC_TRACKS.length : 0, @music_mode == :boss)
+        end
       end
       @args.audio[:music][:gain] = volume_gain(:music)
     end

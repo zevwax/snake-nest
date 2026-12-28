@@ -5,4 +5,11 @@ body {
 }
 canvas {
     background-color: rgb(40, 44, 52);
+    /* The engine draws the 1280x720 logical frame into the canvas backing
+       store and the browser stretches that canvas to the page size. Without
+       this, the stretch is bilinear/smooth and the whole picture turns to
+       mud — the blurry web build. pixelated keeps every authored pixel a
+       hard-edged block, exactly like the desktop nearest-neighbour sprites. */
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
 }
