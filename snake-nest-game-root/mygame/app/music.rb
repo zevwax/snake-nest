@@ -7,6 +7,10 @@ module SnakeNestMusic
   MUSIC_TRACKS = ['sounds/music/Campfire.mp3', 'sounds/music/Rattlesnake.mp3',
                   'sounds/music/Jesse_Gallagher_Maestro_Tlakaelel.mp3']
   AFTER_BOSS_TRACK = 2
+  # Rattlesnake sits twice as loud in the mix as the rest of the playlist,
+  # so the track itself is turned down by half wherever it plays; every
+  # other track keeps the music channel's gain untouched.
+  MUSIC_GAIN_FACTORS = { 'sounds/music/Rattlesnake.mp3' => 0.5 }.freeze
   BOSS_MUSIC = ['sounds/music/The_Wick.mp3', 'sounds/music/Authentic.mp3']
   MENU_MUSIC_INTRO = 'sounds/music/veron_main_menu_theme_intro.mp3'
   MENU_MUSIC_LOOP = 'sounds/music/veron_main_menu_theme_loop.mp3'
@@ -184,10 +188,18 @@ module SnakeNestMusic
     @music_boss_track ||= BOSS_MUSIC.sample
   end
 
+  def music_gain_factor(track)
+    MUSIC_GAIN_FACTORS[track] || 1.0
+  end
+
+  def music_track_gain(track)
+    volume_gain(:music) * music_gain_factor(track)
+  end
+
   def music_start_track(index, boss)
     @music_track_index = index unless boss
-    @args.audio[:music] = { input: boss ? music_boss_track : MUSIC_TRACKS[index],
-      looping: boss, gain: volume_gain(:music) }
+    track = boss ? music_boss_track : MUSIC_TRACKS[index]
+    @args.audio[:music] = { input: track, looping: boss, gain: music_track_gain(track) }
   end
 
   # Outside the hunt the menus carry their own theme. The transition's
@@ -227,7 +239,7 @@ module SnakeNestMusic
       @music_fade ||= MUSIC_FADE_TICKS
       @music_fade -= 1
       track = @args.audio[:music]
-      track[:gain] = volume_gain(:music) * @music_fade / MUSIC_FADE_TICKS if track
+      track[:gain] = music_track_gain(track[:input]) * @music_fade / MUSIC_FADE_TICKS if track
       if @music_fade <= 0 || !track
         @music_mode = desired
         @music_fade = nil
@@ -244,7 +256,7 @@ module SnakeNestMusic
           music_start_track(@music_mode == :normal ? ((@music_track_index || 0) + 1) % MUSIC_TRACKS.length : 0, @music_mode == :boss)
         end
       end
-      @args.audio[:music][:gain] = volume_gain(:music)
+      @args.audio[:music][:gain] = music_track_gain(@args.audio[:music][:input])
     end
   end
 end

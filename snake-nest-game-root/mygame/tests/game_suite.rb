@@ -5739,6 +5739,8 @@ def test_music_playlist_boss_fades_and_resumes args, assert
   audio[:music] = nil
   game.music_update
   assert.equal! 'sounds/music/Rattlesnake.mp3', audio[:music][:input]
+  assert.true! audio[:music][:gain] > 0, 'Rattlesnake is not silenced'
+  assert.equal! game.volume_gain(:music) * 0.5, audio[:music][:gain], 'Rattlesnake plays at half the playlist loudness'
   audio[:music] = nil
   game.music_update
   assert.equal! 'sounds/music/Jesse_Gallagher_Maestro_Tlakaelel.mp3', audio[:music][:input]
@@ -7243,6 +7245,39 @@ def test_tutorial_hint_hides_while_the_mouse_flies_back args, assert
   mouse.buttons.left.up = nil
 end
 
+# The first Mouse payout waits for its zone: the row of scale slots fades
+# in slowly and hangs whole for 300 ms, and only then does the plate fly
+# into the zone that has just appeared.
+def test_tutorial_first_payout_waits_for_the_scale_row args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@difficulty, :tutorial)
+  game.instance_variable_set(:@equipped, [])
+  game.start_run
+  game.instance_variable_set(:@animation_queue, [{ type: :plate, duration: 30 }])
+  game.instance_variable_set(:@animation, nil)
+  game.tutorial_after_discard({ id: 'mouse', foil: false })
+  assert.equal! :scales, game.instance_variable_get(:@tutorial_step)
+  scales_at = game.instance_variable_get(:@tutorial_scales_at)
+  assert.true! !scales_at.nil?, 'the scale row starts fading when the Mouse is pitched'
+  assert.true! game.tutorial_payout_waiting?(game.instance_variable_get(:@animation_queue).first),
+               'the payout is held while the row fades in'
+  game.update_battle_animation
+  assert.equal! nil, game.instance_variable_get(:@animation), 'no plate flies into a zone that is not there yet'
+  assert.equal! 1, game.instance_variable_get(:@animation_queue).length, 'the plate waits in the queue'
+  $shim_tick_count += Main::TUTORIAL_ZONE_FADE + Main::TUTORIAL_SCALES_HANG - 1
+  assert.true! game.tutorial_payout_waiting?(game.instance_variable_get(:@animation_queue).first),
+               'the payout is still held through the hang'
+  game.update_battle_animation
+  assert.equal! nil, game.instance_variable_get(:@animation)
+  $shim_tick_count += 1
+  assert.equal! false, game.tutorial_payout_waiting?(game.instance_variable_get(:@animation_queue).first),
+               'the payout is released once the row has hung its 300 ms'
+  game.update_battle_animation
+  assert.equal! :plate, game.instance_variable_get(:@animation)[:type], 'the plate flies into the appeared zone'
+  $shim_tick_count -= Main::TUTORIAL_ZONE_FADE + Main::TUTORIAL_SCALES_HANG
+end
+
 def test_tutorial_opening_lines_are_written_letter_by_letter args, assert
   game = new_game
   game.tick args
@@ -7261,6 +7296,12 @@ def test_tutorial_opening_lines_are_written_letter_by_letter args, assert
   assert.true! texts.any? { |t| t.length <= 'If your opponent has one heart left...'.length }, 'the opening line is still being written'
   sounds = args.audio.values.map { |s| s[:input].to_s }
   assert.true! sounds.any? { |s| s.include?('letter_sound') }, 'each landed letter sounds'
+  # Each letter sounds three times louder, its random throw around the
+  # doc's own 0.75-1.25 kept whole.
+  effects_gain = game.volume_gain(:effects)
+  letter_gains = args.audio.values.select { |s| s[:input].to_s.include?('letter_sound') }.map { |s| s[:gain] }
+  assert.true! letter_gains.any? && letter_gains.all? { |g| g >= effects_gain * 2.25 && g <= effects_gain * 3.75 },
+               'the letters sound three times louder'
   # One click finishes the writing; the next moves the narrator on.
   game.instance_variable_set(:@click, TestClick.new(1, 1))
   $shim_tick_count += 1
@@ -7613,8 +7654,8 @@ def test_every_sprite_is_drawn_at_two_screen_pixels_per_art_pixel args, assert
   assert.equal! 1, tiles.map { |t| [t[:w], t[:h]] }.uniq.length
   # The symbols of the map are as wide as their own art, the skull and the boss
   # carrying the shop badge being wider than a single glyph.
-  assert.equal! [146, 98], Main::MAP_ART_SIZE['Cardbattle']
-  assert.equal! [166, 98], Main::MAP_ART_SIZE['Bossbattle']
+  assert.equal! [200, 98], Main::MAP_ART_SIZE['Cardbattle']
+  assert.equal! [200, 98], Main::MAP_ART_SIZE['Bossbattle']
   assert.equal! [98, 98], Main::MAP_ART_SIZE_DEFAULT
 
   # The checkbox of the drop is a 12x12 glyph and the snowflake a 3x3 one.

@@ -89,9 +89,10 @@ module Main
                 bonus1: [:door_in, :bonus2, :skull2], bonus2: [:bonus1, :boss, :skull1],
                 door_out: [:boss] }
   # Every symbol of the drop is drawn at twice its own size, the same 2x as the
-  # plates: 98x98 for the single glyphs, wider for the skull and the boss with
-  # their shop badge.
-  MAP_ART_SIZE = { 'Cardbattle' => [146, 98], 'Bossbattle' => [166, 98] }
+  # plates: 98x98 for the single glyphs. The skull and the boss masks are
+  # 100x49 files, so twice their size is 200x98 - drawn at any narrower
+  # width the sprite is squeezed sideways and deformed.
+  MAP_ART_SIZE = { 'Cardbattle' => [200, 98], 'Bossbattle' => [200, 98] }
   MAP_ART_SIZE_DEFAULT = [98, 98]
   MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :duplicate, :treasure]
   # The drop removed the Removecard symbol: the node that takes a card out of

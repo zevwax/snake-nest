@@ -586,6 +586,8 @@ module Main
   TUTORIAL_WORD_PAUSE = [7.2, 13.2]
   TUTORIAL_PAUSE_TICKS = 30      # 500 ms of quiet after the hand zone
   TUTORIAL_ZONE_FADE = 42        # 700 ms for discard, scales, table, decks, hearts
+  TUTORIAL_SCALES_HANG = 18      # 300 ms the scale row hangs whole before the payout flies
+  TUTORIAL_LETTER_GAIN = 3.0     # each landed letter sounds three times louder
   TUTORIAL_ENEMY_FADE = 60       # 1000 ms for the opponent's zones
   TUTORIAL_HINT_WAIT = 60        # a second without understanding earns a hint
   TUTORIAL_TABLE_DELAY = 30      # 500 ms between the payout and the table
@@ -754,6 +756,15 @@ module Main
     tutorial_faded(TUTORIAL_ZONE_FADE, @tutorial_scales_at || @tutorial_at)
   end
 
+  # The payout of the first Mouse waits for its zone: the row of scale
+  # slots fades in slowly, hangs whole for 300 ms, and only then do the
+  # plates for the pitched Mouse fly into the zone that has just appeared.
+  def tutorial_payout_waiting?(step)
+    return false unless @tutorial && step && step[:type] == :plate
+    return false unless @tutorial_step == :scales && @tutorial_scales_at
+    Kernel.tick_count < @tutorial_scales_at + TUTORIAL_ZONE_FADE + TUTORIAL_SCALES_HANG
+  end
+
   def tutorial_table_alpha
     tutorial_faded(TUTORIAL_ZONE_FADE, @tutorial_table_at || @tutorial_at)
   end
@@ -802,7 +813,8 @@ module Main
       landed += 1
       # No rand(Range) either: the engine mruby tries to convert the range to
       # an integer and stops the frame. The throws are spelled out instead.
-      play_sound('letter_sound', 0.75 + rand * 0.5, 0.95 + rand * 0.1) unless letter == ' '
+      # The doc's throw (x0.75-1.25) is kept whole, three times louder.
+      play_sound('letter_sound', (0.75 + rand * 0.5) * TUTORIAL_LETTER_GAIN, 0.95 + rand * 0.1) unless letter == ' '
       pause_range = letter == ' ' ? TUTORIAL_WORD_PAUSE : TUTORIAL_LETTER_PAUSE
       pause = pause_range[0] + rand * (pause_range[1] - pause_range[0])
       @tutorial_type_next = now + pause

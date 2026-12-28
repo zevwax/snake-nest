@@ -2478,6 +2478,10 @@ module Main
     # the beat to end completely, so the cards of "Cards attack" only start to
     # move once the list has finished pointing at them.
     return if phase_beat_running?
+    # In the lesson the first payout is held in the queue until the scale
+    # row has faded in and hung for its beat: the plates fly only into a
+    # zone that is already there.
+    return if tutorial_payout_waiting?(@animation_queue.first)
     if !@animation && !@animation_queue.empty?
       @animation = @animation_queue.shift
       @animation[:elapsed] = 0
