@@ -44,6 +44,11 @@ module SnakeNestMapScreen
   # The conduit between two boxes is three route dashes thick (3 x 8), the 25
   # author pixels of the drop, so 50 screen pixels at the map's 2x.
   CONNECTOR_WIDTH = 50
+  # The two crossroads of the lens stream against the journey order: on these
+  # two roads the dashes run from the later node back to the earlier one,
+  # their tiles turned through half a turn, so the X in the middle of the lens
+  # reaches up both ways instead of streaming down.
+  REVERSED_ROUTES = [[:skull1, :bonus2], [:skull2, :bonus1]].freeze
   TOOLTIP_W = 380
 
   # The drop ships one description per node kind in desc.txt; the map repeats
@@ -308,7 +313,14 @@ module SnakeNestMapScreen
     b = Main::MAP_NODES[to]
     state = map_route_active?(from, to) ? 'active' : 'inactive'
     path = "#{MAP_ART}other/line/#{state}/#{map_route_frame}.png"
-    line_link(a[:x], a[:y], b[:x], b[:y], path)
+    # The crossroads are drawn from the far node back, so their tiles turn
+    # through 180 degrees and the dashes stream the opposite way; the road
+    # itself, conduit included, is the same line either way.
+    if REVERSED_ROUTES.include?([from, to]) || REVERSED_ROUTES.include?([to, from])
+      line_link(b[:x], b[:y], a[:x], a[:y], path)
+    else
+      line_link(a[:x], a[:y], b[:x], b[:y], path)
+    end
   end
 
   # tick_count is a Float in the player build, so the frame index is cut to a

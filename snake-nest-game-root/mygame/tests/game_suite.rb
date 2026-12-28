@@ -1670,6 +1670,21 @@ def test_map_route_tiles_follow_the_direction_of_travel args, assert
   tiles.each do |tile|
     assert.true! tile[:angle].abs <= 180.0001
   end
+  # The two crossroads of the lens are turned through half a turn: their
+  # tiles stream against the journey order, from the later node back.
+  angles = tiles.map { |tile| tile[:angle] }
+  SnakeNestMapScreen::REVERSED_ROUTES.each do |one_key, two_key|
+    one = Main::MAP_NODES[one_key]
+    two = Main::MAP_NODES[two_key]
+    dx = two[:x] - one[:x]
+    dy = two[:y] - one[:y]
+    journey = Math.atan2(dy, dx) * 180.0 / Math::PI
+    reversed = journey > 0 ? journey - 180.0 : journey + 180.0
+    assert.true! angles.any? { |angle| (angle - reversed).abs < 0.1 },
+      "the #{one_key}..#{two_key} road streams against the journey"
+    assert.true! angles.none? { |angle| (angle - journey).abs < 0.1 },
+      "no tile of the #{one_key}..#{two_key} road streams with the journey"
+  end
 end
 
 def test_map_tooltip_stays_inside_its_plate_and_over_the_breadcrumbs args, assert
