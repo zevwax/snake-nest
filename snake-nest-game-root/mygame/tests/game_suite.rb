@@ -7228,6 +7228,22 @@ def test_tutorial_opening_lines_are_written_letter_by_letter args, assert
   $shim_tick_count -= 2
 end
 
+# The red marks are folded out by hand: the engine's mruby has no Regexp
+# constant, so a regex literal in the tutorial text path stops the frame on
+# the first line after choosing Tutorial — the headless CRuby never notices.
+def test_tutorial_plain_text_strips_red_marks_without_regexp args, assert
+  game = new_game
+  game.tick args
+  assert.equal! 'If your opponent has one heart left...',
+    game.tutorial_plain_text('If your opponent has <red>one heart left</red>...')
+  assert.equal! 'abc', game.tutorial_plain_text('<red>a</red>b<red>c</red>')
+  assert.equal! 'plain', game.tutorial_plain_text('plain')
+  source = DR.read_file('app/main_part3.rb').to_s
+  assert.true! !source.include?('gsub(/') && !source.include?('split(/') &&
+               !source.include?('Regexp::') && !source.include?('Regexp.new'),
+    'no regex literal may reach the engine mruby'
+end
+
 def test_tutorial_winning_ends_the_hunt args, assert
   game = new_game
   game.tick args

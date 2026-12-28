@@ -754,7 +754,10 @@ module Main
   # The words of a narrator line without its <red> marks: the marks only
   # colour a phrase, they are not letters the typewriter lands.
   def tutorial_plain_text(text)
-    text.to_s.gsub(/<\/?red>/, '')
+    # No regexp here: the engine's mruby has no Regexp constant, and a regex
+    # literal stops the frame the moment the tutorial battle draws its first
+    # line. The two marks are plain strings, folded out by hand.
+    text.to_s.gsub('<red>', '').gsub('</red>', '')
   end
 
   # Tutorial text is written letter by letter, each letter with its own
@@ -1088,13 +1091,21 @@ module Main
     return if shown <= 0
     segments = []
     burning = false
-    raw.split(/(<\/?red>)/).each do |part|
-      if part == '<red>'
-        burning = true
-      elsif part == '</red>'
+    rest = raw
+    until rest.empty?
+      open_at = rest.index('<red>')
+      close_at = rest.index('</red>')
+      if close_at && (open_at.nil? || close_at < open_at)
+        segments << [rest[0, close_at], burning] if close_at > 0
         burning = false
-      elsif !part.empty?
-        segments << [part, burning]
+        rest = rest[(close_at + 6)..-1] || ''
+      elsif open_at
+        segments << [rest[0, open_at], burning] if open_at > 0
+        burning = true
+        rest = rest[(open_at + 5)..-1] || ''
+      else
+        segments << [rest, burning]
+        rest = ''
       end
     end
     total = segments.sum { |part, _burning| part.length }
