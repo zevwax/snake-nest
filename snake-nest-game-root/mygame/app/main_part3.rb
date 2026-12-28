@@ -777,8 +777,11 @@ module Main
       letter = text[@tutorial_type_shown]
       @tutorial_type_shown += 1
       landed += 1
-      play_sound('letter_sound', rand(0.75..1.25), rand(0.95..1.05)) unless letter == ' '
-      pause = letter == ' ' ? rand(TUTORIAL_WORD_PAUSE[0]..TUTORIAL_WORD_PAUSE[1]) : rand(TUTORIAL_LETTER_PAUSE[0]..TUTORIAL_LETTER_PAUSE[1])
+      # No rand(Range) either: the engine mruby tries to convert the range to
+      # an integer and stops the frame. The throws are spelled out instead.
+      play_sound('letter_sound', 0.75 + rand * 0.5, 0.95 + rand * 0.1) unless letter == ' '
+      pause_range = letter == ' ' ? TUTORIAL_WORD_PAUSE : TUTORIAL_LETTER_PAUSE
+      pause = pause_range[0] + rand * (pause_range[1] - pause_range[0])
       @tutorial_type_next = now + pause
     end
     text[0, @tutorial_type_shown || 0]
@@ -1098,17 +1101,18 @@ module Main
       if close_at && (open_at.nil? || close_at < open_at)
         segments << [rest[0, close_at], burning] if close_at > 0
         burning = false
-        rest = rest[(close_at + 6)..-1] || ''
+        rest = rest[close_at + 6, rest.length] || ''
       elsif open_at
         segments << [rest[0, open_at], burning] if open_at > 0
         burning = true
-        rest = rest[(open_at + 5)..-1] || ''
+        rest = rest[open_at + 5, rest.length] || ''
       else
         segments << [rest, burning]
         rest = ''
       end
     end
-    total = segments.sum { |part, _burning| part.length }
+    total = 0
+    segments.each { |part, _burning| total += part.length }
     x = 640 - (total * 12) / 2
     left = shown
     segments.each do |part, burning|

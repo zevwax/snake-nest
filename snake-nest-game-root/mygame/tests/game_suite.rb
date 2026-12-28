@@ -7242,6 +7242,10 @@ def test_tutorial_plain_text_strips_red_marks_without_regexp args, assert
   assert.true! !source.include?('gsub(/') && !source.include?('split(/') &&
                !source.include?('Regexp::') && !source.include?('Regexp.new'),
     'no regex literal may reach the engine mruby'
+  # rand(Range) is the same trap in the typewriter loop: mruby tries to
+  # convert the range to an integer and stops the frame on the first letter.
+  assert.true! source.lines.none? { |line| line.match?(/rand\([^)]*\.\./) },
+    'no rand(Range) may reach the engine mruby'
 end
 
 def test_tutorial_winning_ends_the_hunt args, assert
