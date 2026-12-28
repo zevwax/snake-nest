@@ -330,14 +330,17 @@ module Main
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }
   end
 
-  # The credits screen of the resources drop (credits/lines.txt): four static
-  # lines in a centred column. The sign in the drop only marks where a line is
-  # centred on — the role ends at the middle of the screen and the name, which
-  # carries the link, begins there. The last line has no link: the player.
+  # The credits screen of the resources drop (credits/lines.txt): the jam line
+  # on top, an empty row under it, then the drop's four static lines in a
+  # centred column. The sign in the drop only marks where a line is centred
+  # on — the role ends at the middle of the screen and the name, which carries
+  # the link, begins there. The last line has no link: the player. The whole
+  # list — headline, gap and four lines — is centred on the screen.
   CREDITS_CENTER_X = 640
   CREDITS_GAP = 12
   CREDITS_PITCH = 56
-  CREDITS_TOP_Y = 434
+  CREDITS_TOP_Y = 492
+  CREDITS_HEADLINE = 'Made for Pixel Game Jam 2026'
   CREDITS_LINES = [
     ['Sound Designer', 'Amon-she', 'https://amon-she.itch.io/'],
     ['Game Designer', 'spudiiman', 'https://spudiiman.itch.io/'],
@@ -346,8 +349,12 @@ module Main
   ].freeze
 
   def credits_screen
+    headline = translate(CREDITS_HEADLINE)
+    headline_w = editor_chars(headline).length * 12
+    credits_part(headline, CREDITS_CENTER_X, CREDITS_TOP_Y, headline_w, [0, 145, 145])
+    # One empty pitch under the headline, then the four lines of the drop.
     CREDITS_LINES.each_with_index do |(role, name, url), index|
-      bottom_y = CREDITS_TOP_Y - index * CREDITS_PITCH
+      bottom_y = CREDITS_TOP_Y - (index + 2) * CREDITS_PITCH
       credit_line(role, name, url, bottom_y)
     end
     scene_primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_menu_text, scale_quality_enum: 0 }

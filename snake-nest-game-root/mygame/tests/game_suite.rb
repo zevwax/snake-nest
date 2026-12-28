@@ -4035,17 +4035,24 @@ def test_credits_screen_links_the_names_at_the_centre args, assert
   args.outputs[:nest_menu_text].primitives.clear
   game.credits_screen
   glyphs = args.outputs[:nest_menu_text].primitives.grep(Hash)
-  assert.equal! 4, glyphs.map { |p| p[:y] }.uniq.length, 'four lines'
-  assert.equal! [434, 378, 322, 266], glyphs.map { |p| p[:y] }.uniq.sort.reverse
-  # Every line is centred on the same point: roles end one cell left of the
-  # middle, names begin one cell right of it.
+  # The jam headline, an empty row under it, then the four lines of the drop:
+  # five drawn rows, the whole list centred on the screen (212..508).
+  assert.equal! 5, glyphs.map { |p| p[:y] }.uniq.length, 'headline plus four lines'
+  assert.equal! [492, 380, 324, 268, 212], glyphs.map { |p| p[:y] }.uniq.sort.reverse
+  headline = glyphs.select { |p| p[:y] == 492 }
+  assert.equal! 1280, headline.map { |p| p[:x] }.min + headline.map { |p| p[:x] + p[:w] }.max,
+    'the headline is centred on the middle of the screen'
+  # Every credits line is centred on the same point: roles end one cell left
+  # of the middle, names begin one cell right of it.
   glyphs.map { |p| p[:y] }.uniq.sort.reverse.each do |y|
+    next if y == 492
     row = glyphs.select { |p| p[:y] == y }
     left = row.select { |p| p[:x] + p[:w] <= 640 }
     right = row.select { |p| p[:x] >= 640 }
     assert.equal! 628, left.map { |p| p[:x] + p[:w] }.max, "line at #{y}: the role ends at the centre"
     assert.equal! 652, right.map { |p| p[:x] }.min, "line at #{y}: the name starts at the centre"
   end
+  assert.equal! 'Made for Pixel Game Jam 2026', Main::CREDITS_HEADLINE
   expected = ['Sound Designer', 'Amon-she', 'https://amon-she.itch.io/',
               'Game Designer', 'spudiiman', 'https://spudiiman.itch.io/',
               'Artist, Programmer', 'Zev Wax', 'https://zevwax.itch.io/',
@@ -4058,13 +4065,13 @@ def test_credits_screen_links_the_names_at_the_centre args, assert
   fake.define_singleton_method(:openurl) { |url| opened << url }
   $gtk = fake
   begin
-    game.instance_variable_set(:@click, TestClick.new(700, 440))
+    game.instance_variable_set(:@click, TestClick.new(700, 386))
     game.credits_screen
     assert.equal! ['https://amon-she.itch.io/'], opened
-    game.instance_variable_set(:@click, TestClick.new(660, 272))
+    game.instance_variable_set(:@click, TestClick.new(660, 218))
     game.credits_screen
     assert.equal! ['https://amon-she.itch.io/'], opened, 'the Player line opens nothing'
-    game.instance_variable_set(:@click, TestClick.new(700, 328))
+    game.instance_variable_set(:@click, TestClick.new(700, 274))
     game.credits_screen
     assert.equal! ['https://amon-she.itch.io/', 'https://zevwax.itch.io/'], opened
   ensure
