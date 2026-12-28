@@ -229,6 +229,29 @@ module SnakeNestBattlePhases
     label(caption_x, top - row * 22 + 7, translate('skipped'), 16, [0, tone, tone])
   end
 
+  # The Finish button of the list, drawn whole: the frame keeps the pixels
+  # of the drop, so the pointer answers in the letters - Finish takes the
+  # colours of a menu button, quiet while it waits and full cyan under the
+  # pointer. The lesson draws it a second time over the line that joins
+  # the pointer to it, so the button, like a tooltip plate over its line,
+  # stands above the conduit and the animated tiles.
+  def battle_finish_button(xbutton, ybutton, width, text)
+    mouse = @args.inputs.mouse
+    pointer = mouse.x >= xbutton && mouse.x < xbutton + width && mouse.y >= ybutton && mouse.y < ybutton + 20
+    tone = if pointer
+      [0, 255, 255]
+    elsif @tutorial && tutorial_finish_red?
+      [255, 40, 40]
+    else
+      [0, 145, 145]
+    end
+    # The extracted frame is transparent inside: the blueprint has a black
+    # fill, which prevents the animated background from crossing the text.
+    rect(xbutton + 2, ybutton + 2, width - 4, 16, [0, 0, 0])
+    scene_primitives << { x: xbutton, y: ybutton, w: width, h: 20, path: 'sprites/nest/resources_0e32418/finish_frame.png', scale_quality_enum: 0 }
+    label(xbutton + width / 2, ybutton + 23, text, 16, tone, 1)
+  end
+
   def render_battle_phases(online = false, view = nil)
     # The lesson keeps its list folded until the card is played: no rows at
     # all before Play cards opens, as the scenario asks.
@@ -264,23 +287,7 @@ module SnakeNestBattlePhases
       xbutton = @language == 'ru' ? 370 : 344
       width = 78
       ybutton = top - 6 * 22 - 16
-      # The frame keeps the pixels of the drop, so the pointer answers in the
-      # letters: Finish takes the colours of a menu button, quiet while it waits
-      # and full cyan under the pointer.
-      mouse = @args.inputs.mouse
-      pointer = mouse.x >= xbutton && mouse.x < xbutton + width && mouse.y >= ybutton && mouse.y < ybutton + 20
-      tone = if pointer
-        [0, 255, 255]
-      elsif @tutorial && tutorial_finish_red?
-        [255, 40, 40]
-      else
-        [0, 145, 145]
-      end
-      # The extracted frame is transparent inside: the blueprint has a black
-      # fill, which prevents the animated background from crossing the text.
-      rect(xbutton + 2, ybutton + 2, width - 4, 16, [0, 0, 0])
-      scene_primitives << { x: xbutton, y: ybutton, w: width, h: 20, path: 'sprites/nest/resources_0e32418/finish_frame.png', scale_quality_enum: 0 }
-      label(xbutton + width / 2, ybutton + 23, text, 16, tone, 1)
+      battle_finish_button(xbutton, ybutton, width, text)
       if hit?(xbutton, ybutton, width, 20)
         online ? online_send('finish_play') : @phase_draw_choice = true
       end

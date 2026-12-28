@@ -626,6 +626,9 @@ module Main
     @tutorial_revealed = Array.new(10, false)
     @tutorial_hearts_at = nil
     @tutorial_enemy_at = nil
+    @tutorial_discard_at = nil
+    @tutorial_scales_at = nil
+    @tutorial_table_at = nil
     @tutorial_enemy_seeded = false
     @tutorial_scales_done_at = nil
     @tutorial_decks_at = nil
@@ -704,6 +707,11 @@ module Main
   def tutorial_advance(step)
     @tutorial_step = step
     @tutorial_at = Kernel.tick_count
+    case step
+    when :discard then @tutorial_discard_at = @tutorial_at
+    when :scales then @tutorial_scales_at = @tutorial_at
+    when :table then @tutorial_table_at = @tutorial_at
+    end
   end
 
   def tutorial_step_at_least?(step)
@@ -733,6 +741,21 @@ module Main
     return 0.0 if [:intro_bg, :intro_text].include?(@tutorial_step)
     return tutorial_faded(TUTORIAL_HAND_FADE) if @tutorial_step == :intro_hand
     1.0
+  end
+
+  # The discard slot, the scale row and the table each fade in once, when
+  # their step begins, and stay: the fade is counted from the step's own
+  # first tick, never restarted by the step that follows it.
+  def tutorial_discard_alpha
+    tutorial_faded(TUTORIAL_ZONE_FADE, @tutorial_discard_at || @tutorial_at)
+  end
+
+  def tutorial_scales_alpha
+    tutorial_faded(TUTORIAL_ZONE_FADE, @tutorial_scales_at || @tutorial_at)
+  end
+
+  def tutorial_table_alpha
+    tutorial_faded(TUTORIAL_ZONE_FADE, @tutorial_table_at || @tutorial_at)
   end
 
   def tutorial_enemy_header_alpha
@@ -952,57 +975,86 @@ module Main
   end
 
   # The black field and its zones, in the order the lesson introduces them.
-  # The hand and the discard slot are not drawn frames: they are cut from the
-  # battle table sprite itself (resources_5299979/table_sprite.png, the very
-  # picture a battle opens on), so a zone of the lesson looks like the zone
-  # of the table. The crops are the hand rectangle with its palm and the
-  # discard slot, 225x60 and 43x60 blueprint pixels, drawn at the same 2x
-  # places they occupy on the full sprite. The rows of hearts are cuts the
-  # same way.
+  # Every zone of the lesson is drawn exactly as the same zone is drawn on
+  # an ordinary battle table - never a frame invented for the lesson. The
+  # battle table sprite (resources_5299979/table_sprite.png, the very
+  # picture a battle opens on) is cut into its zones, the crops beside it,
+  # each drawn at the very place it holds on the full sprite at the same 2x
+  # size; the captions are the blueprint captions of the table, the piles
+  # and the side Mouse are the piles of the table, and the scale and wound
+  # tokens are the tokens of the table. The lesson governs only when a zone
+  # fades in, so with every fade done the field is the ordinary battle
+  # table, piece for piece. The pure black mass at the left of the sprite
+  # is left out: on the black field it draws nothing.
+  def tutorial_tile(x, y, w, h, zone, alpha)
+    scene_primitives << { x: x, y: y, w: w, h: h,
+      path: "sprites/nest/resources_5299979/table_#{zone}_zone.png",
+      scale_quality_enum: 0, a: (alpha * 255).round }
+  end
+
   def tutorial_table
     hand_alpha = tutorial_hand_alpha
     if hand_alpha > 0.0
-      scene_primitives << { x: 470, y: 68, w: 450, h: 120, path: 'sprites/nest/resources_5299979/table_hand_zone.png', scale_quality_enum: 0, a: (hand_alpha * 255).round }
+      tutorial_tile(470, 68, 450, 120, 'hand', hand_alpha)
       battle_vertical_label(458, 72, 'HAND', false, true, hand_alpha)
     end
     if tutorial_step_at_least?(:discard)
-      alpha = tutorial_faded(TUTORIAL_ZONE_FADE)
-      scene_primitives << { x: 944, y: 68, w: 86, h: 120, path: 'sprites/nest/resources_5299979/table_discard_zone.png', scale_quality_enum: 0, a: (alpha * 255).round }
+      alpha = tutorial_discard_alpha
+      tutorial_tile(944, 68, 86, 120, 'discard', alpha)
       battle_vertical_label(930, 72, 'DISCARD', false, true, alpha)
-      pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', @discard.length, card_id(@discard[-1]), card_foil?(@discard[-1]), false, @discard[-1])
+    end
+    if tutorial_step_at_least?(:scales)
+      tutorial_tile(494, 28, 296, 40, 'player_scales', tutorial_scales_alpha)
     end
     if tutorial_step_at_least?(:table)
-      alpha = tutorial_faded(TUTORIAL_ZONE_FADE)
+      alpha = tutorial_table_alpha
+      tutorial_tile(468, 218, 346, 136, 'player_table', alpha)
       battle_vertical_label(458, 242, 'TABLE', false, true, alpha)
-      LANES.times { |i| border(board_lane_x(i) - 3, PLAYER_ROW_Y - 3, CARD_W + 6, CARD_H + 6, [0, 120, 120], (alpha * 255).round) }
     end
+    decks_alpha = nil
     if @tutorial_decks_at
-      alpha = tutorial_faded(TUTORIAL_ZONE_FADE, @tutorial_decks_at)
-      if alpha > 0.0
-        battle_vertical_label(240, 72, 'SIDE DECK', false, true, alpha)
-        battle_vertical_label(350, 72, 'MAIN DECK', false, true, alpha)
-        pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', visible_main_deck_count(@draw.length, false), nil, false, false, nil, alpha)
-        # The side Mouse is gone from its pile while it is dragged or flying back.
-        card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_player) unless drag_origin?(:offline_side_deck, 0) || drag_origin?(:online_side_deck, 0)
+      decks_alpha = tutorial_faded(TUTORIAL_ZONE_FADE, @tutorial_decks_at)
+      if decks_alpha > 0.0
+        tutorial_tile(SIDE_PILE_X, 68, 90, 120, 'player_side_deck', decks_alpha)
+        tutorial_tile(LEFT_PILE_X, 68, 90, 120, 'player_main_deck', decks_alpha)
+        battle_vertical_label(240, 72, 'SIDE DECK', false, true, decks_alpha)
+        battle_vertical_label(350, 72, 'MAIN DECK', false, true, decks_alpha)
       end
     end
     tutorial_enemy_table if tutorial_enemy_shown?
+    # The dashed drop boxes belong to the table surface: over the zone art
+    # and under every pile and card, the order battle_table keeps.
+    render_battle_drop_boxes
+    if tutorial_step_at_least?(:discard)
+      pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', @discard.length, card_id(@discard[-1]), card_foil?(@discard[-1]), false, @discard[-1])
+    end
+    if decks_alpha && decks_alpha > 0.0
+      pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', visible_main_deck_count(@draw.length, false), nil, false, false, nil, decks_alpha)
+      # The side Mouse is gone from its pile while it is dragged or flying back.
+      card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_player) unless drag_origin?(:offline_side_deck, 0) || drag_origin?(:online_side_deck, 0)
+    end
+    tutorial_enemy_piles if tutorial_enemy_shown?
     tutorial_tokens
     battle_tooltip_box if @tooltip
   end
 
   def tutorial_enemy_table
     alpha = tutorial_enemy_alpha
-    a = (alpha * 255).round
-    scene_primitives << { x: 252, y: 530, w: 86, h: 120, path: 'sprites/nest/resources_5299979/table_enemy_discard_zone.png', scale_quality_enum: 0, a: a }
-    scene_primitives << { x: 362, y: 530, w: 450, h: 120, path: 'sprites/nest/resources_5299979/table_enemy_hand_zone.png', scale_quality_enum: 0, a: a }
-    scene_primitives << { x: 494, y: 492, w: 296, h: 32, path: 'sprites/nest/resources_5299979/table_enemy_hearts_zone.png', scale_quality_enum: 0, a: a }
+    tutorial_tile(494, 650, 296, 40, 'enemy_scales', alpha)
+    tutorial_tile(252, 530, 86, 120, 'enemy_discard', alpha)
+    tutorial_tile(362, 530, 450, 120, 'enemy_hand', alpha)
+    tutorial_tile(834, 530, 88, 120, 'enemy_main_deck', alpha)
+    tutorial_tile(942, 530, 88, 120, 'enemy_side_deck', alpha)
+    tutorial_tile(468, 364, 346, 126, 'enemy_table', alpha)
     battle_vertical_label(338, 634, 'DISCARD', true, true, alpha)
     battle_vertical_label(810, 634, 'HAND', true, true, alpha)
     battle_vertical_label(812, 468, 'TABLE', true, true, alpha)
     battle_vertical_label(918, 634, 'MAIN DECK', true, true, alpha)
     battle_vertical_label(1026, 634, 'SIDE DECK', true, true, alpha)
-    LANES.times { |i| border(board_lane_x(i) - 3, ENEMY_ROW_Y - 3, CARD_W + 6, CARD_H + 6, [0, 120, 120], a) }
+  end
+
+  def tutorial_enemy_piles
+    alpha = tutorial_enemy_alpha
     pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', @enemy_discard[-1] ? 1 : 0, @enemy_discard[-1], false, true, nil, alpha)
     pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', @enemy_draw.length, nil, false, true, nil, alpha)
     enemy_card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_enemy) if alpha >= 1.0
@@ -1010,10 +1062,14 @@ module Main
     n.times { |i| card_back(enemy_hand_card_x(i, n), ENEMY_HAND_Y, CARD_W, CARD_H, true, nil, alpha) }
   end
 
+  # The tokens of the table, at the table's own places and angles, counted
+  # the table's own way - the scale row and the heart rows fade in with
+  # their zones, so no token floats over a field that is not there yet.
   def tutorial_tokens
     if tutorial_step_at_least?(:scales)
-      alpha = tutorial_faded(TUTORIAL_ZONE_FADE)
+      alpha = tutorial_scales_alpha
       [(@energy || 0).to_i, 9].min.times do |i|
+        next if burning_plates?(false)
         x, y = battle_scale_destination(false, i)
         battle_draw_token(x, y, 'scale_token.png', false, alpha)
       end
@@ -1021,22 +1077,25 @@ module Main
     if tutorial_enemy_shown?
       alpha = tutorial_enemy_alpha
       [(@enemy_energy || 0).to_i, 9].min.times do |i|
+        next if burning_plates?(true)
         x, y = battle_scale_destination(true, i)
-        battle_draw_token(x, y, 'scale_token.png', true, alpha)
+        battle_draw_token(x, y, 'scale_token.png', false, alpha)
       end
     end
     if @tutorial_hearts_at
-      scene_primitives << { x: 494, y: 190, w: 296, h: 32, path: 'sprites/nest/resources_5299979/table_player_hearts_zone.png', scale_quality_enum: 0, a: (tutorial_hearts_alpha * 255).round }
+      alpha = tutorial_hearts_alpha
+      tutorial_tile(494, 190, 296, 32, 'player_hearts', alpha)
+      tutorial_tile(494, 492, 296, 32, 'enemy_hearts', alpha)
+      tutorial_wounds(false, @player_hp, difficulty_rules(:tutorial)[:player_hp], alpha)
+      tutorial_wounds(true, @enemy_hp, difficulty_rules(:tutorial)[:enemy_hp], alpha)
     end
-    tutorial_wounds(false, @player_hp, difficulty_rules(:tutorial)[:player_hp])
-    tutorial_wounds(true, @enemy_hp, difficulty_rules(:tutorial)[:enemy_hp]) if tutorial_enemy_shown?
   end
 
-  def tutorial_wounds(enemy, hp, maximum)
+  def tutorial_wounds(enemy, hp, maximum, alpha = 1.0)
     missing = [[maximum.to_i - hp.to_i, 0].max, 9].min
     missing.times do |i|
-      position = enemy ? i : 8 - i
-      battle_draw_token(500 + position * 32, enemy ? 496 : 194, 'wound_token.png', enemy)
+      position = enemy ? i : (maximum.to_i - 1) - i
+      battle_draw_token(500 + position * 32, enemy ? 496 : 194, 'wound_token.png', enemy, alpha)
     end
   end
 
@@ -1059,9 +1118,14 @@ module Main
         battle_tooltip_link({ rect: [x, PLAYER_HAND_Y, CARD_W, CARD_H] },
                             RIGHT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
         # The two joined objects close over the line, as the hovered card
-        # and the plate do in a battle tooltip: the Mouse redrawn, the
-        # discard pile again.
+        # and the plate do in a battle tooltip: the Mouse redrawn, and the
+        # discard slot itself - its cut of the table sprite and its caption,
+        # then the pile on it - because an empty pile draws nothing and the
+        # slot would stay under the conduit and the tiles.
         card(x, PLAYER_HAND_Y, 'mouse', card_foil?(@hand[index]), false, CARD_W, CARD_H, nil, true, @hand[index])
+        alpha = tutorial_discard_alpha
+        tutorial_tile(944, 68, 86, 120, 'discard', alpha)
+        battle_vertical_label(930, 72, 'DISCARD', false, true, alpha)
         pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', @discard.length, card_id(@discard[-1]), card_foil?(@discard[-1]), false, @discard[-1])
       end
     elsif @tutorial_step == :table && !@tutorial_rock_messages
@@ -1071,7 +1135,14 @@ module Main
         battle_tooltip_link({ rect: [x, PLAYER_HAND_Y, CARD_W, CARD_H] },
                             board_lane_x(1), PLAYER_ROW_Y, CARD_W, CARD_H)
         card(x, PLAYER_HAND_Y, card_id(@hand[index]), card_foil?(@hand[index]), false, CARD_W, CARD_H, nil, true, @hand[index])
-        border(board_lane_x(1) - 3, PLAYER_ROW_Y - 3, CARD_W + 6, CARD_H + 6, [0, 120, 120], (tutorial_faded(TUTORIAL_ZONE_FADE) * 255).round)
+        # The table slot closes over the line with the table's own art,
+        # never a frame of the lesson's invention, and the card in the
+        # slot over that.
+        tutorial_tile(468, 218, 346, 136, 'player_table', tutorial_table_alpha)
+        if @player[1]
+          unit = @player[1]
+          card(board_lane_x(1), PLAYER_ROW_Y, unit[:id], unit[:foil], false, CARD_W, CARD_H, unit[:hp], true, unit[:entry], dice_pending?(:player, 1) ? nil : unit, :player_lane_1, unit)
+        end
       end
     end
   end
@@ -1139,8 +1210,9 @@ module Main
   end
 
   def tutorial_battle_screen
+    # The drop boxes are drawn inside tutorial_table, over the zone art
+    # and under the piles, exactly where battle_table draws them.
     tutorial_table
-    render_battle_drop_boxes
     LANES.times do |i|
       x = board_lane_x(i)
       if @enemy[i] && tutorial_enemy_shown?
@@ -1197,15 +1269,6 @@ module Main
     render_alpha_buff(false)
     render_board_exits
     render_wounds
-    # The line to the pointer goes under the list, so the Finish button it
-    # points at closes over the dashes, the way the plate closes over a
-    # tooltip line in a battle. The hint lines follow the same rule at the
-    # very end of the screen, redrawn over their two objects.
-    if @tutorial_step == :play && !phase_draw_choice? && !battle_busy? && !@drag && !@return_drag
-      mouse = @args.inputs.mouse
-      fx, fy, fw, fh = tutorial_finish_rect
-      battle_tooltip_link({ rect: [mouse.x, mouse.y, 1, 1] }, fx, fy, fw, fh)
-    end
     render_battle_phases if tutorial_phases_shown?
     if @tutorial_step == :play && phase_draw_choice? && !battle_busy?
       # The words of the draw are written out like the narrator's lines:
@@ -1214,6 +1277,17 @@ module Main
       tutorial_typewriter(full).split("\n", -1).each_with_index do |line, i|
         label(640, 430 - i * 26, line, 18, [0, 220, 220], 1) unless line.empty?
       end
+    end
+    # The line to the pointer: over the table, the cards and the list of
+    # phases alike - over every object but the two it joins, the pointer
+    # itself and the Finish button, which is drawn again over the conduit
+    # and the animated tiles to close the line, as the plate closes over
+    # a tooltip line in a battle.
+    if @tutorial_step == :play && !phase_draw_choice? && !battle_busy? && !@drag && !@return_drag
+      mouse = @args.inputs.mouse
+      fx, fy, fw, fh = tutorial_finish_rect
+      battle_tooltip_link({ rect: [mouse.x, mouse.y, 1, 1] }, fx, fy, fw, fh)
+      battle_finish_button(fx, fy, fw, @language == 'ru' ? 'ГОТОВО' : 'Finish')
     end
     tutorial_links
     tutorial_red_message

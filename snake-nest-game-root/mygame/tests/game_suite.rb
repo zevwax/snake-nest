@@ -7053,6 +7053,33 @@ def test_tutorial_hand_and_discard_zones_are_cut_from_the_table_sprite args, ass
   assert.true! !player_hearts.nil? && !enemy_hearts.nil?, 'both rows of hearts are cuts too'
   assert.equal! [494, 190, 296, 32], [player_hearts[:x], player_hearts[:y], player_hearts[:w], player_hearts[:h]]
   assert.equal! [494, 492, 296, 32], [enemy_hearts[:x], enemy_hearts[:y], enemy_hearts[:w], enemy_hearts[:h]]
+  # Every other zone of the field is a cut of the same sprite too, drawn at
+  # the very place it holds on the ordinary battle table: the two tables,
+  # the two rows of scale slots and every deck slot of both sides.
+  player_table = zone.call('/table_player_table_zone.png')
+  enemy_table = zone.call('/table_enemy_table_zone.png')
+  player_scales = zone.call('/table_player_scales_zone.png')
+  enemy_scales = zone.call('/table_enemy_scales_zone.png')
+  enemy_main = zone.call('/table_enemy_main_deck_zone.png')
+  enemy_side = zone.call('/table_enemy_side_deck_zone.png')
+  assert.true! !player_table.nil? && !enemy_table.nil? && !player_scales.nil? && !enemy_scales.nil? && !enemy_main.nil? && !enemy_side.nil?,
+               'the tables, the scale rows and the opponent decks are cuts too'
+  assert.equal! [468, 218, 346, 136], [player_table[:x], player_table[:y], player_table[:w], player_table[:h]]
+  assert.equal! [468, 364, 346, 126], [enemy_table[:x], enemy_table[:y], enemy_table[:w], enemy_table[:h]]
+  assert.equal! [494, 28, 296, 40], [player_scales[:x], player_scales[:y], player_scales[:w], player_scales[:h]]
+  assert.equal! [494, 650, 296, 40], [enemy_scales[:x], enemy_scales[:y], enemy_scales[:w], enemy_scales[:h]]
+  assert.equal! [834, 530, 88, 120], [enemy_main[:x], enemy_main[:y], enemy_main[:w], enemy_main[:h]]
+  assert.equal! [942, 530, 88, 120], [enemy_side[:x], enemy_side[:y], enemy_side[:w], enemy_side[:h]]
+  game.instance_variable_set(:@tutorial_decks_at, Kernel.tick_count - 1000)
+  args.outputs[:nest_scene].primitives.clear
+  game.tutorial_battle_screen
+  side_deck = zone.call('/table_player_side_deck_zone.png')
+  main_deck = zone.call('/table_player_main_deck_zone.png')
+  assert.true! !side_deck.nil? && !main_deck.nil?, 'the lesson decks are cuts too'
+  assert.equal! [252, 68, 90, 120], [side_deck[:x], side_deck[:y], side_deck[:w], side_deck[:h]]
+  assert.equal! [360, 68, 90, 120], [main_deck[:x], main_deck[:y], main_deck[:w], main_deck[:h]]
+  assert.true! prims.none? { |pp| pp.is_a?(Hash) && pp[:primitive_marker] == :border && pp[:w] == Main::CARD_W + 6 },
+               'no zone of the lesson is a hand-drawn frame'
 end
 
 def test_tutorial_rock_fallback_and_finish_blink args, assert
@@ -7161,15 +7188,18 @@ def test_tutorial_hint_lines_run_under_their_objects args, assert
   assert.true! (prims[conduit][:w] - (Main::RIGHT_PILE_X - mouse_x)).abs < 0.01, 'the black line joins the centres of its objects'
   card_prims = prims.each_with_index.select { |pp, _i| pp.is_a?(Hash) && pp[:path].to_s.start_with?('nest_card_') }.map { |_pp, idx| idx }
   assert.true! card_prims.any? { |idx| idx > dashes.max }, 'the joined cards close over the line'
-  # The Creep hint: the second slot's frame closes over its line too.
+  # The Creep hint: the table zone itself closes over its line too - the
+  # cut of the battle table, never a frame the lesson invents.
   game.instance_variable_set(:@tutorial_step, :table)
   game.instance_variable_set(:@tutorial_at, Kernel.tick_count - 1000)
   prims.clear
   game.tutorial_battle_screen
   dashes = dash_indexes.call
-  lane_border = prims.each_with_index.select { |pp, _i| pp.is_a?(Hash) && pp[:primitive_marker] == :border && pp[:x] == game.board_lane_x(1) - 3 }.map { |_pp, idx| idx }
+  table_tiles = prims.each_with_index.select { |pp, _i| pp.is_a?(Hash) && pp[:path].to_s.end_with?('/table_player_table_zone.png') }.map { |_pp, idx| idx }
   assert.true! dashes.any?, 'the table hint line is drawn'
-  assert.true! lane_border.any? { |idx| idx > dashes.max }, 'the slot frame closes over the line'
+  assert.true! table_tiles.any? { |idx| idx > dashes.max }, 'the table zone closes over the line'
+  assert.true! prims.none? { |pp| pp.is_a?(Hash) && pp[:primitive_marker] == :border && pp[:w] == Main::CARD_W + 6 },
+               'no hand-drawn slot frame anywhere in the lesson'
   # The Finish line: the button itself stands over the dashes.
   game.instance_variable_set(:@tutorial_step, :play)
   game.instance_variable_set(:@tutorial_at, Kernel.tick_count)
@@ -7179,8 +7209,8 @@ def test_tutorial_hint_lines_run_under_their_objects args, assert
   prims.clear
   game.tutorial_battle_screen
   dashes = dash_indexes.call
-  finish = prims.index { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('finish_frame.png') }
-  assert.true! dashes.any? && finish && finish > dashes.max, 'Finish stands over the line to the pointer'
+  finish_indexes = prims.each_with_index.select { |pp, _i| pp.is_a?(Hash) && pp[:path].to_s.end_with?('finish_frame.png') }.map { |_pp, idx| idx }
+  assert.true! dashes.any? && finish_indexes.any? { |idx| idx > dashes.max }, 'Finish stands over the line to the pointer'
 end
 
 def test_tutorial_hint_hides_while_the_mouse_flies_back args, assert
