@@ -102,7 +102,10 @@ module Main
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     ui_button_background(x, y, w, h, text, color)
     label(x + w / 2, y + h / 2 + 13, text, 21, color, 1, ink_centered: true)
-    enabled && hit?(hit_x, y, hit_width, h)
+    button_hover_sfx(x, y, w, h, text, hover, enabled)
+    clicked = enabled && hit?(hit_x, y, hit_width, h)
+    button_click_sfx if clicked
+    clicked
   end
 
   # Every screen used to open with a 60 px bar across the top, but it never held
@@ -182,7 +185,10 @@ module Main
     color = enabled ? (hover ? [0, 255, 255] : [0, 145, 145]) : [0, 65, 65]
     ui_button_background(x, y, w, h, text, color)
     menu_pixel_text(text, x + w / 2, y + (h - 16) / 2, hit_width - 4, color)
-    enabled && hit?(hit_x, y, hit_width, h)
+    button_hover_sfx(x, y, w, h, text, hover, enabled)
+    clicked = enabled && hit?(hit_x, y, hit_width, h)
+    button_click_sfx if clicked
+    clicked
   end
 
   # The wordmark is the animated logo of the resources drop, drawn as it comes:
@@ -295,25 +301,26 @@ module Main
   SN_MENU_PITCH = 55
   SN_MENU_BOTTOM = 75
 
-  def sn_menu_button_y(index, count = 4)
+  def sn_menu_button_y(index, count = 5)
     SN_MENU_BOTTOM + (count - 1 - index) * SN_MENU_PITCH
   end
 
   def sn_menu_screen
     menu_logo
-    with_button_group(['PLAY', 'MY PROFILE', 'SWITCH PROFILE', 'SIGN OUT']) do
+    with_button_group(['PLAY', 'SETTINGS', 'MY PROFILE', 'SWITCH PROFILE', 'SIGN OUT']) do
       # PLAY of the hub opens the menu of the game, not a hunt.
       switch_screen(:menu) if menu_nav_button(SN_MENU_X, sn_menu_button_y(0), SN_MENU_W, SN_MENU_H, 'PLAY')
-      if menu_nav_button(SN_MENU_X, sn_menu_button_y(1), SN_MENU_W, SN_MENU_H, 'MY PROFILE')
+      switch_screen(:settings) if menu_nav_button(SN_MENU_X, sn_menu_button_y(1), SN_MENU_W, SN_MENU_H, 'SETTINGS')
+      if menu_nav_button(SN_MENU_X, sn_menu_button_y(2), SN_MENU_W, SN_MENU_H, 'MY PROFILE')
         @profile_return = :menu
         account_open(:account_settings)
       end
-      if menu_nav_button(SN_MENU_X, sn_menu_button_y(2), SN_MENU_W, SN_MENU_H, 'SWITCH PROFILE')
+      if menu_nav_button(SN_MENU_X, sn_menu_button_y(3), SN_MENU_W, SN_MENU_H, 'SWITCH PROFILE')
         @progress_pending_action = :switch_account
         @progress_dirty = true
       end
       # Signing out ends the session, so it sits beside the profile actions.
-      if menu_nav_button(SN_MENU_X, sn_menu_button_y(3), SN_MENU_W, SN_MENU_H, 'SIGN OUT')
+      if menu_nav_button(SN_MENU_X, sn_menu_button_y(4), SN_MENU_W, SN_MENU_H, 'SIGN OUT')
         @progress_pending_action = :sign_out
         @progress_dirty = true
       end
@@ -914,10 +921,32 @@ module Main
     end
   end
 
-  def play_sound(name)
+  def play_sound(name, gain_factor = 1.0, pitch = nil)
     return unless @args
     @sfx_seq = ((@sfx_seq || 0) + 1) % 32
-    @args.audio["snake_sfx_#{@sfx_seq}".to_sym] = { input: "sounds/sfx/#{name}.#{name == 'sfx_scale_token_is_burning' ? 'mp3' : 'wav'}", gain: volume_gain(:effects) }
+    sound = { input: "sounds/sfx/#{name}.#{sound_file_extension(name)}", gain: volume_gain(:effects) * gain_factor }
+    sound[:pitch] = pitch if pitch
+    @args.audio["snake_sfx_#{@sfx_seq}".to_sym] = sound
+  end
+
+  def sound_file_extension(name)
+    %w[sfx_scale_token_is_burning button_hover_variation_1 button_hover_variation_2 button_on_click letter_sound].include?(name) ? 'mp3' : 'wav'
+  end
+
+  # The buttons of the drop speak: stepping onto a fresh button plays one of
+  # its two hover voices, pressing one clicks. The voice is tracked by the
+  # button's own place and words, so sliding along a row sounds each stop
+  # once and resting on a button stays quiet.
+  def button_hover_sfx(x, y, w, h, text, hovered, enabled)
+    return unless enabled && hovered
+    key = [x, y, w, h, text]
+    return if @button_hover_key == key
+    @button_hover_key = key
+    play_sound(rand(2) == 0 ? 'button_hover_variation_1' : 'button_hover_variation_2')
+  end
+
+  def button_click_sfx
+    play_sound('button_on_click')
   end
 
   # A tooltip announces itself once, wherever it comes from: the plate of a

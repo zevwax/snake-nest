@@ -163,7 +163,7 @@ module SnakeNestLocalization
     'To end the turn, choose which deck to take a card from.' => 'Чтобы закончить ход, выбери, из какой колоды взять карту.',
     'The hunt is over. Temporary cards are lost.' => 'Охота окончена. Временные карты потеряны.',
     'CHOOSE CARDS' => 'ВЫБОР КАРТ', 'Choose 1 of 3 cards to add to your deck.' => 'Выбрать 1 из 3 карт чтобы добавить в колоду',
-    'Sew 2 identical cards together.' => 'Сшить 2 одинаковые карты', 'Burn a card to increase your health.' => 'Сжечь карту чтобы увеличить своё здоровье',
+    'Sew 2 identical cards together.' => 'Сшить 2 одинаковые карты', 'Stepping through it ends the hunt, and every voucher is kept.' => 'Если пойти на этот нод то ран завершиться, все ваучеры (как взятые в ран так и найденные) сохранятся', 'Burn a card to increase your health.' => 'Сжечь карту чтобы увеличить своё здоровье',
     'Sacrifice 1 card to another.' => 'Принести 1 карту в жертву другой',
     'End the hunt and save found vouchers.' => 'Заверши охоту и сохрани найденные ваучеры.',
     'DOOR' => 'ДВЕРЬ', 'Transition between locations.' => 'Переход между локациями',
@@ -237,6 +237,9 @@ module SnakeNestLocalization
   def set_language(language)
     return false unless ['en', 'ru'].include?(language)
     @language = language
+    # A language chosen before signing in lands on the account at the
+    # first sign-in, the same way settings volumes do.
+    @local_settings_pending = true unless @account_id
     persist_language(language)
     true
   end

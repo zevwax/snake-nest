@@ -96,7 +96,7 @@ module Main
   MAP_BONUSES = [:cards, :merge, :remove, :sacrifice, :duplicate, :treasure]
   # The drop removed the Removecard symbol: the node that takes a card out of
   # the hunt is the Campfire, the fire the card is burned on.
-  BONUS_ART = { cards: 'Cardchoice', merge: 'Mushrooms', remove: 'Campfire', sacrifice: 'Cardmerge', duplicate: 'Duplicatecard', treasure: 'Backpack' }
+  BONUS_ART = { cards: 'Cardchoice', merge: 'Twins', remove: 'Campfire', sacrifice: 'Cardmerge', duplicate: 'Duplicatecard', treasure: 'Backpack' }
   # The backpacks of the road: one may wait in each of the three places the
   # blueprint circles - on the road from the first skull to the first bonus,
   # from the second skull to the second bonus, and above the boss. Each waits
@@ -615,10 +615,11 @@ module Main
     account_setup
     progress_cloud_reset
     release_setup
-    # A launch opens a form at once, not the SN choice screen: SIGN UP is the
-    # default, and the address probe below moves an untouched form to SIGN IN
-    # when this network has launched the game before.
-    @screen = :account_register
+    # A launch always opens the SN section - the choice of SIGN UP or
+    # SIGN IN under the wordmark - and the settings of the game are
+    # already reachable there, before any account exists. A trusted
+    # device still replaces the choice screen when its answer comes back.
+    @screen = :auth_choice
     @screen_history = []
     @screen_back_navigating = false
     @difficulty = :novice
@@ -639,8 +640,9 @@ module Main
     # Legacy shared files are deliberately not imported into an arbitrary account.
     DR.set_window_size 1280, 720
     # Saved refresh tokens alone are not proof that this installation and
-    # current network have been trusted, but the launch still opens SIGN UP at
-    # once; a trusted device replaces it when its answer comes back.
+    # current network have been trusted, but the launch still opens the SN
+    # choice screen at once; a trusted device replaces it when its answer
+    # comes back.
     DR.start_text_input
     device_setup
   end
@@ -686,6 +688,10 @@ module Main
 
   def persist_audio_settings
     @progress_dirty = true
+    # Volumes chosen before signing in belong to the player, not to any
+    # account yet: the first sign-in lands them on the account instead of
+    # being overwritten by its save (see progress_apply_loaded).
+    @local_settings_pending = true unless @account_id
   end
 
   def change_volume(channel, amount)

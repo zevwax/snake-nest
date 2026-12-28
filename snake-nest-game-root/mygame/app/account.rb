@@ -469,7 +469,10 @@ module SnakeNestAccount
     unless pixel_grid_text(target, translate(text), x + w / 2, y + (h - 8 * 2.0) / 2.0, hit_width - 4, color, ink_centered: true)
       label(x + w / 2, y + h / 2 + 13, text, 21, color, 1, ink_centered: true)
     end
-    enabled && hit?(hit_x, y, hit_width, h)
+    button_hover_sfx(x, y, w, h, text, hover, enabled)
+    clicked = enabled && hit?(hit_x, y, hit_width, h)
+    button_click_sfx if clicked
+    clicked
   end
 
   # Enter submits only the focused field's adjacent action, with the same
@@ -497,9 +500,13 @@ module SnakeNestAccount
     menu_logo
     # The list of the start menu sits in the middle of the lower half: its own
     # centre is halfway between the bottom edge of the screen and its centre.
-    with_button_group(['SIGN UP', 'SIGN IN']) do
+    with_button_group(['SIGN UP', 'SIGN IN', 'SETTINGS']) do
       account_open(:account_register) if auth_submit_button(400, 195, 480, 56, 'SIGN UP', !@account_request && !@device_request)
       account_open(:account_login) if auth_submit_button(400, 110, 480, 56, 'SIGN IN', !@account_request && !@device_request)
+      # The settings of the game stand in the SN section itself: language
+      # and volumes can be chosen before any account exists, and the
+      # first sign-in then lands them on the account.
+      switch_screen(:settings) if auth_submit_button(400, 25, 480, 56, 'SETTINGS', true)
     end
     auth_present_text
   end

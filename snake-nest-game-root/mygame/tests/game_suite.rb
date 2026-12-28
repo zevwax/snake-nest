@@ -2262,8 +2262,8 @@ end
 def test_account_entry_and_json args, assert
   game = new_game
   game.tick args
-  # No answer from the address probe in the harness, so the launch opens SIGN UP.
-  assert.equal! :account_register, game.instance_variable_get(:@screen)
+  # A launch always opens the SN section, never a form straight away.
+  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
   assert.equal! '"a\\"b\\\\c"', game.account_json_string('a"b\\c')
   game.instance_variable_set(:@screen, :account_login)
   game.tick args
@@ -2460,6 +2460,45 @@ def test_progress_switch_resets_private_state args, assert
   assert.equal! Main::STARTER, game.instance_variable_get(:@foils)
   assert.equal! 25, game.instance_variable_get(:@music_volume)
   assert.equal! false, game.instance_variable_get(:@master_unlocked)
+end
+
+def test_guest_settings_land_on_the_account_at_sign_in args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@account_id, nil)
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@master_volume, 100)
+  game.instance_variable_set(:@music_volume, 25)
+  game.instance_variable_set(:@sfx_volume, 80)
+  # The save the account already remembers.
+  remote = DR.parse_json(game.progress_snapshot_json)
+  # Before signing in, the player chooses another language and volumes.
+  assert.equal! true, game.set_language('ru')
+  assert.equal! true, game.change_volume(:master, -30)
+  assert.equal! true, game.change_volume(:music, 15)
+  assert.equal! true, game.change_volume(:effects, -10)
+  assert.equal! true, game.instance_variable_get(:@local_settings_pending), 'guest choices are remembered'
+  game.progress_cloud_reset
+  game.progress_cloud_response(:load, { 'revision' => 1, 'state' => remote })
+  assert.equal! true, game.progress_apply_loaded, 'the account save applies'
+  # The guest choices win over the account save and are handed back to it.
+  assert.equal! 'ru', game.instance_variable_get(:@language)
+  assert.equal! 70, game.instance_variable_get(:@master_volume)
+  assert.equal! 40, game.instance_variable_get(:@music_volume)
+  assert.equal! 70, game.instance_variable_get(:@sfx_volume)
+  assert.equal! false, game.instance_variable_get(:@local_settings_pending)
+  assert.equal! true, game.instance_variable_get(:@progress_dirty)
+end
+
+def test_sn_section_offers_settings_before_sign_in args, assert
+  game = new_game
+  game.tick args
+  assert.equal! :auth_choice, game.instance_variable_get(:@screen)
+  args.inputs.mouse.click = TestClick.new(640, 53)
+  game.tick args
+  args.inputs.mouse.click = nil
+  120.times { game.tick args }
+  assert.equal! :settings, game.instance_variable_get(:@screen)
 end
 
 def test_progress_conflict_keeps_both_copies args, assert
@@ -8176,7 +8215,7 @@ def test_the_removal_node_is_the_campfire_of_the_drop args, assert
   # three battle symbols and the six encounters, no orphan, and no egress.
   symbols = (Main::MAP_NODES.values.map { |node| node[:art] }.compact + Main::BONUS_ART.values).uniq.sort
   assert.equal! %w[Backpack Bossbattle Campfire Cardbattle Cardchoice Cardmerge Door
-                   Duplicatecard Mushrooms].sort, symbols
+                   Duplicatecard Twins].sort, symbols
 end
 
 def test_01ed866_card_and_voucher_use_exact_new_layers_and_palette_text args, assert
@@ -8356,7 +8395,7 @@ def test_sn_menu_reads_as_the_root_crumb args, assert
   assert.equal! :sn_menu, game.instance_variable_get(:@screen)
 end
 
-def test_sn_menu_lists_play_then_the_profile_actions args, assert
+def test_sn_menu_lists_play_settings_then_the_profile_actions args, assert
   game = new_game
   game.tick args
   game.instance_variable_set(:@screen, :sn_menu)
@@ -8369,7 +8408,7 @@ def test_sn_menu_lists_play_then_the_profile_actions args, assert
   end
   game.sn_menu_screen
   buttons = game.instance_variable_get(:@drawn_buttons)
-  assert.equal! ['PLAY', 'MY PROFILE', 'SWITCH PROFILE', 'SIGN OUT'], buttons.map(&:first)
+  assert.equal! ['PLAY', 'SETTINGS', 'MY PROFILE', 'SWITCH PROFILE', 'SIGN OUT'], buttons.map(&:first)
   assert.true! buttons.all? { |button| button[2] == Main::SN_MENU_W && button[3] == Main::SN_MENU_H }
   # One pitch for every gap, and the block centred on the lower half of the
   # screen (y 0..360): the wordmark above can never cover a button.
@@ -10710,8 +10749,9 @@ def test_node_and_sigil_descriptions_match_the_scenario_document args, assert
     'Cardchoice' => 'Выбрать 1 из 3 карт чтобы добавить в колоду',
     'Duplicatecard' => 'Создать клон любой карты',
     'Cardmerge' => 'Принести 1 карту в жертву другой',
-    'Mushrooms' => 'Сшить 2 одинаковые карты',
-    'Backpack' => 'Особая награда'
+    'Twins' => 'Сшить 2 одинаковые карты',
+    'Backpack' => 'Особая награда',
+    'Gate' => 'Если пойти на этот нод то ран завершиться, все ваучеры (как взятые в ран так и найденные) сохранятся'
   }
   assert.equal! nodes.keys.sort, SnakeNestMapScreen::NODE_TEXTS.keys.sort, 'every node of the document has its line'
   nodes.each do |node, russian|

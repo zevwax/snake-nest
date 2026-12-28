@@ -257,6 +257,15 @@ module SnakeNestProgressCloud
     true
   end
 
+  # Language and volumes chosen before signing in are the player's own:
+  # the first sign-in lands them on the account instead of letting the
+  # account's save overwrite them.
+  def progress_local_settings_snapshot
+    return nil unless @local_settings_pending
+    { language: @language, master_volume: @master_volume, music_volume: @music_volume,
+      sfx_volume: @sfx_volume, ambient_volume: @ambient_volume }
+  end
+
   def progress_apply_loaded
     @progress_needs_apply = false
     cache = progress_cache_read
@@ -273,9 +282,19 @@ module SnakeNestProgressCloud
     source = use_cache ? cache['state'] : remote
     decoded = source ? progress_validate_snapshot(source) : nil
     previous_screen = @screen
+    local_settings = progress_local_settings_snapshot
     progress_defaults
     decoded.each { |field, value| instance_variable_set("@#{field}", value) } if decoded
     @ambient_volume = @music_volume if decoded && !decoded.key?(:ambient_volume)
+    if local_settings
+      @language = local_settings[:language]
+      @master_volume = local_settings[:master_volume]
+      @music_volume = local_settings[:music_volume]
+      @sfx_volume = local_settings[:sfx_volume]
+      @ambient_volume = local_settings[:ambient_volume]
+      @local_settings_pending = false
+      apply_volume_gains
+    end
     # Missing field in an old snapshot is distinct from fresh account defaults.
     @immortal_voucher_indices = nil if decoded && !decoded.key?(:immortal_voucher_indices)
     migrated = migrate_starter_vouchers
@@ -309,8 +328,10 @@ module SnakeNestProgressCloud
       @net_history_retry = Kernel.tick_count
       @net_request = nil
     end
-    @progress_saved_json = use_cache || migrated ? nil : progress_snapshot_json
-    @progress_dirty = !!use_cache || migrated
+    # Settings the guest chose before signing in were just restored over
+    # the account's values: the save is dirty until they reach the cloud.
+    @progress_saved_json = use_cache || migrated || local_settings ? nil : progress_snapshot_json
+    @progress_dirty = !!use_cache || migrated || !!local_settings
     @progress_next_save = Kernel.tick_count
     @progress_loaded = true
     @progress_error = nil

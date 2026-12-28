@@ -175,7 +175,10 @@ module SnakeNestSessions
     unless pixel_grid_text(:nest_profile_text, display, x + w / 2, y + (h - 16) / 2, hit_width - 4, color)
       label(x + w / 2, y + h / 2 + 13, display, 9, color, 1)
     end
-    hit?(hit_x, y, hit_width, h)
+    button_hover_sfx(x, y, w, h, text, hover, true)
+    clicked = hit?(hit_x, y, hit_width, h)
+    button_click_sfx if clicked
+    clicked
   end
 
   def sessions_screen

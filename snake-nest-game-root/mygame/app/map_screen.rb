@@ -51,8 +51,8 @@ module SnakeNestMapScreen
   NODE_TITLES = {
     'Door' => 'DOOR', 'Campfire' => 'CAMPFIRE', 'Cardbattle' => 'CARD BATTLE',
     'Bossbattle' => 'BOSS BATTLE', 'Cardchoice' => 'CHOOSE CARDS',
-    'Duplicatecard' => 'DUPLICATE CARD', 'Cardmerge' => 'SACRIFICE', 'Mushrooms' => 'SEW CARDS',
-    'Backpack' => 'BACKPACK'
+    'Duplicatecard' => 'DUPLICATE CARD', 'Cardmerge' => 'SACRIFICE', 'Twins' => 'SEW CARDS',
+    'Backpack' => 'BACKPACK', 'Gate' => 'GATE'
   }
 
   # One line per node kind, the words of the scenario document
@@ -66,11 +66,15 @@ module SnakeNestMapScreen
     'Cardchoice' => 'Choose 1 of 3 cards to add to your deck.',
     'Duplicatecard' => 'Create a clone of any card.',
     'Cardmerge' => 'Sacrifice 1 card to another.',
-    'Mushrooms' => 'Sew 2 identical cards together.',
-    'Backpack' => 'A special reward.'
+    'Twins' => 'Sew 2 identical cards together.',
+    'Backpack' => 'A special reward.',
+    'Gate' => 'Stepping through it ends the hunt, and every voucher is kept.'
   }
 
   def map_node_art(key)
+    # The door out of the last location is the Gate: going through it ends
+    # the hunt, and every voucher, taken into the run and found, is kept.
+    return 'Gate' if key == :door_out && (@location_number || 1) == 4 && !@run_endless
     art = Main::MAP_NODES[key][:art]
     return art if art
     Main::BONUS_ART[bonus_type_of(key)]

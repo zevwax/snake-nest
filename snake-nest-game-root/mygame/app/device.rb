@@ -35,12 +35,12 @@ module SnakeNestDevice
     device_auth_start
   end
 
-  # The first screen of a launch depends on the address, not on the device: a
-  # network that has started the game before should land on SIGN IN, one that
-  # has not on SIGN UP. Only the server can tell, so it is asked once per
-  # launch, after any trusted-device login has had its say. The launch does
-  # not wait on the choice screen for the answer: SIGN UP is already open, and
-  # a "seen" answer moves that still-untouched form to SIGN IN.
+  # A launch rests on the SN choice screen whatever the address probe
+  # answers: a network that has started the game before and one that has
+  # not meet the same choice of SIGN UP and SIGN IN. The probe is still
+  # asked once per launch, after any trusted-device login has had its
+  # say, but its answer only moves a still-untouched SIGN UP form the
+  # player already opened over to SIGN IN.
   #
   # No answer counts as "not seen" and leaves SIGN UP in place, where the line
   # "Have an account? Sign in" is one click away. A probe that never comes back
@@ -68,9 +68,10 @@ module SnakeNestDevice
     @device_auth_seen = seen == true
     @device_auth_settled = true
     return if @account_request || @account_token || @transition
-    if @screen == :auth_choice
-      account_open(@device_auth_seen ? :account_login : :account_register)
-    elsif @device_auth_seen && @screen == :account_register &&
+    # The SN choice screen is where a launch rests: the probe answer no
+    # longer claims it for a form. It only moves a pristine SIGN UP form
+    # the player already opened over to SIGN IN.
+    if @device_auth_seen && @screen == :account_register &&
           (@account_fields && @account_fields[:username].to_s.empty?)
       # The launch form is still pristine, so the seen address can claim it
       # for SIGN IN; a name already typed stays on SIGN UP.
