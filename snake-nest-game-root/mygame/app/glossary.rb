@@ -34,18 +34,42 @@ module SnakeNestGlossary
     (known + known).shuffle.first(3)
   end
 
-  def glossary_offline_enemy_deck(difficulty = nil)
+  def glossary_offline_enemy_deck(difficulty = nil, size = nil)
     pool = glossary_regular_cards
     known = pool.select { |id| glossary_seen.include?(id) }
     unseen = pool - known
     known = ['snake', 'double', 'alpha'] if known.empty?
     if difficulty_key(difficulty) == :expert
       # Only the best opponent reaches for its own, harder cards.
-      return (known + known + EXPERT_ENEMY_CARDS.sample(EXPERT_ENEMY_CARDS_IN_DECK) + ['snake']).shuffle
+      exclusive = EXPERT_ENEMY_CARDS.sample(EXPERT_ENEMY_CARDS_IN_DECK)
+      cards = known + known + exclusive + ['snake']
+      return glossary_fit_enemy_deck(cards, exclusive, size) if size
+      return cards.shuffle
     end
     # An ordinary stranger never sits in a deck: it comes to the table through
     # the next box of the run, one battle at a time.
-    (known + known + ['snake', 'snake']).shuffle
+    cards = known + known + ['snake', 'snake']
+    return glossary_fit_enemy_deck(cards, [], size) if size
+    cards.shuffle
+  end
+
+  # Exactly `size` cards for the battle about to open: the must-keep cards
+  # (the Expert opponent's own three) always ride along inside the size, the
+  # rest is drawn from the shuffled pool and topped up with fresh shuffles of
+  # it when the pool runs short, so a long hunt never deals a thin deck.
+  def glossary_fit_enemy_deck(cards, keep, size)
+    target = [[size.to_i, keep.length].max, 1].max
+    deck = keep.dup
+    rest = cards.dup
+    keep.each do |id|
+      at = rest.index(id)
+      rest.delete_at(at) if at
+    end
+    deck.concat(rest.shuffle.first(target - deck.length)) if deck.length < target
+    while deck.length < target && !rest.empty?
+      deck.concat(rest.shuffle.first(target - deck.length))
+    end
+    deck.first(target).shuffle
   end
 
   # A card that belongs to the Expert opponent survives a reload untouched.

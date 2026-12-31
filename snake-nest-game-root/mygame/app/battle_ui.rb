@@ -250,6 +250,23 @@ module SnakeNestBattleUI
     difficulty_rules(@run_difficulty)[:player_hp]
   end
 
+  # The opponent's hearts are its own main deck at the opening of the battle,
+  # exactly like the player's: no campfire hearts ever feed it, only a
+  # location boss carries two permanent ones on top of its deck. The flat
+  # maximum of a difficulty is only the fallback where no deck was opened
+  # (the tutorial, whose hearts are the rules' own).
+  def battle_enemy_max_hp
+    return @battle_enemy_base_hp.to_i + @battle_enemy_perm_hp.to_i if @battle_enemy_base_hp
+    difficulty_rules(@run_difficulty)[:enemy_hp]
+  end
+
+  # The computer's main deck opens every hunt at four cards, like the
+  # player's, grows by one card from battle to battle of the hunt, and a
+  # location boss brings two bonus cards of its own.
+  def enemy_main_deck_size
+    4 + (@run_battles_fought || 0).to_i + (@boss_battle ? 2 : 0)
+  end
+
   def card_wound_tokens(primitives, unit)
     return unless unit
     hp = unit[:hp] || unit['hp']
@@ -298,12 +315,15 @@ module SnakeNestBattleUI
     rect(494, 190, 296, 32, [0, 0, 0])
     rect(494, 492, 296, 32, [0, 0, 0])
     [[true, enemy_hp, enemy_max_hp], [false, player_hp, player_max_hp]].each do |enemy, hp, maximum|
-      if !enemy && maximum.to_i > 9 && @battle_player_base_hp
+      base_hp = enemy ? @battle_enemy_base_hp : @battle_player_base_hp
+      if maximum.to_i > 9 && base_hp
         # More hearts than the row has slots for, so the count itself is
-        # the display: a heart, then current health over the hunt deck of
-        # the opening, plus the permanent hearts the campfires granted.
-        battle_draw_token(500, 194, 'heart.png', false)
-        label(534, 214, "#{hp.to_i} / #{@battle_player_base_hp.to_i} + #{(@battle_player_perm_hp || 0).to_i}", 18, [255, 40, 40], 0)
+        # the display: a heart, then current health over the main deck of
+        # the opening, plus the permanent hearts on top of it - the player's
+        # campfire hearts, or a boss's two. Both sides read the same way.
+        perm_hp = enemy ? @battle_enemy_perm_hp : @battle_player_perm_hp
+        battle_draw_token(500, enemy ? 496 : 194, 'heart.png', enemy)
+        label(534, enemy ? 516 : 214, "#{hp.to_i} / #{base_hp.to_i} + #{(perm_hp || 0).to_i}", 18, [255, 40, 40], 0)
         next
       end
       [[maximum.to_i, 0].max, 9].min.times do |i|

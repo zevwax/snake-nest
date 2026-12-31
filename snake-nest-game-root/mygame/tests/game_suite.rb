@@ -320,9 +320,13 @@ def test_resource_battle_rules args, assert
   game.instance_variable_set(:@equipped, [0, 1, 2, 3])
   game.start_run
   game.start_battle
-  # Hearts are the hunt deck: four vouched cards stand on four hearts.
+  # Hearts are the hunt deck on both sides: four vouched cards stand on four
+  # hearts, and the computer opens the hunt with a four-card deck of its own.
   assert.equal! 4, game.instance_variable_get(:@player_hp)
-  assert.equal! 9, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 4, game.instance_variable_get(:@enemy_hp)
+  assert.equal! 4, game.instance_variable_get(:@enemy_draw).length, 'the computer deck opens at four cards'
+  assert.equal! 4, game.instance_variable_get(:@battle_enemy_base_hp)
+  assert.equal! 0, game.instance_variable_get(:@battle_enemy_perm_hp)
   assert.equal! 0, game.instance_variable_get(:@enemy_hand).length
   348.times { game.update_battle_animation }
   game.instance_variable_set(:@enemy, [game.make_unit('snake'), game.make_unit('double'), nil, game.make_unit('snake')])
@@ -1053,18 +1057,18 @@ def test_offline_overkill_awards_one_fang_per_extra_direct_wound args, assert
   assert.equal! 2, game.instance_variable_get(:@fangs)
   game.update_battle_animation
   assert.equal! :encounter_result, game.instance_variable_get(:@screen)
-  assert.equal! 3, game.instance_variable_get(:@fangs), 'a victory pays one ruby on top of two overkill wounds'
+  assert.equal! 4, game.instance_variable_get(:@fangs), 'a victory pays two rubies on top of two overkill wounds'
   game.start_battle
-  assert.equal! 3, game.instance_variable_get(:@fangs), 'fangs persist between battles'
+  assert.equal! 4, game.instance_variable_get(:@fangs), 'fangs persist between battles'
   game.instance_variable_set(:@boss_battle, false)
   game.won_battle
-  assert.equal! 4, game.instance_variable_get(:@fangs), 'a normal win pays exactly one ruby'
+  assert.equal! 6, game.instance_variable_get(:@fangs), 'a normal win pays exactly two rubies'
   game.start_battle
   game.instance_variable_set(:@boss_battle, true)
   game.won_battle
-  assert.equal! 6, game.instance_variable_get(:@fangs), 'a boss win pays two rubies'
+  assert.equal! 10, game.instance_variable_get(:@fangs), 'a boss win pays four rubies'
   game.won_battle
-  assert.equal! 6, game.instance_variable_get(:@fangs), 'the same victory never pays twice'
+  assert.equal! 10, game.instance_variable_get(:@fangs), 'the same victory never pays twice'
   game.start_run
   game.start_battle
   assert.equal! 0, game.instance_variable_get(:@fangs), 'a new run starts without fangs'
@@ -2424,6 +2428,7 @@ def test_difficulty_keeps_nine_hearts_and_expert_stays_locked args, assert
   game.instance_variable_set(:@difficulty, :expert)
   game.start_run
   assert.equal! :expert, game.instance_variable_get(:@run_difficulty)
+  fought = 0
   Main::DIFFICULTY_ORDER.each do |difficulty|
     game.instance_variable_set(:@run_difficulty, difficulty)
     game.start_battle
@@ -2431,8 +2436,12 @@ def test_difficulty_keeps_nine_hearts_and_expert_stays_locked args, assert
     # the hunt deck as it opened, plus its permanent campfire hearts.
     expected_hearts = difficulty == :tutorial ? 9 : game.instance_variable_get(:@run_deck).length + (game.instance_variable_get(:@run_permanent_hearts) || 0).to_i
     assert.equal! expected_hearts, game.instance_variable_get(:@player_hp), difficulty.to_s
-    # The lesson's opponent stands on three hearts; every duel on nine.
-    assert.equal!(difficulty == :tutorial ? 3 : 9, game.instance_variable_get(:@enemy_hp), difficulty.to_s)
+    # The lesson's opponent stands on three hearts; every other duel stands
+    # on the computer's own main deck: four cards at the first battle of the
+    # hunt, one more from battle to battle, and never a permanent heart.
+    expected_enemy = difficulty == :tutorial ? 3 : 4 + fought
+    assert.equal! expected_enemy, game.instance_variable_get(:@enemy_hp), difficulty.to_s
+    fought += 1 unless difficulty == :tutorial
   end
 end
 
@@ -7485,6 +7494,31 @@ def test_hunt_deck_size_and_campfire_hearts_are_player_health args, assert
   assert.equal! 1, game.instance_variable_get(:@battle_player_perm_hp)
 end
 
+def test_enemy_deck_grows_each_battle_and_the_boss_brings_two_more args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  game.start_battle
+  assert.equal! 4, game.instance_variable_get(:@enemy_draw).length, 'the computer deck opens at four cards'
+  assert.equal! 4, game.instance_variable_get(:@battle_enemy_base_hp)
+  assert.equal! 0, game.instance_variable_get(:@battle_enemy_perm_hp), 'no campfire ever feeds the computer'
+  assert.equal! 4, game.instance_variable_get(:@enemy_hp)
+  game.start_battle
+  assert.equal! 5, game.instance_variable_get(:@enemy_draw).length, 'one more card from battle to battle'
+  assert.equal! 5, game.instance_variable_get(:@enemy_hp)
+  game.instance_variable_set(:@boss_battle, true)
+  game.start_battle
+  assert.equal! 8, game.instance_variable_get(:@enemy_draw).length, 'a location boss brings two bonus cards on top of the growth'
+  assert.equal! 8, game.instance_variable_get(:@battle_enemy_base_hp)
+  assert.equal! 2, game.instance_variable_get(:@battle_enemy_perm_hp), 'the boss alone carries two permanent hearts'
+  assert.equal! 10, game.instance_variable_get(:@enemy_hp)
+  game.start_run
+  game.start_battle
+  assert.equal! 4, game.instance_variable_get(:@enemy_draw).length, 'a new hunt starts the computer deck over at four'
+end
+
 def test_battle_start_shows_exactly_the_deck_hearts_and_no_wounds args, assert
   game = new_game
   game.tick args
@@ -7589,6 +7623,20 @@ def test_health_over_nine_hearts_draws_the_count_indicator args, assert
   assert.true! !heart.nil? && heart[:x] == 500, 'a heart stands before the count over nine hearts'
   texts = prims.select { |pp| pp.is_a?(Hash) && pp[:semantic_text] }.map { |pp| pp[:semantic_text] }
   assert.true! texts.include?('13 / 11 + 2'), 'the count reads current health over the opening deck plus the permanent hearts'
+end
+
+def test_enemy_health_over_nine_hearts_draws_the_count_indicator args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@battle_enemy_base_hp, 11)
+  game.instance_variable_set(:@battle_enemy_perm_hp, 2)
+  prims = args.outputs[:nest_scene].primitives
+  prims.clear
+  game.battle_blueprint_tokens(13, 9, 0, 0, 13, 9)
+  heart = prims.find { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('/battle/heart.png') && pp[:y] == 496 }
+  assert.true! !heart.nil? && heart[:x] == 500, 'a heart stands before the enemy count over nine hearts'
+  texts = prims.select { |pp| pp.is_a?(Hash) && pp[:semantic_text] }.map { |pp| pp[:semantic_text] }
+  assert.true! texts.include?('13 / 11 + 2'), 'the enemy count reads current health over its opening deck plus the permanent hearts'
 end
 
 def test_hearts_are_drawn_one_by_one_for_the_actual_health args, assert

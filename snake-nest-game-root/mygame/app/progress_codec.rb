@@ -4,8 +4,8 @@ module SnakeNestProgressCodec
   PROGRESS_FIELDS = [
     :foils, :equipped, :glossary_seen, :glossary_online_new, :bonus_new_ids, :immortal_voucher_indices, :glitch_reward_granted, :suspended_foils, :music_volume, :sfx_volume, :master_volume, :language,
     :completed_runs, :run_counted, :counted_match_token, :started_battles, :counted_started_match_token, :difficulty, :master_unlocked, :rank, :run_difficulty, :run_promotion, :location_number, :run_endless,
-    :run_deck, :run_earned_foils, :run_staked_indices, :run_hue_shifts, :encounter, :boss_battle, :fangs, :map,
-    :player, :enemy, :hand, :draw, :discard, :player_hp, :enemy_hp, :battle_health_version,
+    :run_deck, :run_earned_foils, :run_staked_indices, :run_hue_shifts, :encounter, :run_battles_fought, :boss_battle, :fangs, :map,
+    :player, :enemy, :hand, :draw, :discard, :player_hp, :enemy_hp, :battle_health_version, :battle_player_base_hp, :battle_player_perm_hp, :battle_enemy_base_hp, :battle_enemy_perm_hp,
     :enemy_energy, :enemy_fangs, :enemy_discard, :enemy_draw, :enemy_hand, :turn, :energy, :hacker_autoplay_done,
     :selected, :message, :animation_queue, :animation, :battle_outcome, :wounds,
     :dying, :record_wounds, :hp_pulse, :shop_offers, :shop_after_boss,

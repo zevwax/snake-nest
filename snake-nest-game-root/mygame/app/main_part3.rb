@@ -139,9 +139,8 @@ module Main
         t = @animation[:elapsed].to_f / @animation[:duration]
         t = 1.0 - (1.0 - t) ** 2
         enemy = wound[:target] == :enemy
-        rules = difficulty_rules(@run_difficulty)
         hp = enemy ? @enemy_hp : @player_hp
-        destination = battle_wound_destination(enemy, hp, enemy ? rules[:enemy_hp] : battle_player_max_hp)
+        destination = battle_wound_destination(enemy, hp, enemy ? battle_enemy_max_hp : battle_player_max_hp)
         x += (destination[0] - x) * t
         y += (destination[1] - y) * t
       end
@@ -149,15 +148,16 @@ module Main
     end
   end
 
-  # Every win pays one ruby, a location boss pays two, and the extra wounds
-  # already credited past the enemy's last heart stay additional rubies.
+  # Every win pays two rubies, a location boss pays four, and the extra
+  # wounds already credited past the enemy's last heart stay additional
+  # rubies on top of the guaranteed payout.
   def won_battle
     # The one battle of the tutorial is the whole hunt: winning it ends the
     # run at once, with no shop and no next box behind it.
     return finish_tutorial if @tutorial
     unless @battle_rubies_paid
       @battle_rubies_paid = true
-      @fangs = (@fangs || 0) + (@boss_battle ? 2 : 1)
+      @fangs = (@fangs || 0) + (@boss_battle ? 4 : 2)
     end
     play_sound('found_cards')
     # A won battle owes the card the opponent brought: the choice stands between
@@ -492,7 +492,7 @@ module Main
 
   def battle_screen
     return tutorial_battle_screen if @tutorial
-    battle_table(@enemy_hp, @player_hp, phase_visible_energy(@enemy_energy, true, false), phase_visible_energy(@energy, false, false), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), ENEMY_NAME, @enemy_fangs || 0, @fangs || 0, difficulty_rules(@run_difficulty)[:enemy_hp], battle_player_max_hp, @discard[-1])
+    battle_table(@enemy_hp, @player_hp, phase_visible_energy(@enemy_energy, true, false), phase_visible_energy(@energy, false, false), @enemy_hand.length, @enemy_draw.length, @enemy_discard[-1], @draw.length, card_id(@discard[-1]), card_foil?(@discard[-1]), ENEMY_NAME, @enemy_fangs || 0, @fangs || 0, battle_enemy_max_hp, battle_player_max_hp, @discard[-1])
     LANES.times do |i|
       x = board_lane_x(i)
       if @enemy[i]
@@ -646,6 +646,8 @@ module Main
     @battle_player_base_hp = nil
     @battle_player_perm_hp = 0
     @battle_health_version = 20
+    @battle_enemy_base_hp = nil
+    @battle_enemy_perm_hp = 0
     @enemy_hp = rules[:enemy_hp]
     @enemy_energy = 0
     @enemy_fangs = 0

@@ -1854,7 +1854,7 @@ module Main
         t = step[:elapsed].to_f / step[:duration]
         t = 1.0 - (1.0 - t) ** 2
         target = wound[:target] == :enemy ? view['enemy'] : view['me']
-        destination = battle_wound_destination(wound[:target] == :enemy, target['hp'], 9)
+        destination = battle_wound_destination(wound[:target] == :enemy, target['hp'], target['max_hp'] || 9)
         x += (destination[0] - x) * t
         y += (destination[1] - y) * t
       end
@@ -1885,7 +1885,16 @@ module Main
     net_attach_wounds('enemy', enemy['board'])
     @phase_draw_choice = false if view['turn'] != view['player']
     my_turn = view['turn'] == view['player'] && !online_animating? && !@net_history_due
-    battle_table(enemy['hp'], me['hp'], phase_visible_energy(enemy['energy'], true, true), phase_visible_energy(me['energy'], false, true), enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1], true, enemy['username'], enemy['rubies'] || 0, me['rubies'] || 0)
+    # Both duelists fight with their submitted main deck as their hearts and
+    # no permanent hearts on either side: the server's max_hp is that deck
+    # count, and it is also the base the over-nine display reads from.
+    if me['max_hp'] || enemy['max_hp']
+      @battle_player_base_hp = me['max_hp'].to_i if me['max_hp']
+      @battle_player_perm_hp = 0 if me['max_hp']
+      @battle_enemy_base_hp = enemy['max_hp'].to_i if enemy['max_hp']
+      @battle_enemy_perm_hp = 0 if enemy['max_hp']
+    end
+    battle_table(enemy['hp'], me['hp'], phase_visible_energy(enemy['energy'], true, true), phase_visible_energy(me['energy'], false, true), enemy['hand_count'], enemy['deck_count'], enemy['discard_top'], (me['deck'] || []).length, (me['discard'] || [])[-1], true, enemy['username'], enemy['rubies'] || 0, me['rubies'] || 0, enemy['max_hp'] || 9, me['max_hp'] || 9)
     LANES.times do |i|
       x = board_lane_x(i)
       lane = online_lane(view, i)
@@ -2169,6 +2178,7 @@ module Main
     run_hue_shifts
     @run_deck = @equipped.map { |i| { id: @foils[i], foil: true } }
     @encounter = 0
+    @run_battles_fought = 0
     @boss_battle = false
     @fangs = 0
     @run_earned_foils = []
@@ -2194,6 +2204,7 @@ module Main
     run_hue_shifts
     @run_deck = [{ id: 'alpha', foil: false }]
     @encounter = 0
+    @run_battles_fought = 0
     @boss_battle = false
     @fangs = 0
     @run_earned_foils = []
@@ -2243,14 +2254,20 @@ module Main
     @run_deck.each { |entry| entry.delete(:wounds) if entry.is_a?(Hash) }
     @draw = @run_deck.shuffle
     @discard = []
-    rules = difficulty_rules(@run_difficulty)
     battle_player_health_open
     @battle_health_version = 20
-    @enemy_hp = rules[:enemy_hp]
+    # The computer's hearts are its own main deck, for every side without
+    # exception: four cards at the first battle of the hunt, one more from
+    # battle to battle, two bonus cards for a location boss - and the boss
+    # alone carries two permanent hearts on top of its deck.
+    @enemy_draw = glossary_offline_enemy_deck(@run_difficulty, enemy_main_deck_size)
+    @battle_enemy_base_hp = @enemy_draw.length
+    @battle_enemy_perm_hp = @boss_battle ? 2 : 0
+    @enemy_hp = @battle_enemy_base_hp + @battle_enemy_perm_hp
+    @run_battles_fought = (@run_battles_fought || 0) + 1
     @enemy_energy = 0
     @enemy_fangs = 0
     @enemy_discard = []
-    @enemy_draw = glossary_offline_enemy_deck(@run_difficulty)
     @enemy_hand = []
     @turn = 1
     # The very first move of the battle has no attack phase: the board is
