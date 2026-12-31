@@ -3,14 +3,65 @@
   <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <!-- Without a viewport a phone lays the page out at desktop width and
+         scales it down: the canvas is squeezed into the corner of a ~980px
+         layout and touches land scaled and offset from the buttons. Pin the
+         layout to the device width, forbid user pinch-zoom over the game
+         (two fingers are the engine's pinch, never the browser's), and let
+         the game use the notch area edge to edge. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <script type="text/javascript">
+      // Register the COOP/COEP service worker immediately, while the loader
+      // is still downloading: by the time the loader looks for
+      // SharedArrayBuffer the worker is usually already active, and the one
+      // reload it takes to come under its control is not spent racing its
+      // installation on a slow phone.
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('dragonruby-serviceworker.js').catch(function () {});
+      }
+    </script>
     <link rel="icon" href="favicon.png" type="image/png" />
     <title>DragonRuby</title>
     <style>
+      html, body {
+        height: 100%;
+        overflow: hidden;
+        /* No pull-to-refresh, no scroll chaining: a swipe that starts on
+           the game is a card drag, never a browser gesture. */
+        overscroll-behavior: none;
+      }
+
       body {
         font-family: arial;
         margin: 0;
         padding: none;
         background: #000000;
+        touch-action: none;
+      }
+
+      /* The game frame is 16:9 landscape. In portrait the canvas is
+         letterboxed by the loader (its touches still map through its
+         rectangle), and this unobtrusive hint simply asks for the
+         held-sideways phone the frame was drawn for. It never takes a
+         touch: the letterboxed game stays playable underneath. */
+      #rotatehint {
+        display: none;
+        position: fixed;
+        left: 50%;
+        bottom: 12px;
+        transform: translateX(-50%);
+        z-index: 10;
+        pointer-events: none;
+        font-family: monospace;
+        font-size: 14px;
+        color: #9adfe8;
+        background: rgba(0, 0, 0, 0.65);
+        padding: 6px 12px;
+        border-radius: 4px;
+        white-space: nowrap;
+      }
+      @media (orientation: portrait) {
+        #rotatehint { display: block; }
       }
 
       .emscripten { padding-right: 0; margin-left: auto; margin-right: auto; display: block; }
@@ -95,6 +146,7 @@
     </div>
     <textarea style="display: none;" id="output" rows="8"></textarea>
 
+    <div id="rotatehint">Rotate your device &#8635;</div>
     <div class="emscripten" id="status"></div>
     <div class="emscripten" id='progressdiv'>
       <progress value="0" max="100" id="progress"></progress>

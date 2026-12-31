@@ -1,10 +1,24 @@
+html, body {
+    height: 100%;
+    overflow: hidden;
+    /* A swipe that starts on the game is a drag, never pull-to-refresh. */
+    overscroll-behavior: none;
+}
 body {
     margin: 0;
     padding: 0;
     border: 0;
+    touch-action: none;
 }
 canvas {
     background-color: rgb(40, 44, 52);
+    /* Touches belong to the engine (it turns them into mouse presses and
+       drags); the browser must not claim them for scrolling or zooming. */
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
     /* The engine draws the 1280x720 logical frame into the canvas backing
        store and the browser stretches that canvas to the page size. Without
        this, the stretch is bilinear/smooth and the whole picture turns to

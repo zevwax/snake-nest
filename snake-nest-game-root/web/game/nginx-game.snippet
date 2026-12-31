@@ -1,0 +1,15 @@
+# Snippet for the game host (e.g. sn.zevwax.com). Include it inside the
+# server block whose root is the unpacked html5 build. Without the two
+# isolation headers the browser has no SharedArrayBuffer and the loader
+# stops on the black screen with the big X - most visibly on phones,
+# where nothing else explains the failure.
+
+add_header Cross-Origin-Opener-Policy   same-origin  always;
+add_header Cross-Origin-Embedder-Policy require-corp always;
+
+types { application/wasm wasm; }
+
+location = /index.html                 { add_header Cache-Control "no-cache"; }
+location = /manifest.json              { add_header Cache-Control "no-cache"; }
+location = /dragonruby-serviceworker.js { add_header Cache-Control "no-cache"; }
+location /gamedata/                    { add_header Cache-Control "no-cache"; }

@@ -715,18 +715,46 @@ function loadLoadMainModule() {
 
     // shove a service worker into the pipeline, so we can force the COOP/COEP headers that SharedArrayBuffer requires.
     if ("serviceWorker" in navigator) {
-      // Register service worker
+      // Reload at most once in a while: a phone that reloads the instant it
+      // registers races the worker's installation and used to spin on this
+      // screen forever. Wait until the worker is activated (or takes
+      // control of this page), reload once under its control, and if the
+      // browser is still not cross-origin isolated after that, say so
+      // instead of reloading in a loop.
+      var COEP_RELOAD_KEY = "dragonruby-coep-reload-at";
+      function reloadOnceForCoep() {
+        var now = Date.now();
+        var last = 0;
+        try { last = parseInt(window.sessionStorage.getItem(COEP_RELOAD_KEY) || "0", 10) || 0; } catch (e) { }
+        if (last && now - last < 20000) {
+          Module.setStatus(errorMessage);
+          return;
+        }
+        try { window.sessionStorage.setItem(COEP_RELOAD_KEY, String(now)); } catch (e) { }
+        Module.setStatus("One moment, reloading to enable SharedArrayBuffer.");
+        window.location.reload();
+      }
+      function afterServiceWorkerRegistration(registration) {
+        console.log("DragonRuby COOP/COEP Service Worker registered", registration.scope);
+        if (navigator.serviceWorker.controller) {
+          // Controlled, but still no SharedArrayBuffer: the document the
+          // browser handed us was not cross-origin isolated (for example a
+          // cached copy from before the worker, or headers the worker
+          // could not override). One reload under the worker is the fix.
+          reloadOnceForCoep();
+          return;
+        }
+        var pending = registration.installing || registration.waiting || registration.active;
+        if (pending) {
+          pending.addEventListener("statechange", function (event) {
+            if (event.target.state === "activated") reloadOnceForCoep();
+          });
+        }
+        navigator.serviceWorker.addEventListener("controllerchange", function () { reloadOnceForCoep(); }, { once: true });
+        setTimeout(reloadOnceForCoep, 4000);
+      }
       navigator.serviceWorker.register("dragonruby-serviceworker.js").then(
-	function (registration) {
-          console.log("DragonRuby COOP/COEP Service Worker registered", registration.scope);
-          // If the registration is active, but it's not controlling the page
-          if (!navigator.serviceWorker.controller) {
-            Module.setStatus("One moment, reloading to enable SharedArrayBuffer.");
-            window.location.reload();
-          } else {
-            loadMainModule();
-          }
-	},
+        afterServiceWorkerRegistration,
 	function (err) {
           console.log("COOP/COEP Service Worker failed to register", err);
           Module.setStatus(errorMessage);
@@ -801,67 +829,48 @@ var statusElement = document.getElementById('status');
 var progressElement = document.getElementById('progress');
 var canvasElement = document.getElementById('canvas');
 
-let initialWindowWidth = window.innerWidth;
-let initialWindowHeight = window.innerHeight;
-
-let currentWindowWidth = window.innerWidth;
-let currentWindowHeight = window.innerHeight;
-
-function resizeCanvasEveryOtherPlatform() {
-  if (shouldCanvasFillWindow()) {
+// The game frame is 1280x720 (16:9, see metadata aspect_size=720). At the
+// top level the canvas keeps that frame whole and centred with black bars
+// around it, on every platform: stretched to a portrait phone window it was
+// squeezed sideways, and a 500 ms poll only ever ran on Windows Chrome and
+// in iframes, so on Android the canvas never refitted when the browser
+// chrome or the orientation changed. Inside an iframe (the itch embed is
+// sized by the host page) the canvas still fills the embedding box.
+// Touch and mouse coordinates are read from the canvas's own rectangle by
+// the engine, so letterboxing cannot offset a tap from its button.
+function fitCanvasToWindow() {
+  if (isInsideIFrame()) {
+    canvasElement.style.position = "";
+    canvasElement.style.left = "";
+    canvasElement.style.top = "";
+    canvasElement.style.transform = "";
     canvasElement.style.width = "100%";
     canvasElement.style.height = "100%";
-  } else {
-    canvasElement.style.width = initialWindowWidth.toString() + "px";
-    canvasElement.style.height = initialWindowHeight.toString() + "px";
+    return;
   }
-}
-
-function resizeCanvasWindowsChrome() {
-  let calculatedWidth = 1280;
-  let calculatedHeight = 720;
-  let unit = null;
-
-  if (Math.floor(currentWindowWidth / 16) < Math.floor(currentWindowHeight / 9)) {
-    unit = Math.floor((currentWindowWidth) / 16);
-    calculatedWidth = unit * 16;
-    calculatedHeight = unit * 9;
-  } else {
-    unit = Math.floor((currentWindowHeight) / 9);
-    calculatedWidth = unit * 16;
-    calculatedHeight = unit * 9;
-  }
-
+  var scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  var fittedWidth = Math.max(1, Math.floor(1280 * scale));
+  var fittedHeight = Math.max(1, Math.floor(720 * scale));
+  canvasElement.style.position = "fixed";
+  canvasElement.style.left = "50%";
+  canvasElement.style.top = "50%";
+  canvasElement.style.transform = "translate(-50%, -50%)";
+  canvasElement.style.width = fittedWidth.toString() + "px";
+  canvasElement.style.height = fittedHeight.toString() + "px";
   canvasElement.style.padding = "0px";
   canvasElement.style.margin = "0px";
-  document.documentElement.style.width = calculatedWidth + "px";
-  document.documentElement.style.height = calculatedHeight + "px";
 }
 
-if (isWindows() && isChrome()) {
-  setInterval(function() {
-    resizeCanvasWindowsChrome();
-    currentWindowWidth = window.innerWidth;
-    currentWindowHeight = window.innerHeight;
-  }, 500);
-
-  resizeCanvasWindowsChrome();
-} else {
-  if (isInsideIFrame()) {
-    setInterval(function() {
-      if (window.innerWidth != currentWindowWidth || window.innerHeight != currentWindowHeight) {
-        resizeCanvasEveryOtherPlatform();
-        currentWindowWidth = window.innerWidth;
-        currentWindowHeight = window.innerHeight;
-        var canvas = document.getElementById('canvas');
-        document.getElementById('toplevel').click();
-        document.getElementById('toplevel').focus();
-        canvas.focus();
-      }
-    }, 500);
-  }
-
-  resizeCanvasEveryOtherPlatform();
+fitCanvasToWindow();
+var canvasFitTimer = null;
+function scheduleCanvasFit() {
+  if (canvasFitTimer) clearTimeout(canvasFitTimer);
+  canvasFitTimer = setTimeout(fitCanvasToWindow, 100);
+}
+window.addEventListener("resize", scheduleCanvasFit);
+window.addEventListener("orientationchange", scheduleCanvasFit);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", scheduleCanvasFit);
 }
 
 document.getElementById('borderdiv').style.border = '0px';
