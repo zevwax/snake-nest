@@ -364,7 +364,7 @@ module SnakeNestBattlePhases
       anim[:elapsed] = 0
       anim[:span] = phase_slide_span((anim[:target] - anim[:from]).abs)
     elsif anim[:elapsed] < phase_beat_ticks(anim)
-      anim[:elapsed] += 1
+      anim[:elapsed] += animation_ticks(anim)
     end
     elapsed = anim[:elapsed]
     slide_start = PHASE_DELAY_TICKS

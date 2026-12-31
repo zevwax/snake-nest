@@ -37,7 +37,7 @@ module SnakeNestBattleFx
 
   def update_scale_flights
     return unless @scale_flights
-    @scale_flights.each { |flight| flight[:elapsed] += 1 }
+    @scale_flights.each { |flight| flight[:elapsed] += animation_ticks(flight) }
     @scale_flights.reject! { |flight| flight[:elapsed] >= SCALE_FLIGHT_TICKS }
     @scale_flights = nil if @scale_flights.empty?
   end

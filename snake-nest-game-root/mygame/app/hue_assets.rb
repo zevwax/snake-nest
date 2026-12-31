@@ -169,6 +169,7 @@ module SnakeNestHueAssets
     'resources_68567c3/ui/buttons/derived/button_from_9_to_12_chars_enabled.png' => true,
     'resources_68567c3/ui/buttons/derived/button_from_9_to_12_chars_hover.png' => true,
     'resources_68567c3/ui/textboxes/textbox_from_0_to_16_chars.png' => true,
+    'resources_6b3a0f5/screens/battle/heart.png' => true,
     'resources_6b3a0f5/screens/battle/scale_token.png' => true,
     'resources_6b3a0f5/screens/battle/table_clean.png' => true,
     'resources_9fd8ab4/screens/battle/hand_enemy.png' => true,

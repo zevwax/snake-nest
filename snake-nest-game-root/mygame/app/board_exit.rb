@@ -94,7 +94,7 @@ module SnakeNestBoardExit
   def update_card_exits
     return unless @dying
     @dying.dup.each do |death|
-      death[:elapsed] += 1
+      death[:elapsed] += animation_ticks(death)
       next if death[:elapsed] < EXIT_TICKS
       camera_shake
       unless death[:online]
@@ -110,7 +110,7 @@ module SnakeNestBoardExit
 
   def update_die_exits
     return unless @die_exits
-    @die_exits.each { |die| die[:elapsed] += 1 }
+    @die_exits.each { |die| die[:elapsed] += animation_ticks(die) }
     @die_exits.reject! { |die| die[:elapsed] >= (die[:ticks] || DIE_EXIT_TICKS) }
     @die_exits = nil if @die_exits.empty?
   end
@@ -130,7 +130,7 @@ module SnakeNestBoardExit
   def update_card_flights
     return unless @card_flights
     @card_flights.dup.each do |flight|
-      flight[:elapsed] += 1
+      flight[:elapsed] += animation_ticks(flight)
       next if flight[:elapsed] < CARD_FLIGHT_TICKS
       @card_flights.delete(flight)
       card_flight_land(flight)

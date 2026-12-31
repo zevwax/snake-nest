@@ -7,7 +7,7 @@
 module Main
   CARDS = {
     'mouse' => { name: 'MOUSE', atk: 0, hp: 1, cost: 0, sigil: 'NUTRITIOUS' },
-    'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 0, sigil: 'HACKER' },
+    'hacker' => { name: 'HACKER', atk: 1, hp: 999, cost: 3, sigil: 'HACKER' },
     'snake' => { name: 'CREEP', atk: 1, hp: 2, cost: 2, sigil: 'NONE' },
     'rock' => { name: 'ROCK', atk: 1, hp: 2, cost: 2, sigil: 'BALLAST' },
     'double' => { name: 'DOUBLET', atk: 1, hp: 2, cost: 4, sigil: 'DIAGONAL' },

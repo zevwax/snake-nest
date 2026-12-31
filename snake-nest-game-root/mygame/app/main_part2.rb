@@ -523,10 +523,11 @@ module Main
     set_language(@language == 'ru' ? 'en' : 'ru') if button(1080, 600, 160, 45, @language == 'ru' ? 'ENGLISH' : 'РУССКИЙ')
   end
 
-  # VIDEO is one control and nothing else: a segmented control of four equal
-  # segments that share their edges, the chosen one lit. The caption of the
-  # control is the single word above it.
+  # VIDEO is two segmented controls and nothing else: four equal segments
+  # that share their edges, the chosen one lit, a caption over each. The
+  # window mode stands uppermost; under it, the speed of the animations.
   VIDEO_CONTROL_LABEL = 'Video'
+  ANIMATION_CONTROL_LABEL = 'Animation speed'
   VIDEO_SEGMENT_PADDING = 12
 
   # One glyph cell is 12x16, so a segment is as wide as its longest option plus
@@ -546,12 +547,27 @@ module Main
     (Main::LOGICAL_W - video_segment_width) / 2
   end
 
+  # The two controls stack as one block in the middle of the screen, so
+  # neither moves when the other is picked: the animation speed under the
+  # video mode, a caption over each and a gap between the blocks.
   def video_control_bottom
-    (Main::LOGICAL_H - (SnakeNestDisplay::VIDEO_MODES.length * video_segment_height)) / 2
+    (Main::LOGICAL_H - (2 * 4 * video_segment_height + 48 + 26)) / 2 + 4 * video_segment_height + 48
+  end
+
+  def animation_control_bottom
+    video_control_bottom - 48 - (4 * video_segment_height)
   end
 
   def video_segment_y(index)
     video_control_bottom + (SnakeNestDisplay::VIDEO_MODES.length - 1 - index) * video_segment_height
+  end
+
+  def animation_segment_y(index)
+    animation_control_bottom + (SnakeNestDisplay::ANIMATION_SPEEDS.length - 1 - index) * video_segment_height
+  end
+
+  def animation_speed_label(speed)
+    speed == 1.0 ? '1' : speed.to_s
   end
 
   def video_settings_screen
@@ -567,6 +583,16 @@ module Main
     label(video_control_x + (video_segment_width / 2.0),
           video_control_bottom + (SnakeNestDisplay::VIDEO_MODES.length * video_segment_height) + 26,
           VIDEO_CONTROL_LABEL, 13, [0, 190, 190], 1)
+    speed_labels = SnakeNestDisplay::ANIMATION_SPEEDS.map { |speed| animation_speed_label(speed) }
+    with_button_group(speed_labels, [], video_segment_width) do
+      SnakeNestDisplay::ANIMATION_SPEEDS.each_with_index do |speed, index|
+        clicked = video_segment(video_control_x, animation_segment_y(index), speed_labels[index], animation_speed == speed)
+        set_animation_speed(speed) if clicked && animation_speed != speed
+      end
+    end
+    label(video_control_x + (video_segment_width / 2.0),
+          animation_control_bottom + (SnakeNestDisplay::ANIMATION_SPEEDS.length * video_segment_height) + 26,
+          ANIMATION_CONTROL_LABEL, 13, [0, 190, 190], 1)
   end
 
   # One segment: the chosen one carries the lit frame and the bright text, a
@@ -677,6 +703,26 @@ module Main
         start_run
         break
       end
+    end
+    # The locked level explains itself only to a player who rests on it.
+    if difficulty_locked?(:expert) &&
+       point_in?(@args.inputs.mouse, DIFFICULTY_BUTTON_X, DIFFICULTY_BUTTON_Y[0], DIFFICULTY_BUTTON_W, DIFFICULTY_BUTTON_H)
+      difficulty_expert_tooltip
+    end
+  end
+
+  # The plate over the locked EXPERT button: what the level asks before it
+  # opens, in the words of the difficulty screen itself.
+  def difficulty_expert_tooltip
+    text = translate('Expert difficulty becomes available after completing the game on Senior difficulty.')
+    lines = wrap_text(text, Main::GLYPH_CELL_H, 500)
+    height = lines.length * 20 + 12
+    x = 640 - 260
+    y = DIFFICULTY_BUTTON_Y[0] + DIFFICULTY_BUTTON_H + 12
+    rect(x, y, 520, height, [0, 8, 8])
+    border(x, y, 520, height, [0, 160, 160])
+    lines.each_with_index do |line, i|
+      glyph_cell_text(640, y + 11 + (lines.length - 1 - i) * 20, line, [0, 220, 220])
     end
   end
 
@@ -1531,7 +1577,7 @@ module Main
     return unless step
     normalize_plate_phase(step, true)
     step[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if step[:type] == :phase_burn && !step[:skipped]
-    step[:elapsed] += 1
+    step[:elapsed] += animation_ticks(step)
     phase_sound(step, true)
     play_sound('on_die_rolling_animation_started') if step[:type] == :dice && step[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS + 9
     if step[:type] == :strike && step[:elapsed] == 16
@@ -2055,7 +2101,7 @@ module Main
   def update_map_motion
     return unless @map && @map[:motion]
     motion = @map[:motion]
-    motion[:elapsed] += 1
+    motion[:elapsed] += animation_ticks(motion)
     return if motion[:elapsed] < MAP_MOVE_TICKS + MAP_HOLD_TICKS
     @map[:node] = motion[:to]
     @map[:arrived] = motion[:to]
@@ -2205,8 +2251,6 @@ module Main
     @enemy_fangs = 0
     @enemy_discard = []
     @enemy_draw = glossary_offline_enemy_deck(@run_difficulty)
-    @enemy_hunt_deck = @enemy_draw.dup
-    @humiliation_winner = nil
     @enemy_hand = []
     @turn = 1
     # The very first move of the battle has no attack phase: the board is
@@ -2382,7 +2426,7 @@ module Main
   def update_hand_drop
     flight = @hand_drop_flight
     return unless flight
-    flight[:elapsed] += 1
+    flight[:elapsed] += animation_ticks(flight)
     return if flight[:elapsed] < HAND_DROP_TICKS
     @hand_drop_flight = nil
     play_card_sound
@@ -2545,7 +2589,7 @@ module Main
     event = @animation
     normalize_plate_phase(event, false)
     event[:duration] = SnakeNestBattlePhases::BURN_PHASE_TICKS if event[:type] == :phase_burn && !event[:skipped]
-    event[:elapsed] += 1
+    event[:elapsed] += animation_ticks(event)
     update_opening_toss(event)
     phase_sound(event, false)
     play_sound('on_die_rolling_animation_started') if event[:type] == :dice && event[:elapsed] == D6_FLIGHT_TICKS + D6_HOLD_TICKS + 9
@@ -2683,17 +2727,15 @@ module Main
       # settling into its slot.
       camera_shake
     when :resolve_wounds
+      # A battle is won only by bringing the opponent to zero hearts: a
+      # defender left standing on one heart fights on.
       if @enemy_hp <= 0
         @animation_queue.clear
         won_battle
       elsif @player_hp <= 0
         @animation_queue.clear
         lost_battle
-      else
-        humiliation_begin(event[:side])
       end
-    when :humiliation
-      humiliation_finish
     when :phase_burn
       event[:owner] == :enemy ? @enemy_energy = 0 : @energy = 0
     when :new_turn

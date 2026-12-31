@@ -232,14 +232,6 @@ module SnakeNestBattleUI
     (roll || rand(100)) >= chance
   end
 
-  # At the end of an attack phase a defender left standing on exactly one
-  # heart loses on the spot: the attacker wins by humiliation.
-  def humiliation_winner(side)
-    return :player if side == :player && @enemy_hp == 1
-    return :enemy if side == :enemy && @player_hp == 1
-    nil
-  end
-
   # The player's hearts are the hunt deck itself, in its full strength at the
   # opening of the battle, plus the permanent hearts the campfires of this
   # hunt have granted on top of it.
@@ -256,29 +248,6 @@ module SnakeNestBattleUI
   def battle_player_max_hp
     return @battle_player_base_hp.to_i + @battle_player_perm_hp.to_i if @battle_player_base_hp
     difficulty_rules(@run_difficulty)[:player_hp]
-  end
-
-  # The attack phase is over and the defender still stands on exactly one
-  # heart: the blow that was not needed to kill is the humiliation, shown on
-  # the table before the battle ends.
-  def humiliation_begin(side)
-    winner = humiliation_winner(side)
-    return false unless winner
-    @animation_queue.clear
-    @humiliation_winner = winner
-    @animation_queue << { type: :one_heart_left, duration: 90 }
-    @animation_queue << { type: :humiliation, duration: 120 }
-    true
-  end
-
-  def humiliation_finish
-    winner = @humiliation_winner
-    @humiliation_winner = nil
-    if winner == :player
-      won_battle(true)
-    else
-      lost_battle
-    end
   end
 
   def card_wound_tokens(primitives, unit)
@@ -322,14 +291,23 @@ module SnakeNestBattleUI
         battle_draw_token(x, y, 'scale_token.png')
       end
     end
+    # The hearts printed on the table sprite are nine whatever the health
+    # is, so both rows are cleared to the black they sit on and the hearts
+    # are drawn one by one: as many as the side actually has, turned for
+    # the opponent, with a wound token over every heart already lost.
+    rect(494, 190, 296, 32, [0, 0, 0])
+    rect(494, 492, 296, 32, [0, 0, 0])
     [[true, enemy_hp, enemy_max_hp], [false, player_hp, player_max_hp]].each do |enemy, hp, maximum|
       if !enemy && maximum.to_i > 9 && @battle_player_base_hp
-        # More hearts than the row of the table has frames for, so the count
-        # itself is the display: current health over the hunt deck of the
-        # opening, plus the permanent hearts the campfires granted.
-        battle_draw_token(500, 194, 'wound_token.png', false)
+        # More hearts than the row has slots for, so the count itself is
+        # the display: a heart, then current health over the hunt deck of
+        # the opening, plus the permanent hearts the campfires granted.
+        battle_draw_token(500, 194, 'heart.png', false)
         label(534, 214, "#{hp.to_i} / #{@battle_player_base_hp.to_i} + #{(@battle_player_perm_hp || 0).to_i}", 18, [255, 40, 40], 0)
         next
+      end
+      [[maximum.to_i, 0].max, 9].min.times do |i|
+        battle_draw_token(500 + i * 32, enemy ? 496 : 194, 'heart.png', enemy)
       end
       missing = [[maximum.to_i - hp.to_i, 0].max, 9].min
       missing.times do |i|

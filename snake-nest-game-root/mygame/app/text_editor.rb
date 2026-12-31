@@ -33,6 +33,16 @@ module SnakeNestTextEditor
       target.primitives << { x: 0, y: 0, w: 1, h: 1, path: :solid, r: 0, g: 0, b: 0, a: 0 }
       @editor_targets_warm[name] = true
     end
+    # The error strip's full-screen target is opened here too, at boot: its
+    # first real use used to be the first error itself, and a target shown
+    # before it was ever drawn covers the field (the centre of the screen
+    # included) with the engine's missing-texture placeholder for a frame.
+    target = @args.outputs[:nest_error_notice]
+    target.w = 1280
+    target.h = 720
+    target.background_color = [0, 0, 0, 0]
+    target.primitives << { x: 0, y: 0, w: 1, h: 1, path: :solid, r: 0, g: 0, b: 0, a: 0 }
+    @editor_targets_warm[:nest_error_notice] = true
   rescue StandardError
     nil
   end

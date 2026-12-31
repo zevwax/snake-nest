@@ -151,7 +151,7 @@ module Main
 
   # Every win pays one ruby, a location boss pays two, and the extra wounds
   # already credited past the enemy's last heart stay additional rubies.
-  def won_battle(humiliation = false)
+  def won_battle
     # The one battle of the tutorial is the whole hunt: winning it ends the
     # run at once, with no shop and no next box behind it.
     return finish_tutorial if @tutorial
@@ -160,10 +160,6 @@ module Main
       @fangs = (@fangs || 0) + (@boss_battle ? 2 : 1)
     end
     play_sound('found_cards')
-    # A humiliation replaces the choice of the next box: one card of the
-    # enemy deck as it opened the battle - the box card among them, when
-    # there was one - or none at all.
-    return humiliation_open_choice if humiliation
     # A won battle owes the card the opponent brought: the choice stands between
     # the table and the shop of the node, and its own screen closes into the
     # encounter the way a bought encounter does.
@@ -560,7 +556,6 @@ module Main
     render_board_exits
     render_wounds
     render_battle_phases
-    render_humiliation_label
     warm_main_deck_card(@draw[0])
   end
 
@@ -596,7 +591,7 @@ module Main
   # the hand fades in; <red> in a line is the phrase that burns brighter.
   TUTORIAL_INTRO_MESSAGES = [
     'If your opponent has <red>one heart left</red>...',
-    'You may take whatever you wish from the humiliated opponent.',
+    'Take the last heart, and the battle is yours.',
     'Let us begin...'
   ].freeze
   TUTORIAL_ROCK_MESSAGES = [
@@ -650,7 +645,6 @@ module Main
     @player_hp = rules[:player_hp]
     @battle_player_base_hp = nil
     @battle_player_perm_hp = 0
-    @humiliation_winner = nil
     @battle_health_version = 20
     @enemy_hp = rules[:enemy_hp]
     @enemy_energy = 0
@@ -806,9 +800,10 @@ module Main
       @tutorial_type_shown = 0
       @tutorial_type_next = now
     end
+    chars = editor_chars(text)
     landed = 0
-    while @tutorial_type_shown < text.length && now >= @tutorial_type_next && landed < 8
-      letter = text[@tutorial_type_shown]
+    while @tutorial_type_shown < chars.length && now >= @tutorial_type_next && landed < 8
+      letter = chars[@tutorial_type_shown]
       @tutorial_type_shown += 1
       landed += 1
       # No rand(Range) either: the engine mruby tries to convert the range to
@@ -819,16 +814,16 @@ module Main
       pause = pause_range[0] + rand * (pause_range[1] - pause_range[0])
       @tutorial_type_next = now + pause
     end
-    text[0, @tutorial_type_shown || 0]
+    chars[0, @tutorial_type_shown || 0].join
   end
 
   def tutorial_typewriter_done?(text)
-    @tutorial_type_text == text && (@tutorial_type_shown || 0) >= text.length
+    @tutorial_type_text == text && (@tutorial_type_shown || 0) >= editor_chars(text).length
   end
 
   def tutorial_typewriter_skip(text)
     @tutorial_type_text = text
-    @tutorial_type_shown = text.length
+    @tutorial_type_shown = editor_chars(text).length
   end
 
   # One red narrator line, advanced by a click or by its six seconds. The
@@ -841,8 +836,10 @@ module Main
     now = Kernel.tick_count
     text = tutorial_plain_text(translate(messages[index].to_s)) if index < messages.length
     if @click && now > (@tutorial_msg_at || 0)
+      @click = nil
       if text && !tutorial_typewriter_done?(text)
         tutorial_typewriter_skip(text)
+        @tutorial_msg_at = now
         return
       end
       index += 1
@@ -915,6 +912,15 @@ module Main
     end
     if @tutorial_rock_messages
       tutorial_message_update(TUTORIAL_ROCK_MESSAGES, :@tutorial_rock_messages) { tutorial_give_rock }
+    end
+    if @tutorial_step == :play && phase_draw_choice? && @click &&
+       !point_in?(@click, SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H) &&
+       !point_in?(@click, LEFT_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H)
+      deck_text = TUTORIAL_DECK_LINES.map { |line| translate(line) }.join("\n")
+      unless tutorial_typewriter_done?(deck_text)
+        tutorial_typewriter_skip(deck_text)
+        @click = nil
+      end
     end
     @tutorial_decks_at ||= now if @tutorial_step == :play && phase_draw_choice?
     tutorial_track_phases if tutorial_phases_shown?
@@ -1096,10 +1102,18 @@ module Main
     end
     if @tutorial_hearts_at
       alpha = tutorial_hearts_alpha
-      tutorial_tile(494, 190, 296, 32, 'player_hearts', alpha)
-      tutorial_tile(494, 492, 296, 32, 'enemy_hearts', alpha)
+      tutorial_hearts(false, difficulty_rules(:tutorial)[:player_hp], alpha)
+      tutorial_hearts(true, difficulty_rules(:tutorial)[:enemy_hp], alpha)
       tutorial_wounds(false, @player_hp, difficulty_rules(:tutorial)[:player_hp], alpha)
       tutorial_wounds(true, @enemy_hp, difficulty_rules(:tutorial)[:enemy_hp], alpha)
+    end
+  end
+
+  # The hearts of the lesson are drawn one by one from the heart of the
+  # drop, as many as the side has - never the nine printed on the table.
+  def tutorial_hearts(enemy, maximum, alpha = 1.0)
+    [[maximum.to_i, 0].max, 9].min.times do |i|
+      battle_draw_token(500 + i * 32, enemy ? 496 : 194, 'heart.png', enemy, alpha)
     end
   end
 
@@ -1173,7 +1187,7 @@ module Main
     end
     return unless text
     raw = translate(text.to_s)
-    shown = tutorial_typewriter(tutorial_plain_text(raw)).length
+    shown = editor_chars(tutorial_typewriter(tutorial_plain_text(raw))).length
     return if shown <= 0
     segments = []
     burning = false
@@ -1194,16 +1208,15 @@ module Main
         rest = ''
       end
     end
-    total = 0
-    segments.each { |part, _burning| total += part.length }
-    x = 640 - (total * 12) / 2
+    x = 640 - (shown * 12) / 2
     left = shown
     segments.each do |part, burning|
       break if left <= 0
-      piece = part[0, left]
+      piece_chars = editor_chars(part)[0, left]
+      piece = piece_chars.join
       label(x, 640, piece, 20, burning ? [255, 0, 0] : [255, 40, 40], 0)
-      x += piece.length * 12
-      left -= piece.length
+      x += piece_chars.length * 12
+      left -= piece_chars.length
     end
   end
 
@@ -1303,14 +1316,13 @@ module Main
     end
     tutorial_links
     tutorial_red_message
-    render_humiliation_label
     tutorial_intro_overlay
   end
 
-  BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', duplicate: 'DUPLICATE', treasure: 'TREASURE', humiliation: 'HUMILIATION' }
+  BONUS_NAMES = { cards: 'CHOOSE CARDS', merge: 'MERGE', remove: 'REMOVE', sacrifice: 'SACRIFICE', duplicate: 'DUPLICATE', treasure: 'TREASURE' }
   # Each bonus speaks its node's line from the scenario document
-  # (descriptions.txt); humiliation is no node of the drop and keeps its own.
-  BONUS_DESCRIPTIONS = { cards: 'Choose 1 of 3 cards to add to your deck.', merge: 'Sew 2 identical cards together.', remove: 'Burn a card to increase your health.', sacrifice: 'Sacrifice 1 card to another.', duplicate: 'Create a clone of any card.', treasure: 'A special reward.', humiliation: 'Take one card from the enemy deck.' }
+  # (descriptions.txt).
+  BONUS_DESCRIPTIONS = { cards: 'Choose 1 of 3 cards to add to your deck.', merge: 'Sew 2 identical cards together.', remove: 'Burn a card to increase your health.', sacrifice: 'Sacrifice 1 card to another.', duplicate: 'Create a clone of any card.', treasure: 'A special reward.' }
   SHOP_PRICES = { cards: 2, merge: 4, remove: 2, sacrifice: 4, duplicate: 3, treasure: 8 }
 
   # The drop has four node kinds on the map: the door the location starts on,
@@ -1463,7 +1475,7 @@ module Main
 
   def choose_bonus_card(index)
     id = @bonus_choices && @bonus_choices[index]
-    return false unless id && (@bonus_type == :cards || @bonus_type == :treasure || @bonus_type == :humiliation)
+    return false unless id && (@bonus_type == :cards || @bonus_type == :treasure)
     foil = @bonus_type == :treasure
     if foil && @account_id && !voucher_record(id)
       @bonus_message = 'Voucher report could not be saved.'
@@ -1690,44 +1702,6 @@ module Main
     mors[:drops].each { |drop| rect(drop[:x], drop[:y], drop[:s], drop[:h], [85, 0, 0]) }
     elapsed = Kernel.tick_count - mors[:at]
     label(640, 360, 'Mors in tabula', 36, [255, 30, 30], 1) if ((elapsed / 60) % 2) == 0
-  end
-
-  # The humiliation choice: one card of the deck the enemy opened the battle
-  # with, the next-box card among them when the box held one, or none. It
-  # stands in place of the choice of three a won battle would have opened.
-  def humiliation_open_choice
-    return false if @tutorial || !@enemy_hunt_deck
-    begin_bonus(:humiliation, :encounter_result)
-    pool = @enemy_hunt_deck.dup
-    pool << @next_card if @next_card
-    @bonus_choices = pool
-    @bonus_forced = true
-    true
-  end
-
-  def humiliation_screen
-    pages = [((@bonus_choices.length - 1) / 8).to_i, 0].max
-    @bonus_page = [[@bonus_page || 0, 0].max, pages].min
-    @bonus_choices[@bonus_page * 8, 8].each_with_index do |id, n|
-      index = @bonus_page * 8 + n
-      x = 190 + n * 110
-      begin_card_drag(:bonus_choice, index, id, x, 180, 100, 155, false)
-      card(x, 180, id, false, false, 100, 155, nil, true, nil) unless reserve_drag_render_slot?(:bonus_choice, index)
-    end
-    @bonus_page -= 1 if button(310, 125, 120, 40, 'PREV', @bonus_page > 0)
-    @bonus_page += 1 if button(850, 125, 120, 40, 'NEXT', @bonus_page < pages)
-    label(640, 153, "PAGE #{@bonus_page + 1} / #{pages + 1}", 11, [0, 180, 180], 1)
-    bonus_main_deck_zone
-    finish_card_drag
-    complete_bonus if button(1010, 75, 175, 45, 'SKIP')
-  end
-
-  def render_humiliation_label
-    if @animation && @animation[:type] == :one_heart_left
-      label(640, 360, 'ONE HEART LEFT', 54, [255, 30, 30], 1)
-    elsif @humiliation_winner
-      label(640, 360, 'Humiliation', 54, [255, 30, 30], 1)
-    end
   end
 
   def bonus_two_slots_screen
@@ -2067,7 +2041,7 @@ module Main
     # The fire speaks for itself: the encounter of the campfire carries no
     # description, no wrote-of hint and no picture of itself in the corner, only
     # the fire with the slot on it and the deck around them.
-    unless @bonus_type == :remove || @bonus_type == :humiliation
+    unless @bonus_type == :remove
       rect(1100, 535, 49 * PIXEL_X + 4, 49 * PIXEL_Y + 4, [0, 180, 180])
       scene_primitives << { x: 1102, y: 537, w: 49 * PIXEL_X, h: 49 * PIXEL_Y, path: "sprites/nest/resources_13830/nodes/#{BONUS_ART[@bonus_type]}/art.png", scale_quality_enum: 0 }
       if @bonus_type == :cards
@@ -2124,8 +2098,6 @@ module Main
           complete_bonus if button(520, 240, 240, 45, 'CONTINUE HUNT')
         end
       end
-    elsif @bonus_type == :humiliation
-      humiliation_screen
     elsif @bonus_type == :merge || @bonus_type == :sacrifice
       bonus_two_slots_screen
     elsif @bonus_type == :remove

@@ -76,7 +76,11 @@ module SnakeNestErrorNotice
     offset = n[:phase] == :hold && chars.length > capacity ? [((elapsed / 5).to_i), chars.length - capacity].min : 0
     visible = chars[offset, capacity].to_a.join
     width = editor_chars(visible).length * 6 * Main::PIXEL_X
-    pixel_grid_text(:nest_error_notice, visible, 1275 - width / 2, 8 - (1 - smooth) * 32, 1280 - stamp_right, [255, 0, 0])
+    # The line stands in the middle of the screen. Only a line too long to
+    # fit there clear of the build stamp is centred in the strip beside the
+    # stamp instead, so it never covers the stamp it shares the row with.
+    center_x = width <= 1280 - 2 * stamp_right ? 640 : stamp_right + (1275 - stamp_right) / 2
+    pixel_grid_text(:nest_error_notice, visible, center_x, 8 - (1 - smooth) * 32, 1280 - stamp_right, [255, 0, 0])
     @args.outputs.primitives << { x: 0, y: 0, w: 1280, h: 720, path: :nest_error_notice, scale_quality_enum: 0 }
   end
 end

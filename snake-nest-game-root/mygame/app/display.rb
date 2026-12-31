@@ -30,6 +30,11 @@ module SnakeNestDisplay
   }.freeze
   VIDEO_MODE_SCALES = { window_1x: 0.5, window_2x: 1.0, window_3x: 1.5 }.freeze
 
+  # The speed of the game's animations, picked on the video screen like the
+  # window mode and stored beside it: a quarter speed up to the ordinary
+  # pace, which is the default a device that never picked one opens with.
+  ANIMATION_SPEEDS = [0.25, 0.5, 0.75, 1.0].freeze
+
   def display_setup
     @pixel_perfect = display_read
     @pixel_perfect_applied = nil
@@ -67,7 +72,36 @@ module SnakeNestDisplay
   def display_payload
     quot = 34.chr
     '{' + quot + 'pixel_perfect' + quot + ':' + (pixel_perfect_enabled? ? 'true' : 'false') +
-      ',' + quot + 'video' + quot + ':' + quot + video_mode.to_s + quot + '}'
+      ',' + quot + 'video' + quot + ':' + quot + video_mode.to_s + quot +
+      ',' + quot + 'animation_speed' + quot + ':' + animation_speed.to_s + '}'
+  end
+
+  def animation_speed
+    return @animation_speed if @animation_speed
+    saved = display_data['animation_speed']
+    value = saved.is_a?(Numeric) ? saved.to_f : saved.to_s.to_f
+    @animation_speed = ANIMATION_SPEEDS.include?(value) ? value : 1.0
+  end
+
+  def set_animation_speed(value)
+    return false unless ANIMATION_SPEEDS.include?(value.to_f)
+    @animation_speed = value.to_f
+    display_write
+    true
+  end
+
+  # One game tick at the chosen animation speed. The fraction is carried
+  # in the state's own accumulator (a quarter speed steps once in four
+  # frames), and the elapsed still lands on every whole tick it passes,
+  # so the beats that listen for an exact tick keep theirs.
+  def animation_ticks(state)
+    state[:speed_acc] = (state[:speed_acc] || 0.0) + animation_speed
+    ticks = 0
+    while state[:speed_acc] >= 1.0
+      state[:speed_acc] -= 1.0
+      ticks += 1
+    end
+    ticks
   end
 
   def display_write

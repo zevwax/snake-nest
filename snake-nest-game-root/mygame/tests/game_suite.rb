@@ -5915,6 +5915,7 @@ def test_glitch_offline_two_extra_slots_and_direct_attacks args, assert
   game.instance_variable_set(:@player, [nil, nil, nil, nil])
   game.instance_variable_set(:@enemy, [nil, nil, nil, nil])
   game.instance_variable_set(:@hand, [{ id: 'glitch_hacker', foil: true }, { id: 'glitch_hacker', foil: true }])
+  game.instance_variable_set(:@energy, 9)
   game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'glitch_hacker' })
   targets = game.battle_drop_targets
   assert.equal! [[364, 4, nil], [834, 5, nil]], targets.select { |t| [4, 5].include?(t[:lane]) }.map { |t| [t[:x], t[:lane], t[:reason]] }
@@ -5931,6 +5932,8 @@ def test_glitch_offline_two_extra_slots_and_direct_attacks args, assert
   assert.equal! hp - 2, game.instance_variable_get(:@enemy_hp)
   assert.equal! ['GLITCH'], game.card_sigils('glitch_hacker')
   assert.equal! ['GLITCH', 'HACKER', 'BALLAST'], game.card_sigils('hacker')
+  assert.equal! 3, Main::CARDS['hacker'][:cost], 'the Hacker costs three scales'
+  assert.equal! 3, Main::CARDS['glitch_hacker'][:cost], 'the Glitch Hacker costs three scales'
 end
 
 def test_hacker_email_reward_once_and_persisted args, assert
@@ -6000,6 +6003,7 @@ def test_glitch_drop_by_pointer_and_non_glitch_rejection args, assert
   game.start_battle
   348.times { game.update_battle_animation }
   game.instance_variable_set(:@hand, [{ id: 'snake' }, { id: 'glitch_hacker' }])
+  game.instance_variable_set(:@energy, 9)
   args.inputs.mouse.buttons.left.up = TestClick.new(844, Main::PLAYER_ROW_Y + 10)
   game.instance_variable_set(:@drag, { kind: :offline_hand, index: 0, id: 'snake', start_x: 480, start_y: 60, dx: 10, dy: 10 })
   assert.equal! false, game.perform_card_drop
@@ -7050,11 +7054,17 @@ def test_tutorial_hand_and_discard_zones_are_cut_from_the_table_sprite args, ass
   assert.true! !enemy_discard.nil? && !enemy_hand.nil?, 'the opponent zones are cuts too'
   assert.equal! [252, 530, 86, 120], [enemy_discard[:x], enemy_discard[:y], enemy_discard[:w], enemy_discard[:h]]
   assert.equal! [362, 530, 450, 120], [enemy_hand[:x], enemy_hand[:y], enemy_hand[:w], enemy_hand[:h]]
-  player_hearts = zone.call('/table_player_hearts_zone.png')
-  enemy_hearts = zone.call('/table_enemy_hearts_zone.png')
-  assert.true! !player_hearts.nil? && !enemy_hearts.nil?, 'both rows of hearts are cuts too'
-  assert.equal! [494, 190, 296, 32], [player_hearts[:x], player_hearts[:y], player_hearts[:w], player_hearts[:h]]
-  assert.equal! [494, 492, 296, 32], [enemy_hearts[:x], enemy_hearts[:y], enemy_hearts[:w], enemy_hearts[:h]]
+  # The hearts are never the nine printed on the table: each side's hearts
+  # are drawn one by one from the drop's heart, as many as the side has -
+  # nine for the lesson's player, three for its opponent.
+  assert.equal! nil, zone.call('/table_player_hearts_zone.png'), 'no printed row of nine hearts in the lesson'
+  assert.equal! nil, zone.call('/table_enemy_hearts_zone.png')
+  drawn_hearts = prims.select { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('/battle/heart.png') }
+  player_hearts = drawn_hearts.select { |pp| pp[:y] == 194 }
+  enemy_hearts = drawn_hearts.select { |pp| pp[:y] == 496 }
+  assert.equal! 9, player_hearts.length, 'the player hearts are drawn one by one'
+  assert.equal! 3, enemy_hearts.length, 'the opponent hearts are drawn one by one, three of them'
+  assert.equal! [500, 532, 564], enemy_hearts.map { |pp| pp[:x] }, 'the hearts stand in their slots'
   # Every other zone of the field is a cut of the same sprite too, drawn at
   # the very place it holds on the ordinary battle table: the two tables,
   # the two rows of scale slots and every deck slot of both sides.
@@ -7308,10 +7318,109 @@ def test_tutorial_opening_lines_are_written_letter_by_letter args, assert
   game.update_tutorial
   assert.equal! 0, game.instance_variable_get(:@tutorial_intro_messages), 'the first click only finishes the line'
   $shim_tick_count += 1
+  game.instance_variable_set(:@click, TestClick.new(1, 1))
   game.update_tutorial
   assert.equal! 1, game.instance_variable_get(:@tutorial_intro_messages), 'the next click speaks the next line'
   game.instance_variable_set(:@click, nil)
   $shim_tick_count -= 2
+end
+
+# The narrator's line stands in the middle of the screen from its first
+# letter, in both tongues: the letters landed so far are centred, counted
+# in characters - never the whole line in the engine's byte lengths, which
+# put a Russian line out at the side of the field while it was written.
+def test_tutorial_red_line_is_centered_while_it_is_written args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@tutorial, true)
+  game.instance_variable_set(:@tutorial_step, :intro_text)
+  game.instance_variable_set(:@tutorial_intro_messages, 0)
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count - 1000)
+  prims = args.outputs[:nest_scene].primitives
+  ['en', 'ru'].each do |language|
+    game.instance_variable_set(:@language, language)
+    game.instance_variable_set(:@tutorial_type_text, nil)
+    prims.clear
+    game.tutorial_red_message
+    glyphs = prims.select { |pp| pp.is_a?(Hash) && pp[:path].to_s.include?('dinowyde') }
+    assert.true! !glyphs.empty?, "the #{language} line starts being written"
+    assert.true! ((glyphs.first[:x] + glyphs.last[:x] + 12) / 2.0 - 640).abs <= 6,
+                 "the letters being written stand in the centre (#{language})"
+    # Written out whole, the line is centred too, segment after segment.
+    plain = game.tutorial_plain_text(game.translate(Main::TUTORIAL_INTRO_MESSAGES[0].to_s))
+    game.tutorial_typewriter_skip(plain)
+    prims.clear
+    game.tutorial_red_message
+    glyphs = prims.select { |pp| pp.is_a?(Hash) && pp[:path].to_s.include?('dinowyde') }
+    assert.true! ((glyphs.first[:x] + glyphs.last[:x] + 12) / 2.0 - 640).abs <= 6,
+                 "the finished #{language} line is centred"
+    # The segments follow one another without a gap torn by byte lengths.
+    glyphs.each_cons(2) { |a, b| assert.equal! 12, b[:x] - a[:x], 'the letters stand shoulder to shoulder' }
+  end
+  # A click that finishes the writing restarts the line's six seconds: the
+  # timer must not swallow the line one tick after the click that saved it.
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@tutorial_type_text, nil)
+  game.instance_variable_set(:@tutorial_intro_messages, 0)
+  game.instance_variable_set(:@tutorial_msg_at, Kernel.tick_count - Main::TUTORIAL_MESSAGE_TICKS + 1)
+  game.instance_variable_set(:@click, TestClick.new(1, 1))
+  game.update_tutorial
+  assert.equal! 0, game.instance_variable_get(:@tutorial_intro_messages), 'the click only finishes the line'
+  assert.equal! nil, game.instance_variable_get(:@click), 'the click the narrator answered is spent'
+  $shim_tick_count += 2
+  game.update_tutorial
+  assert.equal! 0, game.instance_variable_get(:@tutorial_intro_messages), 'the finished line keeps its own six seconds'
+  game.instance_variable_set(:@click, TestClick.new(1, 1))
+  $shim_tick_count += 1
+  game.update_tutorial
+  assert.equal! 1, game.instance_variable_get(:@tutorial_intro_messages), 'the next click speaks the next line'
+  game.instance_variable_set(:@click, nil)
+  $shim_tick_count -= 3
+end
+
+# A click away from both decks finishes the deck words; a click on a deck
+# still draws from it and leaves the words being written.
+def test_tutorial_deck_words_are_finished_by_a_click_away_from_the_decks args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@tutorial, true)
+  game.instance_variable_set(:@tutorial_step, :play)
+  game.instance_variable_set(:@tutorial_at, Kernel.tick_count - 1000)
+  game.instance_variable_set(:@phase_draw_choice, true)
+  game.instance_variable_set(:@hand, [])
+  game.instance_variable_set(:@player, Array.new(Main::LANES))
+  game.instance_variable_set(:@enemy, Array.new(Main::LANES))
+  game.instance_variable_set(:@discard, [])
+  game.instance_variable_set(:@draw, [{ id: 'alpha', foil: false }])
+  game.instance_variable_set(:@animation_queue, [])
+  game.instance_variable_set(:@animation, nil)
+  game.instance_variable_set(:@screen, :battle)
+  deck_text = Main::TUTORIAL_DECK_LINES.map { |line| game.translate(line) }.join("\n")
+  game.instance_variable_set(:@click, TestClick.new(Main::SIDE_PILE_X + 10, Main::PLAYER_HAND_Y + 10))
+  game.update_tutorial
+  assert.equal! false, game.tutorial_typewriter_done?(deck_text), 'a click on the side deck does not finish the words'
+  game.instance_variable_set(:@tutorial_type_text, nil)
+  game.instance_variable_set(:@click, TestClick.new(10, 700))
+  game.update_tutorial
+  assert.equal! true, game.tutorial_typewriter_done?(deck_text), 'a click away from the decks finishes the words'
+  assert.equal! nil, game.instance_variable_get(:@click), 'the answering click is spent'
+end
+
+# The error line stands in the middle of the screen when it fits there clear
+# of the build stamp, and its full-screen target was opened at boot.
+def test_error_text_is_centered_on_screen args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@error_notice, nil)
+  target = args.outputs[:nest_error_notice]
+  assert.equal! [1280, 720], [target.w, target.h], 'the error target stands open from boot'
+  game.error_notify('Not enough scales this turn.')
+  args.outputs.primitives.clear
+  game.present_scene
+  glyphs = target.primitives.select { |pp| pp.is_a?(Hash) && pp[:path].to_s.include?('dinowyde') }
+  assert.true! !glyphs.empty?, 'the error is written'
+  assert.true! ((glyphs.first[:x] + glyphs.last[:x] + 12) / 2.0 - 640).abs <= 6,
+               'a short error stands in the centre of the screen'
 end
 
 # The red marks are folded out by hand: the engine's mruby has no Regexp
@@ -7447,47 +7556,25 @@ def test_surgery_failure_mors_removes_both_members args, assert
   assert.true! game.instance_variable_get(:@bonus_mors).nil?
 end
 
-def test_humiliation_winner_and_offline_reward_choice args, assert
+# There is no humiliation any more: a defender left standing on one heart
+# fights on, and a battle is won only by bringing the opponent to zero.
+def test_battle_is_won_only_when_the_opponent_reaches_zero args, assert
   game = new_game
   game.tick args
-  game.instance_variable_set(:@enemy_hp, 1)
-  game.instance_variable_set(:@player_hp, 5)
-  assert.equal! :player, game.humiliation_winner(:player)
-  assert.equal! nil, game.humiliation_winner(:enemy)
-  game.instance_variable_set(:@enemy_hp, 5)
-  game.instance_variable_set(:@player_hp, 1)
-  assert.equal! :enemy, game.humiliation_winner(:enemy)
-  assert.equal! nil, game.humiliation_winner(:player)
-  # The humiliated enemy pays one card of its opening deck - the next-box
-  # card among the choices when the box held one - and no choice of three
-  # follows behind it.
-  game.instance_variable_set(:@tutorial, false)
-  game.instance_variable_set(:@battle_rubies_paid, true)
-  game.instance_variable_set(:@run_deck, [{ id: 'snake', foil: false }])
-  game.instance_variable_set(:@enemy_hunt_deck, ['snake', 'alpha'])
-  game.instance_variable_set(:@next_card, 'poison')
-  assert.true! game.won_battle(true)
-  assert.equal! :humiliation, game.instance_variable_get(:@bonus_type)
-  assert.equal! ['snake', 'alpha', 'poison'], game.instance_variable_get(:@bonus_choices)
-  assert.true! game.choose_bonus_card(2)
-  assert.equal! 2, game.instance_variable_get(:@run_deck).length
-  assert.equal! 'poison', game.card_id(game.instance_variable_get(:@run_deck)[-1]), 'the box card was in the pool'
-end
-
-
-def test_humiliation_announces_one_heart_left_first args, assert
-  game = new_game
-  game.tick args
+  assert.false! game.respond_to?(:humiliation_winner), 'no humiliation verdict remains'
+  assert.false! game.respond_to?(:humiliation_begin), 'no humiliation opening remains'
+  game.instance_variable_set(:@screen, :battle)
   game.instance_variable_set(:@enemy_hp, 1)
   game.instance_variable_set(:@player_hp, 5)
   game.instance_variable_set(:@animation_queue, [])
-  assert.true! game.humiliation_begin(:player)
-  assert.equal! [:one_heart_left, :humiliation], game.instance_variable_get(:@animation_queue).map { |e| e[:type] }
-  assert.equal! :player, game.instance_variable_get(:@humiliation_winner)
-  game.instance_variable_set(:@animation_queue, [])
-  game.instance_variable_set(:@humiliation_winner, nil)
-  assert.false! game.humiliation_begin(:enemy), 'no humiliation without the heart to spare'
-  assert.equal! 0, game.instance_variable_get(:@animation_queue).length
+  game.instance_variable_set(:@animation, { type: :resolve_wounds, side: :player, elapsed: 1, duration: 1 })
+  game.update_battle_animation
+  assert.equal! :battle, game.instance_variable_get(:@screen), 'the battle goes on with the opponent on one heart'
+  assert.equal! false, !!game.instance_variable_get(:@battle_rubies_paid), 'no victory was paid at one heart'
+  game.instance_variable_set(:@enemy_hp, 0)
+  game.instance_variable_set(:@animation, { type: :resolve_wounds, side: :player, elapsed: 1, duration: 1 })
+  game.update_battle_animation
+  assert.true! !!game.instance_variable_get(:@battle_rubies_paid), 'zero hearts pays the victory'
 end
 
 def test_health_over_nine_hearts_draws_the_count_indicator args, assert
@@ -7496,9 +7583,25 @@ def test_health_over_nine_hearts_draws_the_count_indicator args, assert
   game.instance_variable_set(:@battle_player_base_hp, 11)
   game.instance_variable_set(:@battle_player_perm_hp, 2)
   prims = args.outputs[:nest_scene].primitives
-  before = prims.length
+  prims.clear
   game.battle_blueprint_tokens(9, 13, 0, 0, 9, 13)
-  assert.true! prims.length > before, 'the count indicator replaces the heart frames'
+  heart = prims.find { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('/battle/heart.png') && pp[:y] == 194 }
+  assert.true! !heart.nil? && heart[:x] == 500, 'a heart stands before the count over nine hearts'
+  texts = prims.select { |pp| pp.is_a?(Hash) && pp[:semantic_text] }.map { |pp| pp[:semantic_text] }
+  assert.true! texts.include?('13 / 11 + 2'), 'the count reads current health over the opening deck plus the permanent hearts'
+end
+
+def test_hearts_are_drawn_one_by_one_for_the_actual_health args, assert
+  game = new_game
+  game.tick args
+  prims = args.outputs[:nest_scene].primitives
+  prims.clear
+  game.battle_blueprint_tokens(9, 2, 0, 0, 9, 4)
+  hearts = prims.select { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('/battle/heart.png') }
+  assert.equal! 4, hearts.count { |pp| pp[:y] == 194 }, 'four hearts for four health, not the printed nine'
+  assert.equal! 9, hearts.count { |pp| pp[:y] == 496 }
+  wounds = prims.select { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('/battle/wound_token.png') && pp[:y] == 194 }
+  assert.equal! 2, wounds.length, 'a wound token covers each heart already lost'
 end
 
 def test_alpha_effect_tracks_source_target_and_delays_attack_increase args, assert
@@ -9402,6 +9505,37 @@ def test_expert_button_needs_the_senior_rank args, assert
   assert.equal! :map, game.instance_variable_get(:@screen), 'an unlocked level starts the hunt at once'
 end
 
+# A locked EXPERT carries its explanation on hover and nowhere else.
+def test_locked_expert_explains_itself_on_hover args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@language, 'en')
+  game.instance_variable_set(:@screen, :difficulty)
+  game.instance_variable_set(:@rank, :novice)
+  game.instance_variable_set(:@equipped, [0])
+  game.instance_variable_set(:@args, args)
+  prims = args.outputs[:nest_scene].primitives
+  plate = lambda do
+    prims.find { |pp| pp.is_a?(Hash) && pp[:primitive_marker] == :border && pp[:x] == 380 && pp[:w] == 520 }
+  end
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
+  prims.clear
+  game.difficulty_screen
+  assert.equal! nil, plate.call, 'no explanation away from the button'
+  args.inputs.mouse.x = Main::DIFFICULTY_BUTTON_X + 10
+  args.inputs.mouse.y = Main::DIFFICULTY_BUTTON_Y[0] + 10
+  prims.clear
+  game.difficulty_screen
+  found = plate.call
+  assert.true! !found.nil?, 'the explanation plate stands over the locked level'
+  assert.true! found[:y] >= Main::DIFFICULTY_BUTTON_Y[0] + Main::DIFFICULTY_BUTTON_H, 'the plate hangs under the button'
+  ink = prims.select { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('dinowyde_wip.png') && pp[:x] >= 380 && pp[:x] < 900 && pp[:y] >= found[:y] }
+  assert.true! ink.length > 20, 'the explanation is written inside the plate'
+  args.inputs.mouse.x = 0
+  args.inputs.mouse.y = 0
+end
+
 def test_online_duel_brings_the_foe_rank_and_makes_a_master args, assert
   game = new_game
   game.tick args
@@ -9473,9 +9607,9 @@ def test_pixel_perfect_never_claims_a_scale_the_engine_did_not_render args, asse
   assert.equal! nil, game.pixel_perfect_step_for(1.4977)
 end
 
-# The video screen is one segmented control: four equal segments that share
-# their edges, one caption per segment and the single word above them. Nothing
-# else is on the screen, and a click on a segment chooses it.
+# The video screen is two segmented controls: the window mode and, under
+# it, the speed of the animations - four equal segments each that share
+# their edges, one caption per control. A click on a segment chooses it.
 def test_the_video_screen_is_one_segmented_control args, assert
   game = new_game
   game.tick args
@@ -9489,23 +9623,26 @@ def test_the_video_screen_is_one_segmented_control args, assert
   game.video_settings_screen
   texts = args.outputs[:nest_scene].primitives.grep(Hash).select { |p| p[:semantic_text] }.map { |p| p[:semantic_text] }
   assert.equal! ['Fullscreen', 'Windowed, Pixel-Perfect 1x', 'Windowed, Pixel-Perfect 2x',
-                 'Windowed, Pixel-Perfect 3x', 'Video'], texts
+                 'Windowed, Pixel-Perfect 3x', 'Video', '0.25', '0.5', '0.75', '1', 'Animation speed'], texts
   # One segment per mode, all of one width, stacked without a gap. A frame is
   # three pieces of the button art: two 2 px caps and a stretched middle.
   frames = args.outputs[:nest_scene].primitives.grep(Hash).select { |p| p[:path].to_s.include?('ui/buttons') }
   rows = frames.map { |p| p[:y] }.uniq.sort
-  assert.equal! 4, rows.length, 'four segments'
+  assert.equal! 8, rows.length, 'four segments per control'
   spans = rows.map do |row|
     pieces = frames.select { |p| p[:y] == row }
     [pieces.map { |p| p[:x] }.min, pieces.map { |p| p[:x] + p[:w] }.max]
   end
-  assert.equal! 1, spans.map { |a, b| b - a }.uniq.length, 'every segment is as wide as the others'
+  assert.equal! 1, spans[0, 4].map { |a, b| b - a }.uniq.length, 'every speed segment is as wide as the others'
+  assert.equal! 1, spans[4, 4].map { |a, b| b - a }.uniq.length, 'every video segment is as wide as the others'
   padding = Main::VIDEO_SEGMENT_PADDING
-  assert.equal! ('Windowed, Pixel-Perfect 2x'.length * 12) + (2 * padding), spans[0][1] - spans[0][0],
+  assert.equal! ('Windowed, Pixel-Perfect 2x'.length * 12) + (2 * padding), spans[4][1] - spans[4][0],
                 'the widest option fits with room to spare on both sides'
-  assert.equal! [game.video_control_x, game.video_control_x + game.video_segment_width], spans[0]
-  rows.each_cons(2) { |a, b| assert.equal! game.video_segment_height, b - a, 'the segments share their edges' }
-  assert.equal! game.video_control_bottom, rows.first
+  assert.equal! [game.video_control_x, game.video_control_x + game.video_segment_width], spans[4]
+  rows[0, 4].each_cons(2) { |a, b| assert.equal! game.video_segment_height, b - a, 'the speed segments share their edges' }
+  rows[4, 4].each_cons(2) { |a, b| assert.equal! game.video_segment_height, b - a, 'the video segments share their edges' }
+  assert.equal! game.animation_control_bottom, rows.first, 'the speed control stands under the video one'
+  assert.equal! game.video_control_bottom, rows[4]
   # Every glyph of every option is inside the frame of its own segment: the
   # words never spill over the border or into the next segment.
   glyphs = args.outputs[:nest_scene].primitives.grep(Hash)
@@ -9516,8 +9653,8 @@ def test_the_video_screen_is_one_segmented_control args, assert
     top = game.video_segment_y(index) # index 0 sits at the top of the stack
     own = glyphs.select { |p| p[:y] >= top && p[:y] < top + height }
     assert.equal! text.length, own.length, "#{text}: all of its glyphs belong to its own segment"
-    assert.true! own.map { |p| p[:x] }.min >= spans[0][0] + 2, "#{text} keeps clear of the left border"
-    assert.true! own.map { |p| p[:x] + p[:w] }.max <= spans[0][1] - 2, "#{text} keeps clear of the right border"
+    assert.true! own.map { |p| p[:x] }.min >= spans[4][0] + 2, "#{text} keeps clear of the left border"
+    assert.true! own.map { |p| p[:x] + p[:w] }.max <= spans[4][1] - 2, "#{text} keeps clear of the right border"
     assert.true! own.map { |p| p[:y] }.min > top, "#{text} keeps a margin above"
     assert.true! own.map { |p| p[:y] + p[:h] }.max < top + height, "#{text} keeps a margin below"
   end
@@ -9537,9 +9674,30 @@ def test_the_video_screen_is_one_segmented_control args, assert
   bright = args.outputs[:nest_scene].primitives.grep(Hash)
              .select { |p| p[:semantic_text] && [p[:r], p[:g], p[:b]] == [0, 255, 255] }
              .map { |p| p[:semantic_text] }
-  assert.equal! ['Windowed, Pixel-Perfect 3x'], bright.uniq
+  assert.equal! ['Windowed, Pixel-Perfect 3x', '1'], bright.uniq, 'the chosen video mode and the chosen speed stay lit'
   # The chosen mode survives the screen and is written to the local file.
   assert.equal! 'window_3x', DR.parse_json(game.display_payload)['video']
+  # A click on a speed segment chooses it the same way, and the choice is
+  # stored beside the mode: a quarter speed, then the ordinary pace back.
+  args.inputs.mouse.x = game.video_control_x + 10
+  args.inputs.mouse.y = game.animation_segment_y(0) + (height / 2)
+  game.instance_variable_set(:@click, args.inputs.mouse)
+  game.video_settings_screen
+  assert.equal! 0.25, game.animation_speed
+  assert.equal! 0.25, DR.parse_json(game.display_payload)['animation_speed']
+  game.instance_variable_set(:@click, args.inputs.mouse)
+  args.inputs.mouse.y = game.animation_segment_y(3) + (height / 2)
+  game.video_settings_screen
+  assert.equal! 1.0, game.animation_speed, 'the ordinary pace is one of the choices'
+  # At a quarter speed one game tick lands in four frames, and the elapsed
+  # still passes through every whole tick on its way.
+  game.set_animation_speed(0.25)
+  state = { elapsed: 0 }
+  3.times { state[:elapsed] += game.animation_ticks(state) }
+  assert.equal! 0, state[:elapsed], 'a quarter speed does not hurry'
+  state[:elapsed] += game.animation_ticks(state)
+  assert.equal! 1, state[:elapsed]
+  game.set_animation_speed(1.0)
   # Put the device back the way it was found: the file is shared by the suite.
   game.instance_variable_set(:@video_mode, :window_2x)
   game.instance_variable_set(:@video_applied_mode, :window_2x)

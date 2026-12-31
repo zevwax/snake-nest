@@ -174,7 +174,7 @@ module SnakeNestCampfire
   def update_campfire_burn
     burn = @campfire_burn
     return unless burn
-    burn[:elapsed] += 1
+    burn[:elapsed] += animation_ticks(burn)
     burn[:sparks].each do |spark|
       spark[:age] += 1
       spark[:phase] += 0.20 + spark[:drift] * 0.5
