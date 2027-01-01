@@ -293,11 +293,27 @@ module SnakeNestBattleUI
     [498 + i * 32, enemy ? 662 : 28]
   end
 
+  # The heart rows are centred on the table whatever the health is: the
+  # nine slots of a full row start where they always did, and every missing
+  # slot shifts the whole group half a step right, so four hearts stand in
+  # the middle of the row instead of hugging its left edge.
+  def battle_heart_slot_x(index, slots)
+    500 + (9 - [[slots.to_i, 0].max, 9].min) * 16 + index * 32
+  end
+
+  # The over-nine count is centred as one group - heart, gap, then the
+  # count in the 18px glyph cells of 12 pixels each - on the same middle.
+  def battle_count_heart_x(text)
+    total = 26 + 8 + editor_chars(text.to_s).length * 12
+    641 - total / 2
+  end
+
   def battle_wound_destination(enemy, hp, maximum)
     return enemy ? [240, 236] : [1012, 450] if hp.to_i <= 0
+    return [628, enemy ? 496 : 194] if maximum.to_i > 9
     wounds = [[maximum.to_i - hp.to_i, 0].max, 8].min
     i = enemy ? wounds : (maximum.to_i - 1) - wounds
-    [500 + i * 32, enemy ? 496 : 194]
+    [battle_heart_slot_x(i, maximum), enemy ? 496 : 194]
   end
 
   def battle_blueprint_tokens(enemy_hp, player_hp, enemy_energy, player_energy, enemy_max_hp, player_max_hp)
@@ -322,17 +338,20 @@ module SnakeNestBattleUI
         # the opening, plus the permanent hearts on top of it - the player's
         # campfire hearts, or a boss's two. Both sides read the same way.
         perm_hp = enemy ? @battle_enemy_perm_hp : @battle_player_perm_hp
-        battle_draw_token(500, enemy ? 496 : 194, 'heart.png', enemy)
-        label(534, enemy ? 516 : 214, "#{hp.to_i} / #{base_hp.to_i} + #{(perm_hp || 0).to_i}", 18, [255, 40, 40], 0)
+        count_text = "#{hp.to_i} / #{base_hp.to_i} + #{(perm_hp || 0).to_i}"
+        heart_x = battle_count_heart_x(count_text)
+        battle_draw_token(heart_x, enemy ? 496 : 194, 'heart.png', enemy)
+        label(heart_x + 34, enemy ? 516 : 214, count_text, 18, [255, 40, 40], 0)
         next
       end
-      [[maximum.to_i, 0].max, 9].min.times do |i|
-        battle_draw_token(500 + i * 32, enemy ? 496 : 194, 'heart.png', enemy)
+      slots = [[maximum.to_i, 0].max, 9].min
+      slots.times do |i|
+        battle_draw_token(battle_heart_slot_x(i, slots), enemy ? 496 : 194, 'heart.png', enemy)
       end
       missing = [[maximum.to_i - hp.to_i, 0].max, 9].min
       missing.times do |i|
         position = enemy ? i : (maximum.to_i - 1) - i
-        battle_draw_token(500 + position * 32, enemy ? 496 : 194, 'wound_token.png', enemy)
+        battle_draw_token(battle_heart_slot_x(position, slots), enemy ? 496 : 194, 'wound_token.png', enemy)
       end
     end
   end

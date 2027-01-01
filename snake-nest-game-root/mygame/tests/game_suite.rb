@@ -7073,7 +7073,7 @@ def test_tutorial_hand_and_discard_zones_are_cut_from_the_table_sprite args, ass
   enemy_hearts = drawn_hearts.select { |pp| pp[:y] == 496 }
   assert.equal! 9, player_hearts.length, 'the player hearts are drawn one by one'
   assert.equal! 3, enemy_hearts.length, 'the opponent hearts are drawn one by one, three of them'
-  assert.equal! [500, 532, 564], enemy_hearts.map { |pp| pp[:x] }, 'the hearts stand in their slots'
+  assert.equal! [596, 628, 660], enemy_hearts.map { |pp| pp[:x] }, 'the three hearts stand centred in their slots'
   # Every other zone of the field is a cut of the same sprite too, drawn at
   # the very place it holds on the ordinary battle table: the two tables,
   # the two rows of scale slots and every deck slot of both sides.
@@ -7539,7 +7539,7 @@ def test_battle_start_shows_exactly_the_deck_hearts_and_no_wounds args, assert
   game.battle_screen
   wounds = player_wounds.call
   assert.equal! 1, wounds.length, 'one lost heart is one wound'
-  assert.equal! 500 + 3 * 32, wounds[0][:x], 'the wound sits on the rightmost of the four hearts'
+  assert.equal! 676, wounds[0][:x], 'the wound sits on the rightmost of the four centred hearts'
 end
 
 def test_surgery_scars_chance_table_and_growth args, assert
@@ -7620,7 +7620,7 @@ def test_health_over_nine_hearts_draws_the_count_indicator args, assert
   prims.clear
   game.battle_blueprint_tokens(9, 13, 0, 0, 9, 13)
   heart = prims.find { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('/battle/heart.png') && pp[:y] == 194 }
-  assert.true! !heart.nil? && heart[:x] == 500, 'a heart stands before the count over nine hearts'
+  assert.true! !heart.nil? && heart[:x] == 558, 'a heart stands before the centred count over nine hearts'
   texts = prims.select { |pp| pp.is_a?(Hash) && pp[:semantic_text] }.map { |pp| pp[:semantic_text] }
   assert.true! texts.include?('13 / 11 + 2'), 'the count reads current health over the opening deck plus the permanent hearts'
 end
@@ -7634,7 +7634,7 @@ def test_enemy_health_over_nine_hearts_draws_the_count_indicator args, assert
   prims.clear
   game.battle_blueprint_tokens(13, 9, 0, 0, 13, 9)
   heart = prims.find { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('/battle/heart.png') && pp[:y] == 496 }
-  assert.true! !heart.nil? && heart[:x] == 500, 'a heart stands before the enemy count over nine hearts'
+  assert.true! !heart.nil? && heart[:x] == 558, 'a heart stands before the centred enemy count over nine hearts'
   texts = prims.select { |pp| pp.is_a?(Hash) && pp[:semantic_text] }.map { |pp| pp[:semantic_text] }
   assert.true! texts.include?('13 / 11 + 2'), 'the enemy count reads current health over its opening deck plus the permanent hearts'
 end
@@ -7648,6 +7648,8 @@ def test_hearts_are_drawn_one_by_one_for_the_actual_health args, assert
   hearts = prims.select { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('/battle/heart.png') }
   assert.equal! 4, hearts.count { |pp| pp[:y] == 194 }, 'four hearts for four health, not the printed nine'
   assert.equal! 9, hearts.count { |pp| pp[:y] == 496 }
+  assert.equal! 580, hearts.select { |pp| pp[:y] == 194 }.map { |pp| pp[:x] }.min, 'four hearts are centred on the row middle, not pushed to its left edge'
+  assert.equal! 500, hearts.select { |pp| pp[:y] == 496 }.map { |pp| pp[:x] }.min, 'a full row of nine keeps the old slots'
   wounds = prims.select { |pp| pp.is_a?(Hash) && pp[:path].to_s.end_with?('/battle/wound_token.png') && pp[:y] == 194 }
   assert.equal! 2, wounds.length, 'a wound token covers each heart already lost'
 end

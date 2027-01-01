@@ -1114,16 +1114,18 @@ module Main
   # The hearts of the lesson are drawn one by one from the heart of the
   # drop, as many as the side has - never the nine printed on the table.
   def tutorial_hearts(enemy, maximum, alpha = 1.0)
-    [[maximum.to_i, 0].max, 9].min.times do |i|
-      battle_draw_token(500 + i * 32, enemy ? 496 : 194, 'heart.png', enemy, alpha)
+    slots = [[maximum.to_i, 0].max, 9].min
+    slots.times do |i|
+      battle_draw_token(battle_heart_slot_x(i, slots), enemy ? 496 : 194, 'heart.png', enemy, alpha)
     end
   end
 
   def tutorial_wounds(enemy, hp, maximum, alpha = 1.0)
+    slots = [[maximum.to_i, 0].max, 9].min
     missing = [[maximum.to_i - hp.to_i, 0].max, 9].min
     missing.times do |i|
       position = enemy ? i : (maximum.to_i - 1) - i
-      battle_draw_token(500 + position * 32, enemy ? 496 : 194, 'wound_token.png', enemy, alpha)
+      battle_draw_token(battle_heart_slot_x(position, slots), enemy ? 496 : 194, 'wound_token.png', enemy, alpha)
     end
   end
 
