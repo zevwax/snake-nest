@@ -163,6 +163,30 @@ module Main
     true
   end
 
+  # ESC is the keyboard twin of the visible ways out. Where the screen shows
+  # its BACK button, ESC walks back exactly as the button does; anywhere in
+  # a hunt it opens the pause the PAUSE MENU crumb opens, by way of the same
+  # navigation the crumb uses. While the pause itself stands, ESC is its way
+  # back out: CONTINUE HUNT from the menu, NO from the surrender question.
+  # A volume edit in progress keeps ESC for itself, and a card in hand or in
+  # flight is never dropped by a keypress.
+  def escape_pressed
+    return if @transition || @volume_edit || @drag || @return_drag
+    if @hunt_pause
+      if @hunt_pause == :surrender
+        hunt_pause_open(:menu)
+      else
+        hunt_pause_close
+      end
+      return
+    end
+    if screen_back_available? && screen_back
+      button_click_sfx
+      return
+    end
+    breadcrumb_navigate(:menu) if hunt_screen? || @hunt_resume_screen
+  end
+
   def menu_pixel_text(text, center_x, bottom_y, max_width, color = [0, 220, 220])
     ok = pixel_grid_text(:nest_menu_text, translate(text), center_x, bottom_y, max_width, color, ink_centered: true)
     label(center_x, bottom_y + 34, text, 12, color, 1, ink_centered: true) unless ok

@@ -191,6 +191,7 @@ module Main
         end
       end
       render_scene(true) unless @transition
+      escape_pressed if @args.inputs.keyboard.key_down.escape
     end
     progress_autosave if @progress_loaded
     present_scene

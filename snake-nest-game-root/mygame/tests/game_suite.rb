@@ -1283,6 +1283,60 @@ def test_pressing_the_main_deck_opens_it_full_screen args, assert
   assert.equal! :battle, game.instance_variable_get(:@screen)
 end
 
+def test_escape_on_a_back_screen_walks_back args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.instance_variable_set(:@transition, nil)
+  # Where the BACK button stands, ESC is the button: it pops the history.
+  game.instance_variable_set(:@screen, :settings)
+  game.instance_variable_set(:@screen_history, [:menu])
+  game.escape_pressed
+  assert.equal! :menu, game.instance_variable_get(:@screen), 'ESC on a back screen goes back'
+  # A volume edit in progress keeps ESC for itself instead of leaving.
+  game.instance_variable_set(:@screen, :sound_settings)
+  game.instance_variable_set(:@screen_history, [:settings])
+  game.instance_variable_set(:@volume_edit, :music)
+  game.escape_pressed
+  assert.equal! :sound_settings, game.instance_variable_get(:@screen), 'ESC ends the volume edit, it does not navigate'
+  game.instance_variable_set(:@volume_edit, nil)
+  # On the deck view of a hunt the BACK button still wins over the pause.
+  game.instance_variable_set(:@screen, :run_deck_view)
+  game.instance_variable_set(:@screen_history, [:battle])
+  game.escape_pressed
+  assert.equal! :battle, game.instance_variable_get(:@screen), 'ESC on the deck view goes back to the table'
+  assert.equal! nil, game.instance_variable_get(:@hunt_pause), 'back wins over pause on the deck view'
+end
+
+def test_escape_in_a_hunt_opens_and_closes_its_pause args, assert
+  game = new_game
+  game.tick args
+  game.instance_variable_set(:@in_tick, false)
+  game.instance_variable_set(:@transition, nil)
+  game.instance_variable_set(:@foils, Main::STARTER.dup)
+  game.instance_variable_set(:@equipped, [0, 1, 2, 3])
+  game.start_run
+  # ESC on the map is the PAUSE MENU crumb: the pause of the hunt opens.
+  args.inputs.keyboard.key_down.escape = true
+  game.tick args
+  args.inputs.keyboard.key_down.escape = false
+  assert.equal! :menu, game.instance_variable_get(:@hunt_pause), 'ESC in a hunt opens its pause'
+  # ESC again is CONTINUE HUNT.
+  game.escape_pressed
+  assert.equal! nil, game.instance_variable_get(:@hunt_pause), 'ESC closes the pause it opened'
+  # On the surrender question ESC is NO: back to the pause menu.
+  game.instance_variable_set(:@hunt_pause, :surrender)
+  game.escape_pressed
+  assert.equal! :menu, game.instance_variable_get(:@hunt_pause), 'ESC on the surrender question returns to the pause menu'
+  # On the main menu there is nowhere to go back to and no hunt to pause.
+  game.hunt_pause_close
+  game.instance_variable_set(:@screen, :menu)
+  game.instance_variable_set(:@screen_history, [:menu])
+  game.instance_variable_set(:@hunt_resume_screen, nil)
+  game.escape_pressed
+  assert.equal! :menu, game.instance_variable_get(:@screen), 'ESC on the main menu does nothing'
+  assert.equal! nil, game.instance_variable_get(:@hunt_pause)
+end
 
 def test_deck_view_shows_remaining_main_deck_in_one_centered_row args, assert
   game = new_game
