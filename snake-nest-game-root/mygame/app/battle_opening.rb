@@ -162,7 +162,7 @@ module SnakeNestBattleOpening
       source_x = face[:source] == :side ? Main::SIDE_PILE_X : Main::LEFT_PILE_X
       x = source_x + (hand_card_x(index, count) - source_x) * eased
       if face[:source] == :side
-        card(x, Main::PLAYER_HAND_Y, 'mouse', false, false, Main::CARD_W, Main::CARD_H, nil, false, nil, nil, :side_player)
+        card_back(x, Main::PLAYER_HAND_Y, Main::CARD_W, Main::CARD_H, false, nil, 1.0, path: Main::SIDE_DECK_BACK_PATH)
       else
         card(x, Main::PLAYER_HAND_Y, face[:id], face[:foil], false, Main::CARD_W, Main::CARD_H, nil, false, face[:entry], nil, :draw_preview)
       end
@@ -172,7 +172,7 @@ module SnakeNestBattleOpening
       source_x = face[:source] == :side ? Main::ENEMY_SIDE_X : Main::ENEMY_MAIN_X
       x = source_x + (enemy_hand_card_x(index, count) - source_x) * eased
       if face[:source] == :side
-        enemy_card(x, Main::ENEMY_HAND_Y, 'mouse', false, false, Main::CARD_W, Main::CARD_H, nil, false)
+        card_back(x, Main::ENEMY_HAND_Y, Main::CARD_W, Main::CARD_H, true, nil, 1.0, path: Main::SIDE_DECK_BACK_PATH)
       else
         card_back(x, Main::ENEMY_HAND_Y, Main::CARD_W, Main::CARD_H, true)
       end

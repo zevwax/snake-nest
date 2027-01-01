@@ -119,6 +119,8 @@ module SnakeNestHueAssets
     'resources_13830/d6/result/4.png' => true,
     'resources_13830/d6/result/5.png' => true,
     'resources_13830/d6/result/6.png' => true,
+    'resources_1824755/card/main_deck_back.png' => true,
+    'resources_1824755/card/side_deck_back.png' => true,
     'resources_339ccb9/card/shadow_version/shadow_bg.png' => true,
     'resources_339ccb9/screens/hunt/next_box/where_to_place.png' => true,
     'resources_5299979/phase_braces.png' => true,

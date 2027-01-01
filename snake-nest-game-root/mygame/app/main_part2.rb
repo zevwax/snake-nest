@@ -1118,7 +1118,11 @@ module Main
     view['player'] == 1 ? LANES - 1 - i : i
   end
 
-  CARD_BACK_PATH = 'sprites/nest/resources_01ed866/card/back.png'
+  # Every face-down card wears its deck's back: the main deck's own design
+  # everywhere a main-deck card lies hidden, and the side deck's special
+  # snake-head back for the side piles, their drags and their flights.
+  CARD_BACK_PATH = 'sprites/nest/resources_1824755/card/main_deck_back.png'
+  SIDE_DECK_BACK_PATH = 'sprites/nest/resources_1824755/card/side_deck_back.png'
 
   # The top card of a pile reacts to the pointer exactly like a card in the hand:
   # it lifts out of the stack and leans towards the cursor, then settles back.
@@ -1137,10 +1141,11 @@ module Main
     "pile:#{@screen}:#{enemy ? 'enemy' : 'player'}:#{x}:#{y}"
   end
 
-  def card_back(x, y, w, h, enemy = false, hover_key = nil, alpha = 1.0)
+  def card_back(x, y, w, h, enemy = false, hover_key = nil, alpha = 1.0, path: nil)
+    back_path = path || CARD_BACK_PATH
     value, mouse = hover_key ? pile_hover(hover_key, x, y, w, h) : [0.0, nil]
     if value < 0.01
-      back = { x: x + (enemy ? 2 : 0), y: y + (enemy ? 6 : 0), w: CARD_W, h: CARD_H, angle: enemy ? 180 : 0, path: CARD_BACK_PATH, scale_quality_enum: 0 }
+      back = { x: x + (enemy ? 2 : 0), y: y + (enemy ? 6 : 0), w: CARD_W, h: CARD_H, angle: enemy ? 180 : 0, path: back_path, scale_quality_enum: 0 }
       back[:a] = (alpha * 255).round if alpha < 1.0
       scene_primitives << back
       return
@@ -1149,7 +1154,7 @@ module Main
     dy = mouse.y >= y && mouse.y < y + h ? (mouse.y - (y + h / 2.0)) / (h / 2.0) : 0.0
     previous = @render_enemy_card
     @render_enemy_card = enemy
-    draw_card_perspective(CARD_BACK_PATH, x + (enemy ? 2 : 0), y + (enemy ? 6 : 0) + (6 * value).round,
+    draw_card_perspective(back_path, x + (enemy ? 2 : 0), y + (enemy ? 6 : 0) + (6 * value).round,
                           w, h, dx * value, dy * value, [255, 255, 255])
     @render_enemy_card = previous
   end
@@ -1194,12 +1199,13 @@ module Main
     render_battle_drop_boxes
     pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', enemy_discard_id ? 1 : 0, enemy_discard_id, false, true)
     pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', visible_main_deck_count(enemy_deck_count, @screen == :online_battle, true), nil, false, true)
-    enemy_card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_enemy)
+    card_back(ENEMY_SIDE_X, ENEMY_HAND_Y, CARD_W, CARD_H, true, pile_key(ENEMY_SIDE_X, ENEMY_HAND_Y, true), 1.0, path: SIDE_DECK_BACK_PATH)
     n = enemy_hand_count || 0
     n.times { |i| card_back(enemy_hand_card_x(i, n), ENEMY_HAND_Y, CARD_W, CARD_H, true) }
     pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', visible_main_deck_count(player_deck_count, @screen == :online_battle))
-    # The side Mouse is gone from its pile while it is dragged or flying back.
-    card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_player) unless drag_origin?(:offline_side_deck, 0) || drag_origin?(:online_side_deck, 0)
+    # The side deck wears its special back like every pile its own, and the
+    # top card is gone from the pile while it is dragged or flying back.
+    card_back(SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H, false, pile_key(SIDE_PILE_X, PLAYER_HAND_Y, false), 1.0, path: SIDE_DECK_BACK_PATH) unless drag_origin?(:offline_side_deck, 0) || drag_origin?(:online_side_deck, 0)
     pile(RIGHT_PILE_X, PLAYER_HAND_Y, 'DISCARD', player_discard_id ? 1 : 0, player_discard_id, player_discard_foil, false, player_discard_entry)
     battle_blueprint_captions(enemy_name, enemy_rubies, player_rubies)
     battle_blueprint_tokens(enemy_hp, player_hp, enemy_energy, player_energy, enemy_max_hp, player_max_hp)
@@ -1269,7 +1275,7 @@ module Main
       @twins_result
     end
     if [:offline_side_deck, :online_side_deck].include?(d[:kind])
-      card(x, y, 'mouse', false, false, d[:w], d[:h], nil, false, nil, nil, d[:render_index])
+      card_back(x, y, d[:w], d[:h], false, nil, 1.0, path: SIDE_DECK_BACK_PATH)
     elsif [:offline_main_deck, :online_main_deck].include?(d[:kind])
       card_back(x, y, d[:w], d[:h])
     elsif [:reserve, :equipped].include?(d[:kind])
@@ -1832,11 +1838,15 @@ module Main
         if step[:owner] == :me
           dest = hand_card_x(view['me']['hand'].length, view['me']['hand'].length + 1)
           source_x = step[:source] == :side ? SIDE_PILE_X : LEFT_PILE_X
-          card(source_x + (dest - source_x) * t, PLAYER_HAND_Y, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, nil, step[:source] == :side ? :side_player : :draw_preview)
+          if step[:source] == :side
+            card_back(source_x + (dest - source_x) * t, PLAYER_HAND_Y, CARD_W, CARD_H, false, nil, 1.0, path: SIDE_DECK_BACK_PATH)
+          else
+            card(source_x + (dest - source_x) * t, PLAYER_HAND_Y, step[:id], true, false, CARD_W, CARD_H, nil, false, nil, nil, :draw_preview)
+          end
         else
           source_x = step[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
           if step[:source] == :side
-            enemy_card(source_x + (640 - source_x) * t, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false)
+            card_back(source_x + (640 - source_x) * t, ENEMY_HAND_Y, CARD_W, CARD_H, true, nil, 1.0, path: SIDE_DECK_BACK_PATH)
           else
             card_back(source_x + (640 - source_x) * t, ENEMY_HAND_Y, CARD_W, CARD_H, true)
           end

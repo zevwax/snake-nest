@@ -89,7 +89,11 @@ module Main
     if event[:type] == :draw
       target_x = hand_card_x(@hand.length, @hand.length)
       source_x = event[:source] == :side ? SIDE_PILE_X : LEFT_PILE_X
-      card(source_x + (target_x - source_x) * eased, PLAYER_HAND_Y, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry], nil, event[:source] == :side ? :side_player : :draw_preview)
+      if event[:source] == :side
+        card_back(source_x + (target_x - source_x) * eased, PLAYER_HAND_Y, CARD_W, CARD_H, false, nil, 1.0, path: SIDE_DECK_BACK_PATH)
+      else
+        card(source_x + (target_x - source_x) * eased, PLAYER_HAND_Y, event[:id], event[:foil], false, CARD_W, CARD_H, nil, false, event[:entry], nil, :draw_preview)
+      end
     elsif event[:type] == :play
       target_x = board_lane_x(event[:lane])
       # The flight writes into its lane's own target, the very texture the
@@ -123,7 +127,7 @@ module Main
       source_x = event[:source] == :side ? ENEMY_SIDE_X : ENEMY_MAIN_X
       target_x = enemy_hand_card_x((@enemy_hand || []).length, (@enemy_hand || []).length)
       if event[:source] == :side
-        enemy_card(source_x + (target_x - source_x) * eased, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, false)
+        card_back(source_x + (target_x - source_x) * eased, ENEMY_HAND_Y, CARD_W, CARD_H, true, nil, 1.0, path: SIDE_DECK_BACK_PATH)
       else
         card_back(source_x + (target_x - source_x) * eased, ENEMY_HAND_Y, CARD_W, CARD_H, true)
       end
@@ -1051,7 +1055,7 @@ module Main
     if decks_alpha && decks_alpha > 0.0
       pile(LEFT_PILE_X, PLAYER_HAND_Y, 'DECK', visible_main_deck_count(@draw.length, false), nil, false, false, nil, decks_alpha)
       # The side Mouse is gone from its pile while it is dragged or flying back.
-      card(SIDE_PILE_X, PLAYER_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_player) unless drag_origin?(:offline_side_deck, 0) || drag_origin?(:online_side_deck, 0)
+      card_back(SIDE_PILE_X, PLAYER_HAND_Y, CARD_W, CARD_H, false, nil, decks_alpha, path: SIDE_DECK_BACK_PATH) unless drag_origin?(:offline_side_deck, 0) || drag_origin?(:online_side_deck, 0)
     end
     tutorial_enemy_piles if tutorial_enemy_shown?
     tutorial_tokens
@@ -1077,7 +1081,7 @@ module Main
     alpha = tutorial_enemy_alpha
     pile(ENEMY_DISCARD_X, ENEMY_HAND_Y, 'DISCARD', @enemy_discard[-1] ? 1 : 0, @enemy_discard[-1], false, true, nil, alpha)
     pile(ENEMY_MAIN_X, ENEMY_HAND_Y, 'DECK', @enemy_draw.length, nil, false, true, nil, alpha)
-    enemy_card(ENEMY_SIDE_X, ENEMY_HAND_Y, 'mouse', false, false, CARD_W, CARD_H, nil, true, nil, nil, :side_enemy) if alpha >= 1.0
+    card_back(ENEMY_SIDE_X, ENEMY_HAND_Y, CARD_W, CARD_H, true, nil, alpha, path: SIDE_DECK_BACK_PATH) if alpha >= 1.0
     n = @enemy_hand.length
     n.times { |i| card_back(enemy_hand_card_x(i, n), ENEMY_HAND_Y, CARD_W, CARD_H, true, nil, alpha) }
   end
